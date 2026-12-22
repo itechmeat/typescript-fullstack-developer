@@ -3,7 +3,7 @@
 Read this when adding a plugin, choosing between a plugin and a built-in
 feature, or writing a plugin of a few hooks for one project: a virtual
 module, a transform, an HTML change, a dev server middleware. Checked
-against Vite 8.4.5, Rolldown 1.5.1 and `@vitejs/plugin-react` 6.3.1.
+against Vite 8.4.5, Rolldown 1.5.1 and `@vitejs/plugin-react` 6.4.0.
 
 ## Contents
 
@@ -32,7 +32,7 @@ Versions on 2026-12-21 and the Vite range they declare:
 
 | Plugin | For | Note |
 | --- | --- | --- |
-| `@vitejs/plugin-react` 6.3.1 | React: Fast Refresh, the automatic JSX runtime, the React Compiler as an option | The default for React; `vite ^8` |
+| `@vitejs/plugin-react` 6.4.0 | React: Fast Refresh, the automatic JSX runtime, the React Compiler as an option | The default for React; `vite ^8` |
 | `@vitejs/plugin-legacy` 8.2.6 | Browsers without native ES modules or with old syntax | Lowering to ES5 is not supported with Vite 8 |
 | `@vitejs/plugin-basic-ssl` 2.3.0 | A self-signed HTTPS certificate in dev | For APIs that need a secure context on a LAN device |
 | `vite-plugin-inspect` 12.1.0 | Shows each plugin's transform of each module at `/__inspect/` | Debugging plugins and slow transforms |
@@ -169,7 +169,7 @@ template test runs `build()` from `vite` under Vitest (`bun run test`), on
 Node like the build that uses the plugin, with `configFile: false`,
 `envDir: false`, `build.write: false` and a temporary root, then reads
 the code of the output chunks. Its three tests take about 50 ms (Vitest
-5.1.2, Node 24.22). The plugin is part of the front-end package, so it
+5.1.2, Node 26.15.1). The plugin is part of the front-end package, so it
 has the package's runner (`references/vitest/overview.md`).
 
 ## Errors and fixes

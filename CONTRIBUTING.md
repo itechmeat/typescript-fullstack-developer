@@ -152,12 +152,13 @@ in one project, so the seams are checked on purpose.
 The skill states facts about tools, and the facts age with every release.
 `maintenance/tools.json` lists each tool with its package, the version the
 skill was last checked against, the topics that speak about it and the
-page with its release notes. Tools without a package (Node.js, Java, the
-browsers, the Agent Skills format) are listed under `manual` with the
-place to look.
+page with its release notes. The newest release comes from the npm
+registry, for Node.js from its list of LTS releases and for an action of a
+workflow from GitHub. What no program can look up (Java, the browsers, the
+Agent Skills format) is listed under `manual` with the place to look.
 
 ```bash
-bun maintenance/check-versions.ts            # asks the registry
+bun maintenance/check-versions.ts            # everything at once, a few seconds
 bun maintenance/check-versions.ts --offline  # only the list against the skill
 ```
 
@@ -180,7 +181,9 @@ When a tool has a newer release:
 5. Run the check again until it prints `ok`.
 
 A new tool that a topic starts to speak about gets its entry in the same
-change.
+change. A package that a template or a reference installs or imports,
+and an action that a workflow uses, is a finding while the list does not
+have it.
 
 ## The skill checks itself by its own method
 

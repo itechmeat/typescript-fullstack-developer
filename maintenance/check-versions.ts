@@ -6,8 +6,11 @@
  *
  *   bun maintenance/check-versions.ts [--offline] [--json] [--tool <name>]
  *
- * The list is maintenance/tools.json. For each tool with a package the
- * script asks the npm registry for the newest release and reports:
+ * The list is maintenance/tools.json. For each tool the script asks its
+ * source for the newest release: the npm registry, nodejs.org for the
+ * newest LTS release of Node.js (`source: node-lts`), GitHub for an action
+ * of a workflow (`source: github`). `companions` are packages released
+ * together with the tool under the same version. It reports:
  *
  *   newer         a newer release exists. The topics of the tool are
  *                 listed: their facts were checked against the older one
@@ -15,7 +18,10 @@
  *                 that differs from the list (found by the names or the
  *                 package of the tool followed by a three-part version, and by its
  *                 package name in a dependency list)
- *   unknown       the registry could not be asked for this tool
+ *   unlisted      a template or a reference installs, pins or imports a
+ *                 package, or a workflow uses an action, that the list
+ *                 does not have: nobody would see its next release
+ *   unknown       the source could not be asked for this tool
  *   broken        the list itself is wrong: a topic that does not exist,
  *                 a version that is not a version, an entry of
  *                 otherVersions that matches nothing or has no reason
@@ -31,16 +37,19 @@
  * Exit codes:
  *   0  every tool is at its newest release and the skill states no other
  *      version
- *   1  at least one finding of the kinds newer, inconsistent or broken
+ *   1  at least one finding of the kinds newer, inconsistent, unlisted or
+ *      broken
  *   2  input error, or the registry could not be reached for some tool
  *
- * Needs Bun and, without --offline, network access. It changes nothing.
+ * Needs Bun and, without --offline, network access. GITHUB_TOKEN is used
+ * for GitHub when it is set. It changes nothing.
  * After an upgrade of a tool: re-run the templates and scripts of the
  * listed topics against the new version, fix the references, then edit
  * the version and the date in maintenance/tools.json by hand.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { join, relative, resolve } from "node:path";
 
 const USAGE = `Usage: bun maintenance/check-versions.ts [--offline] [--json] [--tool <name>]
@@ -58,6 +67,9 @@ interface Tool {
   readonly names: readonly string[];
   readonly topics: readonly string[];
   readonly docs: string;
+  readonly source: Source;
+  /** Packages released together with this one, under the same version. */
+  readonly companions: readonly string[];
   /** Places that state another version on purpose: an example, a range, the release that changed a behaviour. */
   readonly otherVersions?: readonly {
     readonly path: string;
@@ -66,8 +78,10 @@ interface Tool {
   }[];
 }
 
+type Source = "npm" | "node-lts" | "github";
+
 interface Finding {
-  readonly kind: "newer" | "inconsistent" | "unknown" | "broken";
+  readonly kind: "newer" | "inconsistent" | "unlisted" | "unknown" | "broken";
   readonly tool: string;
   readonly detail: string;
   readonly topics?: readonly string[];
@@ -148,6 +162,12 @@ function readTools(): Tool[] {
     const topics = stringList(entry["topics"]);
     if (topics === undefined)
       throw new InputError(`tools[${index}].topics must be a non-empty list of strings`);
+    const source = entry["source"] ?? "npm";
+    if (source !== "npm" && source !== "node-lts" && source !== "github")
+      throw new InputError(`tools[${index}].source must be npm, node-lts or github`);
+    const companions = entry["companions"] === undefined ? [] : stringList(entry["companions"]);
+    if (companions === undefined)
+      throw new InputError(`tools[${index}].companions must be a non-empty list of strings`);
     const otherVersions = readOtherVersions(entry["otherVersions"], index);
     return {
       name,
@@ -156,6 +176,8 @@ function readTools(): Tool[] {
       names,
       topics,
       docs,
+      source,
+      companions,
       ...(otherVersions === undefined ? {} : { otherVersions }),
     };
   });
@@ -174,18 +196,93 @@ function compare(a: string, b: string): number {
   return 0;
 }
 
-async function newest(pkg: string): Promise<string | undefined> {
+async function fetchJson(url: string, headers: Record<string, string> = {}): Promise<unknown> {
   try {
-    const response = await fetch(`https://registry.npmjs.org/${pkg.replace("/", "%2F")}/latest`, {
+    const response = await fetch(url, {
       signal: AbortSignal.timeout(20_000),
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", ...headers },
     });
-    if (!response.ok) return undefined;
-    const body: unknown = await response.json();
-    return isRecord(body) && typeof body["version"] === "string" ? body["version"] : undefined;
+    return response.ok ? await response.json() : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** The newest release of a package, an action or the LTS line of Node.js. */
+async function newest(name: string, source: Source): Promise<string | undefined> {
+  if (source === "node-lts") {
+    const releases = await fetchJson("https://nodejs.org/dist/index.json");
+    if (!Array.isArray(releases)) return undefined;
+    const versions = releases
+      .filter(isRecord)
+      .filter((release) => typeof release["lts"] === "string")
+      .map((release) => String(release["version"]).replace(/^v/, ""));
+    return versions.toSorted(compare).at(-1);
+  }
+  if (source === "github") {
+    const token = process.env["GITHUB_TOKEN"];
+    const body = await fetchJson(
+      `https://api.github.com/repos/${name}/releases/latest`,
+      token === undefined || token === "" ? {} : { authorization: `Bearer ${token}` },
+    );
+    const tag = isRecord(body) ? body["tag_name"] : undefined;
+    return typeof tag === "string" ? tag.replace(/^v/, "") : undefined;
+  }
+  const body = await fetchJson(`https://registry.npmjs.org/${name.replace("/", "%2F")}/latest`);
+  return isRecord(body) && typeof body["version"] === "string" ? body["version"] : undefined;
+}
+
+const PACKAGE = String.raw`(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*`;
+/** Runtime modules and names a bundler serves: nothing to install. */
+const BUILT_IN = new Set<string>([...builtinModules, "bun", "virtual"]);
+/** The scope of the packages that live inside the workspace template. */
+const LOCAL_SCOPE = "@app/";
+
+/** The packages that a package.json, a template of one or a fragment of one installs. */
+function dependenciesOf(value: unknown): string[] {
+  if (!isRecord(value)) return [];
+  const found: string[] = [];
+  for (const [key, inner] of Object.entries(value)) {
+    if (!isRecord(inner)) continue;
+    if (/^(?:dev|peer|optional)?dependencies$/i.test(key) || key === "catalog")
+      found.push(...Object.keys(inner));
+    else found.push(...dependenciesOf(inner));
+  }
+  return found;
+}
+
+/** Everything the skill makes a project install or use, with one place for each. */
+function usedPackages(files: readonly string[]): Map<string, string> {
+  const used = new Map<string, string>();
+  const add = (name: string, file: string) => {
+    if (BUILT_IN.has(name) || name.startsWith(LOCAL_SCOPE) || used.has(name)) return;
+    used.set(name, relative(ROOT, file));
+  };
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    if (/package[\w.-]*\.json$/.test(file)) {
+      for (const name of dependenciesOf(JSON.parse(text))) add(name, file);
+    }
+    if (file.includes("/templates/") && /\.tsx?$/.test(file)) {
+      const imports = new RegExp(
+        `^(?:import|export|\\})(?:[^"'\`;]*? from)? "(${PACKAGE})(?:/[^"]*)?";`,
+        "gm",
+      );
+      for (const match of text.matchAll(imports)) add(match[1] ?? "", file);
+    }
+    // A command in a fenced block, with its continuation lines.
+    for (const match of text.matchAll(/^\s*bun add ((?:[^\n]*\\\n)*[^\n]*)$/gm)) {
+      const command = (match[1] ?? "").replace(/\\\n/g, " ").split(/&&|#|;/)[0] ?? "";
+      if (/[`,.]\s|[`<]/.test(command)) continue;
+      for (const word of command.split(/\s+/)) {
+        const name = new RegExp(`^(${PACKAGE})(?:@[^@/]+)?$`).exec(word)?.[1];
+        if (name !== undefined) add(name, file);
+      }
+    }
+    for (const match of text.matchAll(/uses: ([\w-]+\/[\w-]+)@[0-9a-f]{40}\b/g))
+      add(match[1] ?? "", file);
+  }
+  return used;
 }
 
 function textFiles(dir: string, into: string[]): void {
@@ -203,16 +300,15 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\
 
 /** Places where the skill states a three-part version of the tool that is not the listed one. */
 function mismatches(tool: Tool, files: readonly string[]): string[] {
+  const packages = [tool.package, ...tool.companions];
+  const name = `(?:${packages.map(escape).join("|")})`;
   const named = new RegExp(
-    `(?<![\\w@/-])(?:${[...tool.names, tool.package].map(escape).join("|")})\\s+v?(\\d+\\.\\d+\\.\\d+)(?![\\w.])`,
+    `(?<![\\w@/-])(?:${[...tool.names, ...packages, ...packages.map((one) => `\`${one}\``)].map(escape).join("|")})\\s+v?(\\d+\\.\\d+\\.\\d+)(?![\\w.])`,
     "g",
   );
-  const dependency = new RegExp(
-    `"${escape(tool.package)}"\\s*:\\s*"[~^]?(\\d+\\.\\d+\\.\\d+)[^"]*"`,
-    "g",
-  );
+  const dependency = new RegExp(`"${name}"\\s*:\\s*"[~^]?(\\d+\\.\\d+\\.\\d+)[^"]*"`, "g");
   const pinned = new RegExp(
-    `(?<![\\w@/-])${escape(tool.package)}@(\\d+\\.\\d+\\.\\d+)(?![\\w.])`,
+    `(?<![\\w@/-])${name}@(?:[0-9a-f]{40} # v)?(\\d+\\.\\d+\\.\\d+)(?![\\w.])`,
     "g",
   );
   const found: string[] = [];
@@ -266,12 +362,36 @@ async function main(): Promise<number> {
     ),
   );
   const files: string[] = [];
-  for (const folder of ["references", "templates", "assets", "scripts"])
+  for (const folder of ["references", "templates", "assets", "scripts", ".github/workflows"])
     textFiles(join(ROOT, folder), files);
   if (files.length === 0) throw new InputError("the skill has no file to compare with");
 
-  const latest = offline ? [] : await Promise.all(tools.map((tool) => newest(tool.package)));
+  const latest = offline
+    ? []
+    : await Promise.all(
+        tools.map((tool) =>
+          Promise.all(
+            [tool.package, ...tool.companions].map(async (name) => ({
+              name,
+              version: await newest(name, tool.source),
+            })),
+          ),
+        ),
+      );
   const findings: Finding[] = [];
+  if (only === undefined) {
+    const listed = new Set(tools.flatMap((tool) => [tool.package, ...tool.companions]));
+    const used = usedPackages(files);
+    if (used.size === 0) throw new InputError("no template installs or imports a package");
+    for (const [name, place] of used) {
+      if (!listed.has(name))
+        findings.push({
+          kind: "unlisted",
+          tool: name,
+          detail: `${place} uses it, maintenance/tools.json does not have it`,
+        });
+    }
+  }
   const rows: { tool: string; listed: string; newest: string }[] = [];
 
   for (const [index, tool] of tools.entries()) {
@@ -289,20 +409,24 @@ async function main(): Promise<number> {
           detail: `the topic ${topic} does not exist`,
         });
     }
-    const released = latest[index];
-    rows.push({ tool: tool.name, listed: tool.version, newest: offline ? "-" : (released ?? "?") });
-    if (!offline) {
+    const releases = latest[index] ?? [];
+    rows.push({
+      tool: tool.name,
+      listed: tool.version,
+      newest: offline ? "-" : (releases[0]?.version ?? "?"),
+    });
+    for (const { name, version: released } of releases) {
       if (released === undefined)
         findings.push({
           kind: "unknown",
           tool: tool.name,
-          detail: `the registry gave no release for ${tool.package}`,
+          detail: `the source gave no release for ${name}`,
         });
       else if (VERSION.test(tool.version) && compare(released, tool.version) > 0) {
         findings.push({
           kind: "newer",
           tool: tool.name,
-          detail: `${tool.package} ${released} is out, the skill was checked against ${tool.version}. Release notes: ${tool.docs}`,
+          detail: `${name} ${released} is out, the skill was checked against ${tool.version}. Release notes: ${tool.docs}`,
           topics: tool.topics,
         });
       }

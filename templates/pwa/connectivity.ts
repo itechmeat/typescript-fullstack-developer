@@ -18,7 +18,7 @@
  *   has not confirmed, whatever onLine says.
  *
  * Nothing to edit: the names live in outbox.ts (SUBJECT there).
- * Checked against idb 8.0.4, TypeScript 7.1.2, Vitest 5.1.2 on Node 24.22.
+ * Checked against idb 8.0.4, TypeScript 7.1.2, Vitest 5.1.2 on Node 26.15.1.
  */
 
 import type { SessionUser } from "./outbox-session.ts";

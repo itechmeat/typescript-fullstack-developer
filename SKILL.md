@@ -4,7 +4,7 @@ description: 'Router of rules, templates and scripts for full-stack TypeScript (
 license: MIT
 compatibility: Scripts need Bun. Model checking needs Quint (npm) and Java 17 or newer. Scripts that compare with a base branch need git.
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # TypeScript full-stack developer (tfd)

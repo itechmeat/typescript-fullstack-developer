@@ -25,3 +25,5 @@ jobs:
           bun-version: 1.5.0
       - run: bun maintenance/check-versions.ts
         working-directory: typescript-fullstack-developer
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

@@ -4,7 +4,7 @@ Read this when the app must read or change data without a connection. The
 templates are `templates/pwa/outbox.ts` (the queue),
 `templates/pwa/connectivity.ts` (saving and the state the page shows) and
 `templates/pwa/OfflineIndicator.tsx`. Checked against idb 8.0.4,
-fake-indexeddb 6.2.9, Vitest 5.1.2 on Node 24.22 and TypeScript 7.1.2 by
+fake-indexeddb 6.2.9, Vitest 5.1.2 on Node 26.15.1 and TypeScript 7.1.2 by
 running the template tests; browser support from MDN browser-compat-data 8.1.14.
 
 ## Contents

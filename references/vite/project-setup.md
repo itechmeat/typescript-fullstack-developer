@@ -3,7 +3,7 @@
 Read this when creating a Vite project, laying out its TypeScript
 configuration, writing its `package.json` scripts, or deciding how types
 are checked. Checked against Vite 8.4.5, `create-vite` 9.4.2, Vitest 5.1.2,
-`@vitejs/plugin-react` 6.3.1, TypeScript 7.1.2 and Bun 1.5.0.
+`@vitejs/plugin-react` 6.4.0, TypeScript 7.1.2 and Bun 1.5.0.
 
 ## Contents
 
@@ -69,7 +69,7 @@ Three programs live in one Vite project and need different settings:
 
 The types follow the runtime that runs the files. `bun run build` starts
 `vite build` on Node (the shebang of its binary; checked with Bun 1.5.0
-and Node 24.22), and Vitest runs the plugin tests on Node, so the node
+and Node 26.15.1), and Vitest runs the plugin tests on Node, so the node
 program has `node` types and a `Bun.*` call in a plugin or a config is a
 type error (TS2868), not a crash at build time. The preload
 `bun-test-guard.ts` runs under `bun test` but calls no runtime API.

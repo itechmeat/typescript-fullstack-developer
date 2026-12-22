@@ -2,7 +2,7 @@
 
 Read this when a suite is slow, when tests pass alone and fail together
 (or the other way round), when choosing a pool, or before turning
-isolation off. Facts checked on Vitest 5.1.2 on Node 24.
+isolation off. Facts checked on Vitest 5.1.2 on Node 26.15.1.
 
 ## Contents
 

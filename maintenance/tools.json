@@ -117,7 +117,8 @@
           "version": "1.98.0",
           "why": "The release in which a behaviour changed."
         }
-      ]
+      ],
+      "companions": ["@oxlint/migrate"]
     },
     {
       "name": "Oxfmt",
@@ -263,7 +264,7 @@
     {
       "name": "Vite plugin for React",
       "package": "@vitejs/plugin-react",
-      "version": "6.3.1",
+      "version": "6.4.0",
       "names": ["`@vitejs/plugin-react`"],
       "topics": ["vite", "react", "routing", "architecture"],
       "docs": "https://github.com/vitejs/vite-plugin-react"
@@ -284,7 +285,8 @@
         "observability",
         "architecture"
       ],
-      "docs": "https://vitest.dev"
+      "docs": "https://vitest.dev",
+      "companions": ["@vitest/browser-playwright", "@vitest/coverage-v8", "@vitest/ui"]
     },
     {
       "name": "Playwright",
@@ -333,7 +335,8 @@
           "version": "19.0.0",
           "why": "An example of a catalog range."
         }
-      ]
+      ],
+      "companions": ["react-dom"]
     },
     {
       "name": "Types for React",
@@ -429,7 +432,16 @@
       "version": "7.4.1",
       "names": ["Workbox"],
       "topics": ["pwa"],
-      "docs": "https://developer.chrome.com/docs/workbox"
+      "docs": "https://developer.chrome.com/docs/workbox",
+      "companions": [
+        "workbox-cacheable-response",
+        "workbox-core",
+        "workbox-expiration",
+        "workbox-precaching",
+        "workbox-routing",
+        "workbox-strategies",
+        "workbox-window"
+      ]
     },
     {
       "name": "web-push",
@@ -718,6 +730,101 @@
       "names": ["Knip", "knip"],
       "topics": ["architecture"],
       "docs": "https://knip.dev"
+    },
+    {
+      "name": "Node.js",
+      "package": "node",
+      "version": "26.15.1",
+      "source": "node-lts",
+      "names": ["Node", "Node.js"],
+      "topics": ["vitest", "vite", "pwa"],
+      "docs": "https://nodejs.org/en/about/previous-releases"
+    },
+    {
+      "name": "Types for Node.js",
+      "package": "@types/node",
+      "version": "26.6.12",
+      "names": ["`@types/node`"],
+      "topics": ["vite", "vitest", "pwa", "architecture"],
+      "docs": "https://www.npmjs.com/package/@types/node"
+    },
+    {
+      "name": "Types for React DOM",
+      "package": "@types/react-dom",
+      "version": "19.3.0",
+      "names": ["`@types/react-dom`"],
+      "topics": ["react", "shadcn-base-ui", "pwa", "architecture"],
+      "docs": "https://www.npmjs.com/package/@types/react-dom"
+    },
+    {
+      "name": "Types for web-push",
+      "package": "@types/web-push",
+      "version": "3.6.4",
+      "names": ["`@types/web-push`"],
+      "topics": ["pwa"],
+      "docs": "https://www.npmjs.com/package/@types/web-push"
+    },
+    {
+      "name": "Babel plugin for Rolldown",
+      "package": "@rolldown/plugin-babel",
+      "version": "0.3.2",
+      "names": ["`@rolldown/plugin-babel`"],
+      "topics": ["react", "vite"],
+      "docs": "https://github.com/rolldown/plugins/tree/main/packages/babel"
+    },
+    {
+      "name": "Action actions/checkout",
+      "package": "actions/checkout",
+      "version": "7.0.1",
+      "source": "github",
+      "names": ["`actions/checkout`"],
+      "topics": ["bun", "vitest"],
+      "docs": "https://github.com/actions/checkout/releases"
+    },
+    {
+      "name": "Action actions/cache",
+      "package": "actions/cache",
+      "version": "6.1.0",
+      "source": "github",
+      "names": ["`actions/cache`"],
+      "topics": ["bun", "vitest"],
+      "docs": "https://github.com/actions/cache/releases"
+    },
+    {
+      "name": "Action actions/setup-node",
+      "package": "actions/setup-node",
+      "version": "7.2.0",
+      "source": "github",
+      "names": ["`actions/setup-node`"],
+      "topics": ["vitest"],
+      "docs": "https://github.com/actions/setup-node/releases"
+    },
+    {
+      "name": "Action actions/upload-artifact",
+      "package": "actions/upload-artifact",
+      "version": "7.0.2",
+      "source": "github",
+      "names": ["`actions/upload-artifact`"],
+      "topics": ["vitest"],
+      "docs": "https://github.com/actions/upload-artifact/releases"
+    },
+    {
+      "name": "Action actions/download-artifact",
+      "package": "actions/download-artifact",
+      "version": "8.0.2",
+      "source": "github",
+      "names": ["`actions/download-artifact`"],
+      "topics": ["vitest"],
+      "docs": "https://github.com/actions/download-artifact/releases"
+    },
+    {
+      "name": "Action oven-sh/setup-bun",
+      "package": "oven-sh/setup-bun",
+      "version": "2.2.0",
+      "source": "github",
+      "names": ["`oven-sh/setup-bun`"],
+      "topics": ["bun", "vitest"],
+      "docs": "https://github.com/oven-sh/setup-bun/releases"
     }
   ],
   "manual": [
@@ -734,13 +841,6 @@
       "topics": ["database"],
       "check": "https://www.postgresql.org/support/versioning/",
       "why": "Lock levels, NOT VALID constraints, uuidv7() and EXPLAIN defaults in the database topic are stated for this major version."
-    },
-    {
-      "name": "Node.js",
-      "version": "24.22",
-      "topics": ["vitest", "vite", "pwa"],
-      "check": "https://nodejs.org/en/about/previous-releases",
-      "why": "Vitest and Vite state a minimum Node version; browser tests run on Node."
     },
     {
       "name": "Java",

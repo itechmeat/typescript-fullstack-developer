@@ -29,22 +29,12 @@ writes twenty tests that repeat the code. This skill works against that:
 
 ## Install
 
-Clone the repository into the skills folder of your agent. The folder must
-be named `typescript-fullstack-developer`.
-
-For Claude Code:
-
 ```bash
-git clone https://github.com/itechmeat/typescript-fullstack-developer.git \
-  ~/.claude/skills/typescript-fullstack-developer
+npx skills add itechmeat/typescript-fullstack-developer
 ```
 
-For another agent, use the skills folder its documentation names, or make a
-link to one clone. To update, run `git pull` in that folder.
-
-The rules and most templates need no installation. The scripts need
-[Bun](https://bun.sh). Model checking also needs Quint and Java 17 or newer:
-[`references/formal-verification/tooling.md`](references/formal-verification/tooling.md).
+The [skills.sh](https://skills.sh) installer finds your agents and puts the
+skill where they read it. The scripts of the skill need [Bun](https://bun.sh).
 
 ## Use
 
@@ -53,12 +43,6 @@ The agent opens the skill by itself when a task fits. You can also name it:
 ```text
 Use the typescript-fullstack-developer skill. Add an endpoint that cancels an
 order, with the migration and the page.
-```
-
-The scripts also run without an agent, for example over the current project:
-
-```bash
-bun ~/.claude/skills/typescript-fullstack-developer/scripts/typescript/escape-hatch-scan.ts --help
 ```
 
 ## Topics

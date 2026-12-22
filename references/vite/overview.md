@@ -6,8 +6,8 @@ the folder a task needs.
 
 Every fact in this folder was checked against Vite 8.4.5 (the newest
 release on 2026-12-21) with Rolldown 1.5.1, Lightning CSS 1.33.0,
-`@vitejs/plugin-react` 6.3.1, React 19.3, TypeScript 7.1.2, Bun 1.5.0 and
-Node 24.22, by running it in a scratch project or reading the Vite 8
+`@vitejs/plugin-react` 6.4.0, React 19.3, TypeScript 7.1.2, Bun 1.5.0 and
+Node 26.15.1, by running it in a scratch project or reading the Vite 8
 documentation. A fact that holds for one version names it. When the
 project uses an older Vite, check first: `bunx vite --version`, then
 [upgrading.md](upgrading.md).

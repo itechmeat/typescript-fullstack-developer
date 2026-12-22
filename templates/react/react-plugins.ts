@@ -11,14 +11,14 @@
  * Why Babel: in @vitejs/plugin-react 6 the inline `babel` option is gone and
  * the compiler runs through `@rolldown/plugin-babel` with the preset the
  * React plugin exports. The plugin's own `compiler` option is marked
- * experimental in 6.3.1 and needs another package; do not use it as the default.
+ * experimental in 6.4.0 and needs another package; do not use it as the default.
  *
  * SUBJECT: compiler options. The defaults are right for a React 19 app:
  * `compilationMode: "infer"`, `panicThreshold: "none"` (a component the
  * compiler cannot handle is left as written, the build does not fail).
  *
  * Reading: references/react/compiler.md
- * Checked against Vite 8.4.5, @vitejs/plugin-react 6.3.1,
+ * Checked against Vite 8.4.5, @vitejs/plugin-react 6.4.0,
  * @rolldown/plugin-babel 0.3.2, babel-plugin-react-compiler 1.0.0.
  */
 

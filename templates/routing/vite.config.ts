@@ -11,7 +11,7 @@
  * Reading: references/routing/setup-and-files.md,
  * references/routing/deployment.md
  * Checked against Vite 8.4.5, @tanstack/router-plugin 1.170.1,
- * @vitejs/plugin-react 6.3.1, TypeScript 7.1.2.
+ * @vitejs/plugin-react 6.4.0, TypeScript 7.1.2.
  */
 
 import { tanstackRouter } from "@tanstack/router-plugin/vite";

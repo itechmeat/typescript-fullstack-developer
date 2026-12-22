@@ -7,7 +7,7 @@ gives the rules that always hold and says which other file a task needs.
 Versions checked on 2026-12-21: vite-plugin-pwa 2.0.0, Workbox 7.4.1,
 web-push 4.0.0, idb 8.0.4, fake-indexeddb 6.2.9, Vite 8.4.5, Vitest
 5.1.2, Playwright 1.66.1, React 19.3.1, Hono 5.0.5 (on 2026-12-22), Zod 4.6.7, TypeScript
-7.1.2, Bun 1.5.0, Node 24.22, Lighthouse 13.9.1. Browser support comes from MDN browser-compat-data 8.1.14 (built
+7.1.2, Bun 1.5.0, Node 26.15.1, Lighthouse 13.9.1. Browser support comes from MDN browser-compat-data 8.1.14 (built
 2026-12-17), read by a program, against the releases current that day:
 Chrome and Edge 159, Firefox 162, Safari and Safari on iOS 27.3, Samsung
 Internet 31. Support changes every month: a version number below is a
@@ -138,11 +138,11 @@ tsconfig of the tests from `templates/vite/tsconfig.test.json`, the
 Vitest files of the topic `vitest` (`templates/vitest/vitest.config.ts`,
 `templates/vitest/package-scripts.json`) and the scripts of
 `templates/vite/package-scripts.json`, the front end passes
-`bun run typecheck`, `bun run test` (40 tests, 3 of them in Chromium) and
+`bun run typecheck`, `bun run test` (49 tests, 3 of them in Chromium) and
 `bun run build` as copied, and `scripts/pwa/manifest-audit.ts` once
 step 3 of the workflow has made the images the manifest names (no
 template ships them); the
-server passes `bun run typecheck` and `bun test` (4 tests). The header of
+server passes `bun run typecheck` and `bun test` (5 tests). The header of
 each file names the path it goes to (`src/pwa/` unless it says otherwise).
 
 | Template | For |

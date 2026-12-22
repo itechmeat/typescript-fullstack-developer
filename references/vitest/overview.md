@@ -6,7 +6,7 @@ which other file of the folder a task needs.
 
 Every fact in this folder was checked against Vitest 5.1.2 (the newest
 release on 2026-12-21) with Vite 8.4.5, Playwright 1.66.1,
-`vitest-browser-react` 2.3.0, React 19.3, TypeScript 7.1.2, Node 24 and
+`vitest-browser-react` 2.3.0, React 19.3, TypeScript 7.1.2, Node 26.15.1 and
 Bun 1.5.0. Vitest 5 needs Node 22.12 or newer and Vite 6.4 or newer. A
 fact that changed in 5.0 or 5.1 says so. When the project pins an older
 Vitest, check a fact before relying on it: `bunx vitest --version`, then

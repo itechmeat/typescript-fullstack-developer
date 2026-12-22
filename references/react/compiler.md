@@ -4,7 +4,7 @@ Read this when setting up the compiler, when deciding whether to write
 `useMemo`, `useCallback` or `memo`, when a component is slow although the
 compiler is on, or when the compiler skips a component. Checked against
 `babel-plugin-react-compiler` 1.0.0 (the newest release on 2026-12-21),
-React 19.3.1, Vite 8.4.5, `@vitejs/plugin-react` 6.3.1 and
+React 19.3.1, Vite 8.4.5, `@vitejs/plugin-react` 6.4.0 and
 `@rolldown/plugin-babel` 0.3.2.
 
 ## Contents

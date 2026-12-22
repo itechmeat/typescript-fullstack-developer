@@ -27,7 +27,7 @@
  *
  * How to adapt: edit the SUBJECT block.
  * Checked against idb 8.0.4, fake-indexeddb 6.2.9, TypeScript 7.1.2,
- * Vitest 5.1.2 on Node 24.22.
+ * Vitest 5.1.2 on Node 26.15.1.
  */
 
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";

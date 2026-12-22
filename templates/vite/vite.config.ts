@@ -11,7 +11,7 @@
  *
  * Reading: references/vite/config.md, references/vite/dev-server.md,
  * references/vite/build.md
- * Checked against Vite 8.4.5, @vitejs/plugin-react 6.3.1, TypeScript 7.1.2.
+ * Checked against Vite 8.4.5, @vitejs/plugin-react 6.4.0, TypeScript 7.1.2.
  */
 
 import react from "@vitejs/plugin-react";

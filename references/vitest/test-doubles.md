@@ -167,8 +167,11 @@ expect(behaviour).toHaveBeenExhausted();
 2. `vi.setSystemTime` without fake timers changes only `Date` (and
    `Temporal.Now`); timers stay real. `vi.useRealTimers()` puts the real
    date back.
-3. Since 5.0 `Temporal.Now` follows the fake clock when `Temporal` exists
-   (on Node 24 it was `undefined` in this check). Since 5.1
+3. Since 5.0 `Temporal.Now` follows the fake clock when `Temporal` exists:
+   on Node 26 it does, on Node 24 it was `undefined` (both checked). The
+   whole global is replaced, so read `Temporal` at the moment of use: a
+   reference taken before the clock was faked (`const { Now } = Temporal` at
+   the top of a module) keeps the real time (checked). Since 5.1
    `setSystemTime` also accepts a `Temporal.Instant` or
    `Temporal.ZonedDateTime`; the time zone of the run does not change.
 4. A test about a date edge (end of month, a daylight saving switch)

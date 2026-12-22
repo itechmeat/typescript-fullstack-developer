@@ -2,7 +2,7 @@
 
 Read this when deciding how to prove that a PWA works, when reviewing one,
 or before a release. Run on 2026-12-21: the template tests of the front
-end under Vitest 5.1.2 (Node 24.22, and Chromium through Playwright 1.66.1
+end under Vitest 5.1.2 (Node 26.15.1, and Chromium through Playwright 1.66.1
 for the components), those of the push server under Bun 1.5.0, the build
 audits, and registration, offline start and the update prompt in headless
 Chromium against `vite preview`. Lighthouse 13.9.1 read from
@@ -59,7 +59,7 @@ in its own package (vite-setup.md, "The push server, a package on Bun").
    the change is checked by hand.
 5. A test that needs a held lock sets a fake with
    `Object.defineProperty(navigator, "locks", ...)` and removes it after.
-   Node 24.22 has Web Locks, so the other outbox tests take the real lock
+   Node 26.15.1 has Web Locks, so the other outbox tests take the real lock
    path.
 
 ## The build checks

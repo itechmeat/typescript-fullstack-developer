@@ -1,7 +1,7 @@
 # Migration from ESLint, Prettier and Biome
 
 Read this when a project moves its linting or formatting to Oxlint and
-Oxfmt. Checked against Oxlint 1.99.0, `@oxlint/migrate` 1.98.0, Oxfmt
+Oxfmt. Checked against Oxlint 1.99.0, `@oxlint/migrate` 1.99.0, Oxfmt
 0.84.0, ESLint 10.17.0 and Biome 2.6.11 configurations.
 
 ## Contents
@@ -36,7 +36,7 @@ The tool reads an ESLint flat configuration (`eslint.config.js`,
 `.mjs`, `.ts`) and writes `.oxlintrc.json`. Run it without installing it:
 
 ```bash
-bunx @oxlint/migrate@1.98.0 eslint.config.js --type-aware --details
+bunx @oxlint/migrate@1.99.0 eslint.config.js --type-aware --details
 ```
 
 1. **ESLint and its plugins must still be installed**: the tool loads the
@@ -57,7 +57,7 @@ bunx @oxlint/migrate@1.98.0 eslint.config.js --type-aware --details
    Convert them to a flat configuration with `@eslint/migrate-config`
    first, per the Oxlint documentation.
 7. **`--replace-eslint-comments` is a separate run.** In `@oxlint/migrate`
-   1.98.0 a run with this flag rewrote `eslint-disable` comments into
+   1.99.0 a run with this flag rewrote `eslint-disable` comments into
    `oxlint-disable` comments and wrote no configuration. This topic removes such comments
    instead (see [discipline.md](discipline.md)); do not convert them.
 
