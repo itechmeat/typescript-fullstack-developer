@@ -1,0 +1,13 @@
+{
+  // Template: the root tsconfig of a Vite project. It has no files of its
+  // own; it lists the three programs: the app, its tests, and the code that
+  // runs on Node or Bun. Check it with `bun run typecheck`; the command and
+  // the trap of `tsc --noEmit` here: references/typescript/compiler-config.md,
+  // "The type check command". Reading: references/vite/project-setup.md
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.test.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}

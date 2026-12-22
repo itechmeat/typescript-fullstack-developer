@@ -1,0 +1,78 @@
+/*
+ * Template: styles of UpdatePrompt and OfflineIndicator. Place it at
+ * src/pwa/pwa-prompts.module.css. A CSS Module over the tokens of the topic
+ * css (templates/css/tokens.css and fluid.css); the focus ring of the
+ * buttons is the one of its base layer.
+ * SUBJECT: the sizes and the surface tokens.
+ * Reading: references/css/architecture.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .banner {
+    position: fixed;
+    inset-block-end: max(1rem, env(safe-area-inset-bottom));
+    inset-inline: 1rem;
+    margin-inline: auto;
+    max-inline-size: 32rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-popup);
+  }
+
+  .message {
+    flex: 1 1 12rem;
+    margin: 0;
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .button {
+    min-block-size: 2.75rem;
+    padding-inline: 1rem;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--step--1);
+  }
+
+  .status[data-status="offline"],
+  .status[data-status="rejected"] {
+    font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .banner {
+      animation: rise var(--duration-normal) var(--ease-out);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      translate: 0 0.5rem;
+      opacity: 0;
+    }
+  }
+}

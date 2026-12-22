@@ -1,0 +1,21 @@
+// Template: no console calls in the code of the API. Merge "rules" and the
+// "overrides" entry into the project's `.oxlintrc.json`.
+// Checked with oxlint 1.99.0.
+// Reading: references/observability/logging.md
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "rules": {
+    "eslint/no-console": "error"
+  },
+  "overrides": [
+    {
+      // SUBJECT: programs whose output is text for a person. The two entry points
+      // are deploy steps of the topic database; log-scan.ts has the same list.
+      "files": ["scripts/**", "**/src/db/migrate.ts", "**/src/db/seed.ts"],
+      "rules": {
+        // The text on the terminal is the result of these programs.
+        "eslint/no-console": "off"
+      }
+    }
+  ]
+}

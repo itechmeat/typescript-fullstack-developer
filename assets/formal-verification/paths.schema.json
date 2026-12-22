@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The registry of critical paths read by scripts/formal-verification/drift-lock.ts",
+  "type": "object",
+  "required": ["paths"],
+  "additionalProperties": false,
+  "properties": {
+    "root": {
+      "description": "The folder that every path below is relative to, relative to this file. Default: the folder above this file.",
+      "type": "string"
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "owners", "proofs", "journey", "run"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "A short stable name, unique in the registry.",
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "description": "One sentence in the words of the domain: who does what, and what must be true afterwards.",
+            "type": "string",
+            "minLength": 1
+          },
+          "owners": {
+            "description": "The files and folders whose code carries this path. `**` crosses folders, `*` stays inside one name, a path without a star covers everything below it. A pattern that matches no file is an error.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "proofs": {
+            "description": "The files that prove the path: statements, models, laws, trace replays. Each must exist.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "journey": {
+            "description": "The one end-to-end test that drives the path through the real entry point.",
+            "type": "string",
+            "minLength": 1
+          },
+          "run": {
+            "description": "The command that runs every proof and the journey of this path. It is run from the root through a shell.",
+            "type": "string",
+            "minLength": 1
+          },
+          "confirmed": {
+            "description": "The digest of the owner files when the command last passed. Written by `drift-lock.ts --confirm <id>`, never by hand.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

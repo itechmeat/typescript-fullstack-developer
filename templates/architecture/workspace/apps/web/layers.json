@@ -1,0 +1,12 @@
+{
+  "include": ["src"],
+  "ignore": [],
+  "layers": [
+    { "name": "shared", "paths": ["src/shared", "src/test"] },
+    { "name": "features", "paths": ["src/features"] },
+    { "name": "composition", "paths": ["src/App.tsx", "src/main.tsx"] }
+  ],
+  "doors": ["src/features/*"],
+  "aliases": {},
+  "allow": []
+}

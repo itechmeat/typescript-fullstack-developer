@@ -1,0 +1,122 @@
+/*
+ * Template: a card styled by a CSS Module over tokens. It shows the
+ * patterns of the topic in one component:
+ * 1. The root is a size container, so the card lays itself out from the
+ *    room its slot gives, not from the viewport: a column when narrow, a
+ *    row from 32rem of its own width. No media query.
+ * 2. The whole card is clickable through the title link's ::after, so the
+ *    link keeps its name and the action button stays its own target.
+ * 3. The focus ring of the link is drawn on the card with :has().
+ * 4. Hover only where hover exists; motion only through duration tokens.
+ * 5. Logical properties only; no literal colour, radius or duration.
+ *
+ * SUBJECT: the component tokens at the top of .root and the breakpoint of
+ * the container query.
+ * Reading: references/css/responsive.md, references/css/selectors-and-state.md
+ */
+
+/* The order of the layers, repeated in every stylesheet: whichever file the
+   browser reads first fixes it, and a module can load before global.css. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .root {
+    /* Component tokens: a variant or a caller's class changes these. */
+    --card-padding: var(--space-m);
+    --card-gap: var(--space-s);
+    --card-radius: var(--radius-lg);
+    --card-border: var(--border);
+
+    container: card / inline-size;
+  }
+
+  .card {
+    position: relative;
+    display: grid;
+    gap: var(--card-gap);
+    padding: var(--card-padding);
+    border: 1px solid var(--card-border);
+    border-radius: var(--card-radius);
+    background-color: var(--card);
+    color: var(--card-foreground);
+    transition: border-color var(--duration-fast) var(--ease-out);
+  }
+
+  /* Wide enough for a row: media on the start side, two parts to three. */
+  @container card (inline-size >= 32rem) {
+    .card:has(.media) {
+      grid-template-columns: 2fr 3fr;
+      align-items: start;
+    }
+  }
+
+  .media {
+    /* Concentric corners: the inner radius is the outer minus the padding. */
+    border-radius: max(0px, var(--card-radius) - var(--card-padding));
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    min-inline-size: 0;
+  }
+
+  .title {
+    font-size: var(--step-1);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  .link {
+    color: inherit;
+    text-decoration: none;
+
+    /* The overlay that makes the whole card the link's target. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+
+    /* The ring is drawn on the card; keep the link's own outline as a
+       transparent line so forced colours can still paint it. */
+    &:focus-visible {
+      outline-color: transparent;
+    }
+  }
+
+  .card:has(.link:focus-visible) {
+    outline: var(--focus-width) solid var(--ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .description {
+    color: var(--muted-foreground);
+    /* At most three lines; the full text is on the page the card links to. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: clip;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-2xs);
+
+    /* A positioned control after the link paints above the link's
+       overlay, so it stays its own target. No z-index is needed. */
+    & > * {
+      position: relative;
+    }
+  }
+
+  @media (hover: hover) {
+    .card:hover {
+      --card-border: color-mix(in oklch, var(--primary) 40%, var(--border));
+    }
+  }
+}

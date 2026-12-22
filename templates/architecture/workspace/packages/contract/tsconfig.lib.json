@@ -1,0 +1,7 @@
+{
+  // "types": [] and no "dom": a call of Bun, Node or the browser is a type error here.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": [] },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

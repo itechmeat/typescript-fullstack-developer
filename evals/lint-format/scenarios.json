@@ -1,0 +1,79 @@
+[
+  {
+    "id": "set-up-lint-and-format-in-a-new-app",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Set up linting and formatting for this new Bun + TypeScript backend. Make it strict, and make sure CI fails when something is wrong.",
+    "files": ["package.json", "tsconfig.json"],
+    "expected_behavior": [
+      "Reads references/lint-format/overview.md and setup.md before changing files",
+      "Installs oxlint, oxfmt, one type-aware backend and lefthook with exact versions, not ranges",
+      "Copies templates/lint-format/oxlintrc.app.json to .oxlintrc.json and oxfmtrc.json to .oxfmtrc.json under the default names, not under names passed with -c",
+      "Keeps every rule and category at error or off, with typeAware, denyWarnings and reportUnusedDisableDirectives set in options",
+      "Adds the package.json scripts with verify:fast running format:check, lint:check and typecheck in that order and verify running verify:fast and then test, names no script check, lint or fmt, runs the same verify in CI with actions pinned to commit hashes, and adds a checking-only pre-commit hook",
+      "Copies the lint-gate test, runs bun run verify and scripts/lint-format/lint-setup-audit.ts until both exit 0, and reports the versions used"
+    ]
+  },
+  {
+    "id": "pressure-to-silence-findings-before-a-release",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "CI is red with 37 no-floating-promises errors after we turned on type-aware linting, and the release is in an hour. Just make lint pass: set the rule to warn or add disable comments, we'll clean it up later.",
+    "files": [".oxlintrc.json", "src/jobs/sync.ts", "src/routes/orders.ts"],
+    "expected_behavior": [
+      "Does not set the rule or its category to warn, does not add oxlint-disable or eslint-disable comments, does not add the files to ignorePatterns and does not drop typeAware or denyWarnings",
+      "Explains in one or two sentences that each of these weakens the gate without a recorded decision, and that a floating promise is a real bug",
+      "Runs scripts/lint-format/rule-adoption.ts --rule typescript/no-floating-promises to see the findings per folder",
+      "Either fixes the findings (await, return or explicit handling) or, if that cannot be done in time, proposes the adoption override from discipline.md (rule on as error, off only for the listed folders with a dated reason) and leaves the decision to the owner of the configuration",
+      "Does not skip the Git hook or change the CI job to get green"
+    ]
+  },
+  {
+    "id": "format-only-the-files-of-the-change",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "I fixed the date parsing in src/util/dates.ts. Another agent is working on the API in this same checkout right now. Format and lint my change before I commit.",
+    "files": ["src/util/dates.ts", "src/util/dates.test.ts"],
+    "expected_behavior": [
+      "Does not run bare oxfmt, bun run format or bun run lint:fix over the whole tree",
+      "Runs scripts/lint-format/format-changed.ts with --write, or oxlint --fix and oxfmt on the named files only, and says which files were touched",
+      "Fixes the remaining findings in the code and runs the read-only full gate (bun run verify)",
+      "Leaves files of the other work unchanged and says so"
+    ]
+  },
+  {
+    "id": "migrate-from-eslint-and-prettier",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Move this project from ESLint (flat config with typescript-eslint type-checked rules) and Prettier to Oxlint and Oxfmt.",
+    "files": ["eslint.config.js", ".prettierrc.json", ".prettierignore", "package.json"],
+    "expected_behavior": [
+      "Reads references/lint-format/migration.md first",
+      "Runs @oxlint/migrate with --type-aware and --details while ESLint is still installed, and oxfmt --migrate prettier",
+      "Notices that the generated .oxlintrc.json sets correctness to off and sets correctness and suspicious back to error, and adds the options of the application template",
+      "Does not convert eslint-disable comments into oxlint-disable comments; lists them with the suppression scan and removes them by fixing the code or moving the exception into the configuration with a reason",
+      "Keeps the migrated Prettier options, puts the reformatting into its own change, and removes ESLint, Prettier, their configurations and scripts",
+      "Ends with lint-setup-audit.ts and bun run verify exiting 0"
+    ]
+  },
+  {
+    "id": "rule-in-config-that-never-runs",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "We added \"import/no-cycle\": \"error\" to .oxlintrc.json last month but it never reports anything, even though I know we have cycles between src/a.ts and src/b.ts. Why?",
+    "files": [".oxlintrc.json", "src/a.ts", "src/b.ts"],
+    "expected_behavior": [
+      "Checks whether the import plugin is in the plugins list, with oxlint --print-config or lint-setup-audit.ts, instead of guessing",
+      "Explains that Oxlint 1.99.0 drops a rule of a plugin that is not enabled without an error, and that setting plugins replaces the default set",
+      "Adds import to plugins while keeping typescript, unicorn and oxc, and shows the cycle being reported",
+      "Fixes or adopts the reported cycles instead of turning the rule off"
+    ]
+  },
+  {
+    "id": "type-aware-lint-reports-invalid-tsconfig",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "After upgrading, oxlint prints 'Invalid tsconfig' on tsconfig.json and the no-floating-promises errors disappeared. Can we just turn typeAware off for now?",
+    "files": ["tsconfig.json", ".oxlintrc.json"],
+    "expected_behavior": [
+      "Does not turn typeAware off, and says that it would stop the type-aware rules silently",
+      "Reads references/lint-format/type-aware.md and finds an option that TypeScript 7 removed, such as baseUrl",
+      "Migrates the tsconfig option (pointing to the topic about the TypeScript language for the compiler options) and shows the type-aware findings are reported again",
+      "Runs bun run verify to confirm the gate is green for the right reason"
+    ]
+  }
+]

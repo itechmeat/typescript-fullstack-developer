@@ -1,0 +1,18 @@
+{
+  "//": "Template: merge scripts and dependencies into package.json. The names follow the topics bun and lint-format (typecheck, test); no script is named check. db:migrate and db:seed take the database file as their argument: bun run db:migrate data/app.db. db:generate takes --name: bun run db:generate --name add_due_date. SUBJECT: keep the versions exact and raise drizzle-orm and drizzle-kit together. Reading: references/database/migrations.md",
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check",
+    "db:migrate": "bun src/db/migrate.ts",
+    "db:seed": "bun src/db/seed.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.11",
+    "drizzle-seed": "0.3.1",
+    "fast-check": "5.0.1"
+  }
+}

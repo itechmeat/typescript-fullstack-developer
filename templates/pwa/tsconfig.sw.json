@@ -1,0 +1,31 @@
+{
+  // Template: the service worker program. lib "webworker" without "dom",
+  // no global types; sw-env.d.ts adds what the lib lacks (Background Sync).
+  // Files imported by sw.ts (outbox, routes, push message) are checked here
+  // too, so they must not use DOM-only APIs.
+  // Checked against TypeScript 7.1.2 and Workbox 7.4.1.
+  // SUBJECT: "files" when the worker lives elsewhere.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.sw.tsbuildinfo",
+    "target": "esnext",
+    "lib": ["esnext", "webworker"],
+    "types": [],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  "files": ["src/pwa/sw.ts", "src/pwa/sw-env.d.ts"]
+}

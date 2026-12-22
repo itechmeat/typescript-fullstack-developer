@@ -1,0 +1,10 @@
+{
+  "//": "Template: merge into the package.json of the front end, next to the scripts of the topics vite and vitest. zod is needed by the test and by the type of the contract, not by the bundle. SUBJECT: keep the versions exact. Reading: references/observability/browser.md",
+  "dependencies": {
+    "web-vitals": "6.2.3"
+  },
+  "devDependencies": {
+    "fast-check": "5.0.1",
+    "zod": "4.6.7"
+  }
+}

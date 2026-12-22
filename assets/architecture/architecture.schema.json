@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "architecture.json: the allowed edges of a repository",
+  "description": "Read by the scripts of scripts/architecture/. A new edge is a decision and shows up as a change of this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["packages"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "packages": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Every package of the workspace by its name.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind", "uses"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The folder of the package, from the root."
+          },
+          "kind": {
+            "enum": ["app", "shared"],
+            "description": "An app is deployed and is used by no package. A shared package is used by others."
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The workspace packages it may use."
+          },
+          "external": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The closed list of outside packages it may use at run time. Leave it out when any may be added."
+          }
+        }
+      }
+    },
+    "slices": {
+      "type": "array",
+      "description": "The folders whose direct subfolders are slices.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["root", "uses"],
+        "properties": {
+          "root": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uses": {
+            "type": "object",
+            "description": "Every slice by the name of its folder, with the slices it may use.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "decisions": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The folder of the decision records."
+    },
+    "gate": {
+      "type": "string",
+      "minLength": 1,
+      "default": "verify",
+      "description": "The script of the root package.json that a merge requires. A check named by a record must be run by it."
+    },
+    "developmentPrograms": {
+      "type": "array",
+      "description": "Files under src/ that a developer starts and a production install never does, such as the seed of a database. They may use devDependencies; no other runtime file may import them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "reason"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The file, from the root."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10
+          }
+        }
+      }
+    },
+    "duplicates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow"],
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "reason"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 10
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

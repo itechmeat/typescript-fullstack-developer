@@ -1,0 +1,195 @@
+{
+  "description": "Packages that a Bun 1.5 built-in replaces. Read by scripts/bun/builtin-scan.ts. Source of each rule: references/bun/utilities.md and the files named in `reference`.",
+  "bunVersion": "1.5.0",
+  "replacements": [
+    {
+      "packages": ["bcrypt", "bcryptjs", "argon2"],
+      "builtin": "Bun.password",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["xxhash", "xxhashjs", "murmurhash", "murmurhash3js", "crc-32", "crc"],
+      "builtin": "Bun.hash (not cryptographic)",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["uuid"],
+      "builtin": "Bun.randomUUIDv7, crypto.randomUUID",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["glob", "fast-glob", "globby", "minimatch", "picomatch", "tiny-glob"],
+      "builtin": "Bun.Glob",
+      "keepWhen": ".gitignore-aware matching is needed",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["semver"],
+      "builtin": "Bun.semver.satisfies, Bun.semver.order",
+      "keepWhen": "valid, parse, coerce, inc or diff are used",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["yaml", "js-yaml"],
+      "builtin": "Bun.YAML, YAML imports",
+      "keepWhen": "YAML is edited while keeping comments",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["@iarna/toml", "smol-toml", "toml"],
+      "builtin": "Bun.TOML, TOML imports",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["json5", "jsonc-parser"],
+      "builtin": "Bun.JSON5, Bun.JSONC",
+      "keepWhen": "JSONC is edited while keeping comments",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["fast-xml-parser", "xml2js"],
+      "builtin": "Bun.XML",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["marked", "markdown-it", "micromark"],
+      "builtin": "Bun.markdown (not a sanitizer)",
+      "keepWhen": "a plugin ecosystem or an AST is needed",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["node-cron", "cron", "node-schedule"],
+      "builtin": "Bun.cron (in-process form)",
+      "keepWhen": "schedules need seconds",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["keytar"],
+      "builtin": "Bun.secrets",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["tar", "tar-stream", "adm-zip", "jszip", "archiver", "yauzl"],
+      "builtin": "Bun.Archive",
+      "keepWhen": "encrypted zips are written",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["sharp", "jimp"],
+      "builtin": "Bun.Image (JPEG, PNG, WebP)",
+      "keepWhen": "HEIC, AVIF or TIFF on Linux, compositing or text overlays",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["diff"],
+      "builtin": "Bun.diff",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": [
+        "which",
+        "string-width",
+        "strip-ansi",
+        "wrap-ansi",
+        "slice-ansi",
+        "escape-html",
+        "fast-deep-equal",
+        "lodash.isequal"
+      ],
+      "builtin": "Bun.which, Bun.stringWidth, Bun.stripANSI, Bun.wrapAnsi, Bun.sliceAnsi, Bun.escapeHTML, Bun.deepEquals",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/utilities.md"
+    },
+    {
+      "packages": ["dotenv", "dotenv-expand"],
+      "builtin": "the .env loading built into Bun",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/runtime.md"
+    },
+    {
+      "packages": ["ts-node", "tsx", "esbuild-register", "@swc/register"],
+      "builtin": "bun <file>.ts (Bun runs TypeScript itself)",
+      "keepWhen": "a tool outside Bun needs it",
+      "reference": "references/bun/node-compat.md"
+    },
+    {
+      "packages": ["execa", "zx", "shelljs", "cross-env", "rimraf", "cross-spawn"],
+      "builtin": "Bun.$, Bun.spawn",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/files-and-processes.md"
+    },
+    {
+      "packages": ["fs-extra", "mkdirp"],
+      "builtin": "Bun.write (creates folders), Bun.file, node:fs",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/files-and-processes.md"
+    },
+    {
+      "packages": ["node-fetch", "undici", "isomorphic-fetch", "cross-fetch", "abort-controller"],
+      "builtin": "global fetch, AbortSignal.timeout",
+      "keepWhen": "the code must also run on an old Node",
+      "reference": "references/bun/websockets-and-fetch.md"
+    },
+    {
+      "packages": ["ws", "utf-8-validate"],
+      "builtin": "Bun.serve websockets, global WebSocket",
+      "keepWhen": "a library requires the ws API",
+      "reference": "references/bun/websockets-and-fetch.md"
+    },
+    {
+      "packages": ["cookie"],
+      "builtin": "Bun.CookieMap, req.cookies in routes",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/http-server.md"
+    },
+    {
+      "packages": ["csrf", "csurf"],
+      "builtin": "Bun.CSRF",
+      "keepWhen": "the code must also run on Node",
+      "reference": "references/bun/http-server.md"
+    },
+    {
+      "packages": ["better-sqlite3", "sqlite3"],
+      "builtin": "bun:sqlite",
+      "keepWhen": "the code must also run on Node unchanged",
+      "reference": "references/bun/data-and-storage.md"
+    },
+    {
+      "packages": ["pg", "postgres", "mysql2", "mariadb"],
+      "builtin": "Bun.SQL",
+      "keepWhen": "GSSAPI, replication, PostGIS types, or a library needs its pool",
+      "reference": "references/bun/data-and-storage.md"
+    },
+    {
+      "packages": ["ioredis", "redis"],
+      "builtin": "Bun.redis, RedisClient",
+      "keepWhen": "Redis Cluster or Sentinel",
+      "reference": "references/bun/data-and-storage.md"
+    },
+    {
+      "packages": ["@aws-sdk/client-s3", "@aws-sdk/s3-request-presigner", "@aws-sdk/lib-storage"],
+      "builtin": "Bun.s3, S3Client",
+      "keepWhen": "bucket management, copy, tagging, versioning or credential chains",
+      "reference": "references/bun/data-and-storage.md"
+    },
+    {
+      "packages": ["jest", "ts-jest", "@types/jest", "babel-jest"],
+      "builtin": "bun test",
+      "keepWhen": "the suite needs a Jest feature Bun lacks",
+      "reference": "references/bun/node-compat.md"
+    },
+    {
+      "packages": ["nodemon", "ts-node-dev"],
+      "builtin": "bun --watch, bun --hot",
+      "keepWhen": "a tool outside Bun needs it",
+      "reference": "references/bun/runtime.md"
+    }
+  ]
+}

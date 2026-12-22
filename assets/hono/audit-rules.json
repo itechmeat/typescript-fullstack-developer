@@ -1,0 +1,322 @@
+{
+  "$comment": "Rules read by scripts/hono/hono-audit.ts. kind 'line': a regular expression tested on each line of code with comments removed. kind 'call': the arguments of every call of 'callee' are checked: 'maxArgs' finds calls with at most that many arguments, 'requireAll' lists patterns that must all appear in the arguments. kind 'project': checked by the script over the whole project; only the text lives here. files: 'source' skips test files, 'all' checks every file. Checked against Hono 5.0.4.",
+  "rules": [
+    {
+      "id": "v4-adapter-import",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "from\\s+[\"']hono/(bun|deno|cloudflare-workers|cloudflare-pages|aws-lambda|lambda-edge|netlify|service-worker|vercel)[\"']",
+      "files": "all",
+      "message": "Runtime adapters left the hono package in version 5",
+      "fix": "Install @hono/<runtime> and import from it (hono/cloudflare-pages has no replacement)",
+      "reference": "references/hono/app-structure.md"
+    },
+    {
+      "id": "v4-app-mount",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "\\.mount\\(\\s*[\"'`]",
+      "files": "all",
+      "message": "app.mount() was removed in Hono 5",
+      "fix": "app.all(\"/path/*\", mount(handler)) with mount from hono/mount",
+      "reference": "references/hono/app-structure.md"
+    },
+    {
+      "id": "v4-app-fire",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "\\.fire\\(\\s*\\)",
+      "files": "all",
+      "message": "app.fire() was removed in Hono 5",
+      "fix": "fire(app) from @hono/service-worker",
+      "reference": "references/hono/app-structure.md"
+    },
+    {
+      "id": "v4-route-path",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "\\.req\\.(routePath|matchedRoutes)\\b",
+      "files": "all",
+      "message": "c.req.routePath and c.req.matchedRoutes were removed in Hono 5",
+      "fix": "routePath(c) and matchedRoutes(c) from hono/route",
+      "reference": "references/hono/app-structure.md"
+    },
+    {
+      "id": "context-variable-map",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "\\bContextVariableMap\\b",
+      "files": "all",
+      "message": "Augmenting ContextVariableMap types a variable in every handler, also where no middleware set it",
+      "fix": "Declare the variable in the Env of the middleware that sets it (defineMiddleware<{ Variables: ... }>)",
+      "reference": "references/hono/context-and-middleware.md"
+    },
+    {
+      "id": "deprecated-factory-helpers",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\bcreateMiddleware\\s*[<(]|\\.createHandlers\\s*\\(",
+      "files": "all",
+      "message": "createMiddleware and factory.createHandlers are deprecated in Hono 5",
+      "fix": "defineMiddleware and defineHandler from hono/handler",
+      "reference": "references/hono/app-structure.md"
+    },
+    {
+      "id": "deprecated-bun-websocket",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\bcreateBunWebSocket\\s*[<(]",
+      "files": "all",
+      "message": "createBunWebSocket() is deprecated in @hono/bun 1.0",
+      "fix": "Import upgradeWebSocket and websocket from @hono/bun directly",
+      "reference": "references/hono/streaming-and-websockets.md"
+    },
+    {
+      "id": "head-handler",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\.on\\(\\s*[\"']HEAD[\"']",
+      "files": "source",
+      "message": "A HEAD handler is never called; Hono answers HEAD with the GET route",
+      "fix": "Remove it; put HEAD-specific logic in a middleware that checks c.req.method",
+      "reference": "references/hono/app-structure.md"
+    },
+    {
+      "id": "raw-request-read",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\bc\\.req\\.(json|parseBody|formData|query|queries|param)\\s*(<[^>]*>)?\\s*\\(",
+      "files": "source",
+      "message": "A handler reads request input without a validator",
+      "fix": "Add validate(target, schema) before the handler and read c.req.valid(target)",
+      "reference": "references/hono/validation.md"
+    },
+    {
+      "id": "token-in-query",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "(query|searchParams\\.get)\\(\\s*[\"'](token|access_token|api_key|apikey|jwt)[\"']",
+      "files": "source",
+      "message": "A credential read from the query string ends up in logs and browser history",
+      "fix": "Read it from the Authorization header, a cookie, or a short-lived one-time ticket",
+      "reference": "references/hono/security.md"
+    },
+    {
+      "id": "coerce-boolean",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\bz\\.coerce\\.boolean\\s*\\(",
+      "files": "source",
+      "message": "z.coerce.boolean() turns the query value \"false\" into true",
+      "fix": "z.stringbool()",
+      "reference": "references/hono/validation.md"
+    },
+    {
+      "id": "not-found-in-handler",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "return\\s+c\\.notFound\\s*\\(",
+      "files": "source",
+      "message": "c.notFound() in a handler makes the RPC client type the body as unknown",
+      "fix": "Throw the API's 404 error, or return c.json(body, 404)",
+      "reference": "references/hono/errors.md"
+    },
+    {
+      "id": "get-response-in-on-error",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "return\\s+\\w+\\.getResponse\\s*\\(",
+      "files": "source",
+      "message": "Returning HTTPException.getResponse() drops the headers already set on the context (CORS, request id) and leaves the error shape",
+      "fix": "Build the response with c.json(errorBody, status) in onError",
+      "reference": "references/hono/errors.md"
+    },
+    {
+      "id": "c-env-on-bun",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\bc\\.env\\.[A-Z][A-Z0-9_]*\\b|\\benv\\s*(<[^>]*>)?\\s*\\(\\s*c\\b",
+      "files": "source",
+      "message": "Settings read from c.env or env(c): on Bun c.env is the server, and env(c) reads process.env per request without a schema",
+      "fix": "Parse the settings once at startup (config.ts) and pass them into createApp()",
+      "reference": "references/hono/serving-on-bun.md"
+    },
+    {
+      "id": "process-env-in-app",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "\\bprocess\\.env\\b|\\bBun\\.env\\b",
+      "files": "source",
+      "skipFiles": "(^|/)(config|env|settings|server|main|index)\\.[cm]?tsx?$",
+      "message": "The environment is read outside the configuration module",
+      "fix": "Read it once in config.ts with a schema and pass the typed value in",
+      "reference": "references/hono/serving-on-bun.md"
+    },
+    {
+      "id": "hono-timeout",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "from\\s+[\"']hono/timeout[\"']",
+      "files": "source",
+      "message": "timeout() answers 504 but lets the handler run on",
+      "fix": "A deadline that puts an AbortSignal on the context (templates/hono/deadline.ts)",
+      "reference": "references/hono/serving-on-bun.md"
+    },
+    {
+      "id": "cors-without-origin",
+      "severity": "error",
+      "kind": "call",
+      "callee": "cors",
+      "requireAll": ["\\borigin\\s*:"],
+      "files": "source",
+      "message": "cors() without origin allows every origin, and with credentials sends * together with Allow-Credentials",
+      "fix": "Pass origin: the list of allowed origins",
+      "reference": "references/hono/security.md"
+    },
+    {
+      "id": "jwt-without-claims",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "jwt",
+      "requireAll": ["\\balg\\s*:", "\\bverification\\s*:"],
+      "files": "source",
+      "message": "jwt() needs alg, and without verification of iss and aud it accepts a token issued for another service; it also accepts a token without exp",
+      "fix": "Pass alg and verification: { iss, aud }, and require exp in a claims schema (templates/hono/auth.ts)",
+      "reference": "references/hono/security.md"
+    },
+    {
+      "id": "cookie-defaults",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "setCookie|setSignedCookie",
+      "requireAll": [
+        "\\bhttpOnly\\s*:",
+        "\\bsameSite\\s*:",
+        "\\bsecure\\s*:|prefix\\s*:\\s*[\"']host[\"']|prefix\\s*:\\s*[\"']secure[\"']"
+      ],
+      "files": "source",
+      "message": "A cookie set without httpOnly, secure and sameSite gets only Path=/",
+      "fix": "Pass httpOnly, secure (or prefix: \"host\"), sameSite and maxAge",
+      "reference": "references/hono/security.md"
+    },
+    {
+      "id": "validator-without-hook",
+      "severity": "error",
+      "kind": "call",
+      "callee": "zValidator|sValidator|tbValidator|vValidator|arktypeValidator",
+      "maxArgs": 2,
+      "files": "source",
+      "message": "A validator without a hook answers 400 in its own shape; sValidator also echoes the rejected input",
+      "fix": "Use the project's validate() helper, whose hook throws the API error (templates/hono/errors.ts)",
+      "reference": "references/hono/validation.md"
+    },
+    {
+      "id": "stream-without-on-error",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "streamSSE|streamText|stream",
+      "maxArgs": 2,
+      "files": "source",
+      "message": "An error inside a stream never reaches app.onError; without the third argument it is only printed",
+      "fix": "Pass the third argument: log the error and write a last event",
+      "reference": "references/hono/streaming-and-websockets.md"
+    },
+    {
+      "id": "json-without-status",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "c\\.json",
+      "maxArgs": 1,
+      "files": "source",
+      "message": "c.json() without a status is typed as 200 for the RPC client",
+      "fix": "Name the status: c.json(body, 200)",
+      "reference": "references/hono/rpc.md"
+    },
+    {
+      "id": "fetch-wrapper",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "Bun\\.serve",
+      "forbid": ["\\bfetch\\s*:\\s*(async\\s*)?(\\(|\\w+\\s*=>)"],
+      "files": "source",
+      "message": "Bun.serve gets a function instead of app.fetch: c.env loses the server, and getConnInfo and upgradeWebSocket fail",
+      "fix": "fetch: app.fetch",
+      "reference": "references/hono/serving-on-bun.md"
+    },
+    {
+      "id": "idle-timeout-unset",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "Bun\\.serve",
+      "requireAll": ["\\bidleTimeout\\s*:"],
+      "files": "source",
+      "message": "Bun's idleTimeout (10 s) cuts a slow request with a connection reset before the app answers 504",
+      "fix": "Set idleTimeout a few seconds above the request budget",
+      "reference": "references/hono/serving-on-bun.md"
+    },
+    {
+      "id": "serve-and-default-export",
+      "severity": "error",
+      "kind": "project",
+      "message": "A file calls Bun.serve and also has a default export: when the export has a fetch method, Bun starts a second server",
+      "fix": "Keep only Bun.serve in the entry file",
+      "reference": "references/hono/serving-on-bun.md"
+    },
+    {
+      "id": "websocket-handler-missing",
+      "severity": "error",
+      "kind": "project",
+      "message": "upgradeWebSocket from @hono/bun is used, but no file passes the websocket handler to Bun.serve",
+      "fix": "Bun.serve({ fetch: app.fetch, websocket }) with websocket from @hono/bun",
+      "reference": "references/hono/streaming-and-websockets.md"
+    },
+    {
+      "id": "several-on-error",
+      "severity": "warning",
+      "kind": "project",
+      "message": "onError is registered more than once; a sub-app's handler wins over the top-level one for its routes",
+      "fix": "Register onError and notFound once, on the top-level app",
+      "reference": "references/hono/errors.md"
+    },
+    {
+      "id": "no-secure-headers",
+      "severity": "warning",
+      "kind": "project",
+      "message": "No secureHeaders() in the project",
+      "fix": "app.use(secureHeaders()) before the routes",
+      "reference": "references/hono/security.md"
+    },
+    {
+      "id": "no-body-limit",
+      "severity": "warning",
+      "kind": "project",
+      "message": "Bodies are validated but no bodyLimit() is registered; only Bun's 128 MiB limit applies",
+      "fix": "app.use(\"/api/*\", bodyLimit({ maxSize })) before the routes",
+      "reference": "references/hono/security.md"
+    },
+    {
+      "id": "unchained-routes",
+      "severity": "warning",
+      "kind": "project",
+      "message": "Routes are added in separate statements on an app; its type holds none of them, so the RPC client and testClient do not see them",
+      "fix": "Chain the routes on one expression: new Hono().get(...).post(...)",
+      "reference": "references/hono/rpc.md"
+    },
+    {
+      "id": "hono-version",
+      "severity": "warning",
+      "kind": "project",
+      "message": "package.json does not depend on hono 5; the rules of this topic are written for Hono 5",
+      "fix": "Upgrade (references/hono/app-structure.md, Moving from Hono 4 to Hono 5) or check each rule against the installed version",
+      "reference": "references/hono/overview.md"
+    },
+    {
+      "id": "module-resolution-node10",
+      "severity": "error",
+      "kind": "project",
+      "message": "tsconfig uses moduleResolution node (node10), which cannot resolve the subpaths of Hono 5 such as hono/cookie",
+      "fix": "moduleResolution bundler with module preserve (the topic typescript)",
+      "reference": "references/hono/app-structure.md"
+    }
+  ]
+}

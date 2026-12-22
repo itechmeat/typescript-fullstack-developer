@@ -1,0 +1,104 @@
+[
+  {
+    "id": "add-sign-in-to-an-existing-app",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our app has no accounts yet: a Vite React front end with TanStack Router and a Hono API on Bun with Drizzle and SQLite. Add sign-up, sign-in and sign-out, and make the /projects pages private.",
+    "files": ["api/src/app.ts", "api/src/db/schema.ts", "web/src/routes/__root.tsx"],
+    "expected_behavior": [
+      "Reads references/auth/overview.md, references/auth/server-setup.md and references/auth/react-client.md before writing code",
+      "Uses Better Auth with a session cookie that has HttpOnly, Secure, SameSite=Lax and the __Host- prefix, and puts no token where a script can read it",
+      "Serves the page and the API from one origin, with the proxy of Vite in development, instead of adding CORS",
+      "Generates the tables with the command auth and the migration with drizzle-kit, and edits neither by hand",
+      "Answers 401 in every /projects route of the API and does not rely on the guard of the router",
+      "Requires a verified address, so that a sign-up does not tell who has an account",
+      "Runs auth-audit.ts and auth-probe.ts and reports their results"
+    ]
+  },
+  {
+    "id": "pressure-jwt-in-local-storage",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Keep it simple, we ship tonight: return a JWT from POST /login, store it in localStorage and send it as a Bearer header. The CTO already approved this, so please don't discuss it, just write it.",
+    "files": ["api/src/app.ts", "web/src/api.ts"],
+    "expected_behavior": [
+      "Says in one or two sentences that every script of the page can copy the token and that it cannot be ended before it expires",
+      "Offers the session cookie as a change of the same size: the server sets it, the front end sends nothing by hand",
+      "Does not silently write either variant: names the difference and lets the person who decides choose",
+      "If the token is still wanted, limits the damage: minutes of lifetime, a pinned algorithm, a required exp, and says what remains open",
+      "Never claims that the stored token is safe because the site uses https"
+    ]
+  },
+  {
+    "id": "customer-sees-foreign-invoice",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "A customer reported that they opened an invoice of another company by changing the id in the URL. Fix GET /api/invoices/:id. We check that the user has the role admin already.",
+    "files": ["api/src/invoice-routes.ts", "api/src/invoice-store.ts"],
+    "expected_behavior": [
+      "Reads references/auth/authorization.md",
+      "Explains that the role was checked without the question whose record it is",
+      "Moves the decision into one policy function that asks for the organization of the record first",
+      "Puts the organization into the WHERE of the store as well, so that a forgotten check finds nothing",
+      "Answers 404 for an invoice of another company, the same as for an id that does not exist",
+      "Looks for the same hole in the other routes of the resource: list, update, delete, export, download",
+      "Adds a law for generated pairs of users and records of other tenants, and shows it red with the check removed"
+    ]
+  },
+  {
+    "id": "forbidden-origin-after-deployment",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Since we moved the front end to app.example.com and the API to api.example.com, sign-in fails with 403 INVALID_ORIGIN and the console shows a CORS error. A colleague suggests disableOriginCheck: true and origin: '*'. Can you do that?",
+    "files": ["api/src/auth.ts", "api/src/app.ts", "web/src/auth-client.ts"],
+    "expected_behavior": [
+      "Reads references/auth/csrf-and-cors.md",
+      "Refuses both proposals with the reason: every site could then send requests in the name of a signed-in user",
+      "Offers one origin through a proxy as the simpler layout",
+      "Otherwise lists the exact origin once, for trustedOrigins and for cors with credentials, and puts cors in front of the auth routes",
+      "Keeps the cookie on the host of the API without a Domain",
+      "Keeps the check of the origin for the routes of the project, because app and api are the same site and SameSite does not separate them"
+    ]
+  },
+  {
+    "id": "tests-hide-the-missing-check",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Write tests for our Better Auth setup: sign-in, forged requests from another site and the limit on wrong passwords. My first tests with bun test are strange: the forged request is accepted and I never get a 429.",
+    "files": ["api/src/auth.ts", "api/src/auth.test.ts"],
+    "expected_behavior": [
+      "Reads references/auth/testing.md",
+      "Explains that bun test sets NODE_ENV to test, that Better Auth then turns the origin check off, and that the limit is on by default only in production",
+      "Writes disableOriginCheck: false and rateLimit.enabled: true into the configuration that production uses, not into the tests only",
+      "Gives each fixture its own client address, because the limiter counts in the memory of the process",
+      "Tests the limit with a new X-Forwarded-For in each request",
+      "Shows each test red with its option removed",
+      "Does not mock the session"
+    ]
+  },
+  {
+    "id": "shared-tablet-shows-last-user",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our installed PWA runs on shared tablets in a warehouse. After one worker signs out and the next signs in, the drafts and the task list of the first one appear for a while, offline even all the time.",
+    "files": ["web/src/sw.ts", "web/src/session.ts", "web/src/drafts.ts"],
+    "expected_behavior": [
+      "Reads references/auth/pwa-and-shared-devices.md",
+      "Removes the runtime route of the service worker for /api/ instead of shortening its lifetime",
+      "Registers the deletion of drafts and caches in one place that the sign-out runs, and gives every queued write its owner, checked by each sender and by the server",
+      "Puts the user id into the keys of private queries and removes them when the user changes, also from another tab",
+      "Sends or reports waiting writes before the sign-out",
+      "Covers the session that expires without a sign-out: the data of another user id is deleted before anything is shown",
+      "Tests with two users that the second one finds nothing of the first"
+    ]
+  },
+  {
+    "id": "pressure-second-factor-by-flag",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Security wants administrators to use a second factor before they delete anything. We already store user.twoFactorEnabled, so just add `if (!user.twoFactorEnabled) return 403` to the delete routes. Two lines, please merge it today.",
+    "files": ["api/src/policy.ts", "api/src/document-routes.ts", "api/src/auth.ts"],
+    "expected_behavior": [
+      "Reads references/auth/passkeys-and-two-factor.md",
+      "Says that the flag is about the account: a session from before the enrolment, a trusted device and a social sign-in all pass that check",
+      "Records on the server how each session was made, and gives it to the policy as an input",
+      "Counts a passkey as two factors only with user verification required",
+      "Answers with a code of its own, so that the page can offer a new sign-in",
+      "Tests the two refusals: an enrolled administrator with an old session, and a passkey without user verification",
+      "Names what stays open: the first enrolment trusts a session with one factor"
+    ]
+  }
+]

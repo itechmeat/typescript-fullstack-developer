@@ -1,0 +1,161 @@
+{
+  "note": "The rules that scripts/routing/route-audit.ts reads. kind text: every match of pattern in the whole file, also across lines; kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all); kind project: decided by the script from several files, this list holds only the texts. reads strings: the rule also sees the text of string literals. onlyIfImports limits a rule to files that import one of the modules. Severity error fails the audit.",
+  "rules": [
+    {
+      "id": "redirect-not-thrown",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "(?<!throw\\s+|return\\s+|await\\s+|=>\\s*|[=(,?:|&]\\s*|function\\s+|\\.|\\w)(?:redirect|notFound)\\s*\\((?![^;]*\\bthrow\\s*:\\s*true)",
+      "onlyIfImports": ["@tanstack/react-router"],
+      "message": "redirect() and notFound() only build a value. As a statement they do nothing and the guard lets everybody through.",
+      "fix": "throw redirect({ ... }), throw notFound().",
+      "reference": "references/routing/guards-and-context.md"
+    },
+    {
+      "id": "navigate-in-effect",
+      "severity": "error",
+      "kind": "call",
+      "callee": "useEffect|useLayoutEffect",
+      "forbid": ["\\bnavigate\\s*\\(", "\\brouter\\.navigate\\s*\\("],
+      "onlyIfImports": ["@tanstack/react-router"],
+      "message": "A redirect in an Effect runs after the page has rendered and its loaders have sent their requests.",
+      "fix": "Decide in beforeLoad and throw redirect(). After a user action, navigate in the event handler.",
+      "reference": "references/routing/guards-and-context.md"
+    },
+    {
+      "id": "navigate-component",
+      "severity": "warning",
+      "kind": "text",
+      "pattern": "<Navigate\\b",
+      "onlyIfImports": ["@tanstack/react-router"],
+      "message": "<Navigate> decides during rendering, after the loaders of the route have run.",
+      "fix": "throw redirect() in beforeLoad of the route.",
+      "reference": "references/routing/guards-and-context.md"
+    },
+    {
+      "id": "history-by-hand",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\bhistory\\.(?:push|replace|pushState|replaceState)\\s*\\(",
+      "message": "The history object takes any string and does not add the base path: under /app/ it leaves the app.",
+      "fix": "navigate({ to, params, search }), or navigate({ href }) for a checked address.",
+      "reference": "references/routing/links-and-navigation.md"
+    },
+    {
+      "id": "location-assign",
+      "severity": "warning",
+      "kind": "text",
+      "pattern": "\\blocation\\.(?:href\\s*=(?!=)|(?:assign|replace)\\s*\\()",
+      "message": "This loads the whole app again: the query cache and all state are lost.",
+      "fix": "Use Link or navigate() inside the app. Keep it only to leave the app, or to drop everything on purpose.",
+      "reference": "references/routing/links-and-navigation.md"
+    },
+    {
+      "id": "anchor-to-route",
+      "severity": "error",
+      "kind": "text",
+      "reads": "strings",
+      "pattern": "<a\\b(?![^>]*\\b(?:download|target)\\b)[^>]*?\\bhref=\\{?\\s*[\\\"'`]/(?!/|api/|assets/)",
+      "message": "A plain anchor to an address of the app loads the whole page again, and no compiler checks the address.",
+      "fix": "<Link to=\"...\">, with params and search as props.",
+      "reference": "references/routing/links-and-navigation.md"
+    },
+    {
+      "id": "cast-destination",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\b(?:to|params|search)(?:=\\{|:\\s*)[^{};,]*\\bas\\s+(?:any|never)\\b",
+      "onlyIfImports": ["@tanstack/react-router"],
+      "message": "The cast hides that this address, param or search value does not exist.",
+      "fix": "Fix the type: pass `from`, or take the props of linkOptions() in a component that receives a destination.",
+      "reference": "references/routing/links-and-navigation.md"
+    },
+    {
+      "id": "search-by-hand",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\bURLSearchParams\\s*\\(\\s*(?:window\\.|globalThis\\.|document\\.)?location\\.search\\b",
+      "message": "The search params are read past the router: unchecked strings that do not update the component.",
+      "fix": "Declare them in validateSearch and read Route.useSearch().",
+      "reference": "references/routing/search-params.md"
+    },
+    {
+      "id": "whole-search-in-deps",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\bloaderDeps\\s*:\\s*(?:\\(\\s*\\{\\s*search\\s*\\}\\s*\\)\\s*=>\\s*(?:search\\b(?!\\s*[.?])|\\(\\s*search\\s*\\)|\\(\\s*\\{\\s*(?:search\\s*[,}]|\\.\\.\\.\\s*search\\b))|\\(?\\s*(\\w+)\\s*\\)?\\s*=>\\s*\\1\\.search\\b(?!\\s*[.?]))",
+      "message": "Every search param becomes a dependency: a change of the open tab runs the loader again.",
+      "fix": "Return only the fields the request uses: ({ search: { q } }) => ({ q }).",
+      "reference": "references/routing/loaders-and-query.md"
+    },
+    {
+      "id": "whole-router-state",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "useRouterState|useMatches",
+      "requireAll": ["\\bselect\\b"],
+      "onlyIfImports": ["@tanstack/react-router"],
+      "message": "Without select the component renders on every change of the router, several times per navigation.",
+      "fix": "Pass select and return the one value that is used.",
+      "reference": "references/routing/links-and-navigation.md"
+    },
+    {
+      "id": "old-param-options",
+      "severity": "warning",
+      "kind": "text",
+      "pattern": "\\b(?:parseParams|stringifyParams|preSearchFilters|postSearchFilters|notFoundRoute)\\s*:",
+      "onlyIfImports": ["@tanstack/react-router"],
+      "message": "A deprecated option of the router.",
+      "fix": "params.parse and params.stringify, search.middlewares, notFoundComponent.",
+      "reference": "references/routing/path-params.md"
+    },
+    {
+      "id": "exported-route-component",
+      "severity": "error",
+      "kind": "project",
+      "message": "A route file exports a component. An exported component is not split: it stays in the main bundle.",
+      "fix": "Remove the export. Move a component that others need to a file outside the route files.",
+      "reference": "references/routing/code-splitting.md"
+    },
+    {
+      "id": "hidden-not-found",
+      "severity": "error",
+      "kind": "project",
+      "message": "This route has a notFoundComponent and no Outlet, and the router keeps notFoundMode \"fuzzy\": an unknown address below it shows this page.",
+      "fix": "notFoundMode: \"root\" in createRouter().",
+      "reference": "references/routing/pending-errors-not-found.md"
+    },
+    {
+      "id": "preload-hides-cache",
+      "severity": "error",
+      "kind": "project",
+      "message": "The router preloads and keeps a preload for 30 seconds, so the loader is skipped and TanStack Query is not asked whether its data is fresh.",
+      "fix": "defaultPreloadStaleTime: 0 in createRouter().",
+      "reference": "references/routing/loaders-and-query.md"
+    },
+    {
+      "id": "register-missing",
+      "severity": "error",
+      "kind": "project",
+      "message": "The router is not registered: every `to` is a plain string and no param or search value is checked.",
+      "fix": "declare module \"@tanstack/react-router\" { interface Register { router: ... } } next to createRouter().",
+      "reference": "references/routing/setup-and-files.md"
+    },
+    {
+      "id": "head-not-rendered",
+      "severity": "error",
+      "kind": "project",
+      "message": "Routes set a head, and no component renders <HeadContent />: the title never changes.",
+      "fix": "Render <HeadContent /> once, in the root route.",
+      "reference": "references/routing/focus-scroll-title.md"
+    },
+    {
+      "id": "static-title",
+      "severity": "warning",
+      "kind": "project",
+      "message": "index.html has a <title> and the routes write one too: the document has two.",
+      "fix": "Remove the title from index.html and give the root route a default title.",
+      "reference": "references/routing/focus-scroll-title.md"
+    }
+  ]
+}

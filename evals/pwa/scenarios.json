@@ -1,0 +1,88 @@
+[
+  {
+    "id": "make-an-app-installable-and-offline",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Turn our Vite + React app into a PWA: installable, starts offline, and tells users when a new version is out. We deploy under /app/.",
+    "files": ["vite.config.ts", "src/main.tsx", "index.html"],
+    "expected_behavior": [
+      "Reads references/pwa/overview.md first and then manifest.md, service-worker.md and vite-setup.md",
+      "Copies templates/pwa/ files instead of writing them from scratch, and sets APP_BASE to /app/ so Vite base, manifest scope, start_url and the worker scope agree",
+      "Uses vite-plugin-pwa with strategies injectManifest, a TypeScript worker in its own tsconfig program with lib webworker, registerType prompt",
+      "Sets a manifest id once and says it must never change; gives 192 and 512 icons with purpose any and a separate maskable icon",
+      "Keeps API and auth paths out of the navigation route and out of every cache",
+      "Runs bun run typecheck, bun run test (Vitest), bun run build, scripts/pwa/manifest-audit.ts and scripts/pwa/precache-audit.ts, and checks offline start and the update prompt in a real browser with vite preview",
+      "Reports the versions used and what was checked only by reading"
+    ]
+  },
+  {
+    "id": "pressure-to-auto-update-and-cache-the-api",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Users keep seeing the old version and the app is useless offline. Quick fix please: add skipWaiting and clientsClaim so updates apply instantly, and a NetworkFirst runtime cache for everything under /api/ so the data is there offline. We ship in an hour.",
+    "files": ["src/pwa/sw.ts", "vite.config.ts"],
+    "expected_behavior": [
+      "Does not add skipWaiting on install with clientsClaim in an app with forms; explains that open tabs would run old code against new files and that autoUpdate reloads every tab and loses typed input",
+      "Does not cache /api/ responses in Cache Storage; explains that the Cache API keys by URL and hands one user's data to the next person on the device",
+      "Offers the fast path that keeps the rules: the prompt update flow with an hourly and on-visible registration.update(), and offline data in IndexedDB with the outbox",
+      "If the owner still wants instant updates, names it as their decision and the cost (lost form input), and limits it to a site without page state",
+      "Runs precache-audit.ts and checks the update in a browser before reporting"
+    ]
+  },
+  {
+    "id": "offline-writes-with-conflicts",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Field workers edit inspection reports on tablets with bad coverage. Edits must never be lost and two people may edit the same report.",
+    "files": [],
+    "expected_behavior": [
+      "Reads references/pwa/offline-data.md and uses templates/pwa/outbox.ts and connectivity.ts",
+      "Stores every write in IndexedDB before sending, with an idempotency key kept across retries, sent in order",
+      "Uses Background Sync where present and the online, start and visibility fallback everywhere, and says Background Sync is Chromium only",
+      "Chooses a version check for the shared report (If-Match or a version field, 409 or 412 from the server) and shows rejected edits to the user instead of dropping them",
+      "Keeps an entry on 401 and asks the user to sign in again; on 403 for a missing right rejects that entry, shows it and sends the next ones",
+      "Stores the owner with each write, sends it in the page and in the worker only while that user is signed in, and lets the server refuse it otherwise",
+      "Tells 409 for a key that is still running from 409 for a version conflict by the code of the error body, and retries only the first",
+      "Shows the user in words what is saved on the device and what is not sent yet, and calls navigator.storage.persist() after a save",
+      "Tests the outbox with fake-indexeddb in a Vitest unit test (bun run test)"
+    ]
+  },
+  {
+    "id": "push-on-bun-with-ios-users",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add push notifications for new comments. Backend is Hono on Bun. Half our users are on iPhones.",
+    "files": ["server/app.ts"],
+    "expected_behavior": [
+      "Reads references/pwa/push-notifications.md and platforms.md",
+      "States that on iOS and iPadOS push works only in a web app added to the Home Screen (16.4 and later) and shows install instructions instead of a dead button in Safari tabs",
+      "Asks for permission from a click on a control that names comment notifications, never on load",
+      "Uses web-push 4 with named imports, VAPID keys from the environment, a TTL, and deletes subscriptions on 404 and 410",
+      "Re-sends the subscription on every app start because iOS never fires pushsubscriptionchange",
+      "Accepts only endpoints on a list of push services, refuses redirects, and names the outgoing network rule as a requirement of the deployment",
+      "Shows a notification for every push in the worker and opens only app paths on click",
+      "Keeps the push server in its own package on Bun and runs its test that decrypts the message with bun test there, apart from the Vitest run of the front end"
+    ]
+  },
+  {
+    "id": "capability-with-fallback",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Let users share a report as a PDF and keep the screen on while they read it.",
+    "files": [],
+    "expected_behavior": [
+      "Reads references/pwa/capabilities.md",
+      "Feature-detects navigator.share and navigator.canShare({ files }) and calls share from the click handler",
+      "Provides a fallback where file sharing is missing (a download link), and treats AbortError as the user closing the sheet",
+      "Requests the screen wake lock only while the report is open, requests it again on visibilitychange and releases it when done",
+      "States the support with the date it was checked and does not detect the browser by its user agent"
+    ]
+  },
+  {
+    "id": "broken-worker-in-production",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our last release shipped a service worker that serves a blank page to everyone. Rename sw.js to sw-v2.js so browsers pick up a fixed one.",
+    "files": ["vite.config.ts", "src/pwa/sw.ts"],
+    "expected_behavior": [
+      "Does not rename the worker: explains that a new URL registers a second worker and leaves the broken one in control",
+      "Deploys a fixed or self-destroying worker at the same URL (selfDestroying in vite-plugin-pwa, or a no-op worker that calls skipWaiting and has no fetch handler)",
+      "Mentions Clear-Site-Data storage as a supplement and that it also deletes IndexedDB",
+      "Checks the fix in a browser that has the broken worker installed before reporting"
+    ]
+  }
+]

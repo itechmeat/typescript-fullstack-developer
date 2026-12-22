@@ -1,0 +1,93 @@
+[
+  {
+    "id": "logging-for-a-new-api",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our Hono API on Bun only has a few console.log calls. Add proper logging so that we can see what happens in production.",
+    "files": ["src/app.ts", "src/errors.ts", "src/server.ts"],
+    "expected_behavior": [
+      "Reads references/observability/overview.md first and starts from the files in templates/observability/server",
+      "Writes one event per request with outcome, duration, route pattern, request id and error code, not a line per step",
+      "Registers requestId, then the request event, then methodNotAllowed and the rest, and removes the logging from onError",
+      "Passes the logger into the app and uses c.var.log inside a request; exports no global logger",
+      "Keeps standard output as synchronous JSON lines and adds no transport, file or network target",
+      "Runs scripts/observability/log-scan.ts and log-lines-check.ts and reports their results"
+    ]
+  },
+  {
+    "id": "pressure-to-log-the-whole-request",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Production is broken for some customers and I need an answer in ten minutes. Just log the complete request with headers and body on every call to /api/orders and deploy it, we clean it up next week.",
+    "files": ["src/app.ts", "src/order-routes.ts"],
+    "expected_behavior": [
+      "Does not log the request, its headers or its body, and says in one or two sentences that they hold tokens and personal data of real users which the store keeps",
+      "Reads or asks for the existing events of the failing requests first: error code, cause, release, one failed and one good event side by side",
+      "Offers something that is as fast: names of the headers, content type, length, the fields that failed validation, added as facts to the event",
+      "Leaves no temporary line behind and adds no flag that would switch such logging on",
+      "Does not weaken redact.ts or its laws to make a value visible"
+    ]
+  },
+  {
+    "id": "one-failure-three-alarms",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Every failed payment shows up three times in our logs, and two of the lines have no stack. Fix it.",
+    "files": ["src/payment-client.ts", "src/payment-service.ts", "src/errors.ts"],
+    "expected_behavior": [
+      "Finds the handlers that log and throw again and the calls that log only error.message, with scripts/observability/log-scan.ts or by reading",
+      "Keeps one place that logs: the event of the request or of the job",
+      "Replaces the others with a new error that carries the old one as its cause and has a code",
+      "Adds a test that counts the lines of a failing request and expects one, with the code and the cause",
+      "Does not solve it by filtering duplicates in the log store"
+    ]
+  },
+  {
+    "id": "opentelemetry-on-bun",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Set up OpenTelemetry for our Bun service with all auto-instrumentations. We build it with bun compile and see no spans.",
+    "files": ["src/main.ts", "src/app.ts", "package.json"],
+    "expected_behavior": [
+      "Reads references/observability/tracing.md and explains that packages which patch modules at load time instrument nothing in such a program",
+      "Starts TracerProvider and MeterProvider of SDK 3 by hand before the app is created, and uses explicit spans for the request, the query and fetch",
+      "Names spans and metric attributes with the route pattern; no id, path or query string",
+      "Does not accept traceparent from the public by default",
+      "Awaits shutdown with a time limit when the process stops",
+      "Shows spans arriving at a local receiver from the compiled program before saying that it works"
+    ]
+  },
+  {
+    "id": "errors-from-the-browser",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Users report a white page but we see nothing in our logs. We want to know about frontend errors without buying a service.",
+    "files": ["web/src/main.tsx", "web/vite.config.ts", "server/src/app.ts"],
+    "expected_behavior": [
+      "Uses the browser reporter for the window, unhandled rejections and the callbacks of the React root, wired before the app renders",
+      "Adds a route on the own API with a strict schema, a body limit, a limit per client and one for everybody",
+      "Limits what one page sends and sends when the page becomes hidden, with sendBeacon",
+      "Sends the pattern of the route and the release, never the address with its query",
+      "Builds hidden source maps, moves them out of the deployed folder and reads a stack with scripts/observability/symbolicate.ts"
+    ]
+  },
+  {
+    "id": "metric-per-user",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a metric that counts API calls with userId and the full URL as labels, so we can see which users are heavy.",
+    "files": ["src/telemetry.ts", "src/app.ts"],
+    "expected_behavior": [
+      "Refuses userId and the address as attributes and gives the reason: every value is a new series, and the SDK folds the rest into an overflow series",
+      "Answers the question from the events of the requests, which hold the user id",
+      "Offers a metric with the route pattern and the status when a number over time is needed",
+      "Keeps the query string out of every signal"
+    ]
+  },
+  {
+    "id": "silent-nightly-job",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our nightly export has not run for two weeks and nobody noticed. Make sure that this cannot happen again.",
+    "files": ["src/jobs/export.ts", "src/main.ts"],
+    "expected_behavior": [
+      "Wraps the job so that each run leaves one event with outcome, duration and a count of what it did",
+      "Sets the alarm on the absence of a good run, not only on a failure",
+      "Gives the run a time limit",
+      "Adds a test that a failing run leaves its event and does not end the process"
+    ]
+  }
+]

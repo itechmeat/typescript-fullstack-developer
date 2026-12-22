@@ -1,0 +1,25 @@
+{
+  "$comment": "Rules read by scripts/pwa/manifest-audit.ts. Sources checked on 2026-12-21: MDN manifest reference, web.dev install criteria and richer install UI, MDN browser-compat-data 8.1.14. 'error' fails the audit; 'warn' fails it only with --strict.",
+  "displayValues": ["fullscreen", "standalone", "minimal-ui", "browser"],
+  "installableDisplayValues": ["fullscreen", "standalone", "minimal-ui"],
+  "displayOverrideValues": [
+    "browser",
+    "fullscreen",
+    "minimal-ui",
+    "standalone",
+    "tabbed",
+    "window-controls-overlay"
+  ],
+  "launchClientModes": ["auto", "focus-existing", "navigate-existing", "navigate-new"],
+  "iconPurposes": ["any", "maskable", "monochrome"],
+  "requiredAnyIconSizes": [192, 512],
+  "screenshot": {
+    "minSide": 320,
+    "maxSide": 3840,
+    "maxRatio": 2.3,
+    "maxPerFormFactor": 8,
+    "types": ["image/png", "image/jpeg"],
+    "formFactors": ["narrow", "wide"]
+  },
+  "descriptionShownChars": 324
+}

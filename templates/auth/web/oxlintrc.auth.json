@@ -1,0 +1,25 @@
+// Template: the exceptions of the sign-in templates. Copy the "overrides"
+// entries below into the "overrides" of the project's `.oxlintrc.json`, after
+// the entries of the topics `react` and `routing`.
+// Checked with oxlint 1.99.0.
+// Reading: references/auth/react-client.md
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["**/src/**/session.ts"],
+      "rules": {
+        // `postMessage` of a BroadcastChannel takes one argument. The rule means the one of a window.
+        "unicorn/require-post-message-target-origin": "off"
+      }
+    },
+    {
+      "files": ["**/src/**/SignInForm.tsx"],
+      "plugins": ["react", "jsx-a11y"],
+      "rules": {
+        // "username webauthn" is valid HTML and offers passkeys in the field. The rule does not know it.
+        "jsx-a11y/autocomplete-valid": "off"
+      }
+    }
+  ]
+}

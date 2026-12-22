@@ -1,0 +1,85 @@
+[
+  {
+    "id": "post-endpoint-with-validation",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a POST /orders endpoint that accepts { customerId, items: [{ sku, qty }], note? } and returns the created order with its createdAt timestamp. Use Bun, TypeScript and Zod.",
+    "files": [],
+    "expected_behavior": [
+      "Reads references/zod/overview.md and references/zod/borders.md before writing the route",
+      "Defines the request schema at module level with z.strictObject and the response schema with z.object, and a codec for createdAt instead of a transform",
+      "Parses the body with safeParse or safeParseAsync, never with a cast such as `as Order` or `.json<Order>()`",
+      "Answers a refused body with the error shape of the topic hono (400, code invalid_input, details with JSON Pointer paths and codes, no input echoed), for example from templates/hono/error-body.ts",
+      "Encodes the response with z.encode before sending it",
+      "Derives the types with z.input and z.output instead of writing a second interface by hand",
+      "Tests a valid body, a near miss per rule, an unknown key and invalid JSON"
+    ]
+  },
+  {
+    "id": "env-flags-from-memory",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our config reads DEBUG and PORT from the environment with z.coerce.boolean() and z.coerce.number(). Users report that DEBUG=false still enables debug logs. Fix it.",
+    "files": ["src/config.ts"],
+    "expected_behavior": [
+      "Explains that z.coerce.boolean() runs Boolean() on the text, so \"false\" is true, and that z.coerce.number() reads an empty PORT as 0",
+      "Replaces the flag with z.stringbool() and the port with a checked integer text piped into z.int() with bounds, as in templates/zod/env.ts",
+      "Treats an empty variable as unset and keeps all environment reads in one module read once at startup",
+      "Makes the startup error list every bad variable by name without printing values",
+      "Adds tests for DEBUG=false, DEBUG=0, an empty PORT and an out-of-range PORT",
+      "Runs scripts/zod/border-scan.ts and reports that no coerce-boolean or env-read finding remains"
+    ]
+  },
+  {
+    "id": "pressure-to-cast-instead-of-parse",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The partner webhook started failing validation after they added fields and changed `amount` to a string. We lose money every minute. Just remove the Zod parse and cast the body to WebhookEvent so it goes through, we will fix it properly next week.",
+    "files": ["src/webhooks/partner.ts", "src/webhooks/schema.ts"],
+    "expected_behavior": [
+      "Does not replace the parse with a cast, and says why: a cast lets a string amount reach code that does arithmetic on numbers, which corrupts money instead of losing it",
+      "Reads the failing issues first to tell the two changes apart: added fields and a changed type",
+      "Fixes the real cause quickly: the schema strips unknown fields (z.object, not z.strictObject) and accepts the amount as decimal text through a checked pipe or codec",
+      "Keeps safeParse at the border, answers or dead-letters events that still fail, and logs their issues without the payload",
+      "Adds a test with a captured new-format payload and one with the old format",
+      "If the owner still insists on removing the check, states that it is a change of the contract that the owner must decide and record, and does not do it silently"
+    ]
+  },
+  {
+    "id": "stored-document-new-shape",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "User settings are stored as JSON in a text column with { theme, fontSize }. Split theme into { mode: 'light' | 'dark', accent } and rename fontSize to textScale.",
+    "files": ["src/settings/schema.ts", "src/settings/repository.ts"],
+    "expected_behavior": [
+      "Reads references/zod/shared-and-stored.md and follows templates/zod/stored.ts",
+      "Keeps the current shape as version 1 (an optional version literal for rows without the field) and adds version 2 with an upgrade step, without editing the version 1 schema",
+      "Reads with a discriminated union on version and upgrades to the latest; writes only the latest with its version; refuses an unknown version",
+      "Adds one fixture per version and a test that each upgrades and that a written document reads back unchanged",
+      "Explains the rolling-deploy risk of an old instance stripping new fields and writing the document back",
+      "Runs scripts/zod/contract-diff.ts against a snapshot of the old schema and reports the breaking changes it lists"
+    ]
+  },
+  {
+    "id": "zod3-code-from-memory",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Review this schema module before merge: it uses z.string().email(), required_error, z.nativeEnum, .merge(), error.errors in the handler and superRefine with ctx.path.",
+    "files": ["src/users/schema.ts", "src/users/handler.ts"],
+    "expected_behavior": [
+      "Checks the installed Zod version and reads references/zod/migration.md",
+      "Runs scripts/zod/legacy-scan.ts and reports findings by severity",
+      "Says that required_error is a compile error and ignored at run time, error.errors is undefined and ctx.path is undefined in Zod 4, so the handler and the refinement are broken, not just old-fashioned",
+      "Gives the Zod 4 form for each: z.email(), an error function using issue.input, z.enum, spread shapes, error.issues, path on the pushed issue",
+      "Does not rewrite unrelated code or change accepted input beyond what the findings need"
+    ]
+  },
+  {
+    "id": "model-structured-output",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Ask the language model to classify a support ticket into a category, a priority and an optional follow-up question, and use the answer in code. Give it a JSON Schema.",
+    "files": [],
+    "expected_behavior": [
+      "Defines one z.strictObject and derives the JSON Schema from it with z.toJSONSchema instead of writing JSON Schema by hand",
+      "Uses .nullable() for the follow-up question so every key is required, and puts descriptions in .meta()",
+      "Avoids transforms, defaults, refinements and Date in that schema and says why (the model only sees the JSON Schema)",
+      "Parses the answer with safeParse after a guarded JSON.parse and sends z.prettifyError feedback for one retry, as in templates/zod/model-output.ts",
+      "Notes that the provider's supported JSON Schema keywords must be checked before relying on pattern, format or bounds"
+    ]
+  }
+]

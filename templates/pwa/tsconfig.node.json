@@ -1,0 +1,33 @@
+{
+  // Template: the TypeScript files at the root of a Vite PWA (`vite.config.ts`,
+  // `vitest.config.ts`, the preload `bun-test-guard.ts`). `vite` and `vitest`
+  // run them on Node, so the types are Node's, as in the topic `vite`. No DOM:
+  // the tests have their own program (tsconfig.test.json) and the push server
+  // is a package of its own in server/.
+  // Checked against TypeScript 7.1.2 and Vite 8.4.5.
+  // SUBJECT: "include" when a plugin lives next to the configs.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "esnext",
+    "lib": ["esnext"],
+    "types": ["node"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  "include": ["*.ts"]
+}

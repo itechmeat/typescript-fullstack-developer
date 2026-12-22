@@ -1,0 +1,35 @@
+// Template: the exceptions of a project with file-based routes. Copy the
+// "overrides" entry below into the "overrides" of the project's
+// `.oxlintrc.json`, after the entry of the topic `react`, and add the pattern
+// to "ignorePatterns" there and in `.oxfmtrc.json`: the generated route tree is
+// neither linted nor formatted.
+// Checked with oxlint 1.99.0, oxlint-tsgolint 7.1.2000 and
+// @tanstack/react-router 1.171.0.
+// Reading: references/routing/setup-and-files.md
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["**/src/routes/**"],
+      "plugins": ["typescript", "react"],
+      "rules": {
+        // `throw redirect()` and `throw notFound()` are how a guard or a loader leaves. These two
+        // types may be thrown; anything else that is not an Error is still reported.
+        "typescript/only-throw-error": [
+          "error",
+          {
+            "allow": [
+              { "from": "package", "package": "@tanstack/router-core", "name": "Redirect" },
+              { "from": "package", "package": "@tanstack/router-core", "name": "NotFoundError" }
+            ]
+          }
+        ],
+        // A route file exports `Route` and keeps its components private, so that the plugin can
+        // move them into their own chunk. The plugin adds hot updates for these files itself; the
+        // rule reports every one of them, also with "Route" in `allowExportNames`.
+        "react/only-export-components": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["**/routeTree.gen.ts"]
+}

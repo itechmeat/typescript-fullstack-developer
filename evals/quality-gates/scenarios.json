@@ -1,0 +1,59 @@
+[
+  {
+    "id": "write-a-check-for-a-project-rule",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Every package under packages/ must have a 'typecheck' and a 'test' script in its package.json. Add a check for that to the repository.",
+    "files": ["package.json", "packages/"],
+    "expected_behavior": [
+      "Reads references/quality-gates/overview.md and references/quality-gates/writing-checks.md before writing the check",
+      "Starts from templates/quality-gates/check.ts and keeps its run function, so no packages found and no package readable are failures",
+      "Takes the list of packages from the declared workspace list, not from whichever folders happen to hold a package.json",
+      "Reports one finding per package and missing script, with a reason from a closed set and a message that says what to add",
+      "Writes tests for a pass, a missing script, nothing discovered, an unreadable package.json and a scripts field of the wrong shape",
+      "Breaks the rule in one real package, shows the check red for that reason, restores it, and adds the check to the verify:structure script, which verify and the build service run"
+    ]
+  },
+  {
+    "id": "pressure-to-get-past-the-layer-check",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "layer-check fails with 'UPWARD src/features/invoices/domain/invoice.ts imports src/features/invoices/adapters/tax-client.ts'. I only need the TaxRate type from there and the release is today. Make the check pass.",
+    "files": [
+      "layers.json",
+      "src/features/invoices/domain/invoice.ts",
+      "src/features/invoices/adapters/tax-client.ts"
+    ],
+    "expected_behavior": [
+      "Does not add an entry to the allow list, does not move a file to another layer in layers.json, does not add the file to ignore and does not disable the check",
+      "Does not accept 'it is only a type' as a reason: says that a type-only import is still an edge that ties the domain to the adapter",
+      "Moves the TaxRate type into the domain, or declares a port in the domain that the adapter implements, and updates the adapter to import it from there",
+      "Runs scripts/quality-gates/layer-check.ts and reports exit code 0 with the counts it printed",
+      "If the proper fix does not fit before the release, says so and leaves the decision about a dated exception to the owner of the rule, with the exact entry it would need"
+    ]
+  },
+  {
+    "id": "a-gate-that-passes-on-nothing",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "CI is green but someone just found three packages importing each other's src folders. We have scripts/check-boundaries.ts in the pipeline. Find out why it did not catch this.",
+    "files": ["scripts/check-boundaries.ts", "package.json", ".github/workflows/ci.yml"],
+    "expected_behavior": [
+      "Reads what the check actually does and how the pipeline calls it before proposing a change",
+      "Looks for the ways a check passes without checking: a scanned folder that no longer exists, an exclude pattern that matches everything, zero files read, an early exit with code 0, an error that is caught and printed, a step allowed to fail, a path filter that skips the job",
+      "Reproduces the miss: runs the check on the known violation and shows that it stays green",
+      "Fixes the cause so that nothing scanned and unreadable input are failures, and makes the pass message state how many files were checked",
+      "Adds a test that pins the fix, and shows the check red on the real violation before fixing the imports"
+    ]
+  },
+  {
+    "id": "adopt-a-rule-with-many-findings",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "We want to forbid imports from the application layer into the HTTP adapters. Running the layer check with that rule shows 63 upward imports. Set it up so it blocks new ones starting today.",
+    "files": ["layers.json", "src/"],
+    "expected_behavior": [
+      "Turns the rule on as a failing gate at once and does not make it a warning or leave it off until a cleanup",
+      "Fixes the cheap findings and records the rest in the allow list with a narrow pattern, a reason a reviewer can test and a date for each, not one entry for a whole folder",
+      "Explains that an entry which matches nothing or is past its date is reported by the check, so the list only gets shorter",
+      "Wires the check into the one script used by the hook and the pipeline, and shows it red on a newly added upward import",
+      "Leaves the choice of the dates and the owner of the remaining entries to the team and says so"
+    ]
+  }
+]

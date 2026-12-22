@@ -1,0 +1,78 @@
+// Template: Oxlint configuration of a library. Copy to `.oxlintrc.json`
+// at the root of the repository.
+// Checked with oxlint 1.99.0 and oxlint-tsgolint 7.1.2000.
+// Every entry is "error" or "off". An "off" entry has its reason on the line above.
+// Reading: references/lint-format/setup.md, references/lint-format/linter-config.md
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Setting plugins replaces the defaults, so the default three are listed.
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "rules": {
+    // Type-aware rules of other categories that find real bugs.
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/return-await": ["error", "in-try-catch"],
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-deprecated": "error",
+    // Rules of other categories that the default set lacks.
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-explicit-any": "error",
+    "eslint/eqeqeq": "error",
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "import/no-cycle": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    // A test fixture without dependencies is written `({}, use)`: the runner reads the names from that
+    // pattern and refuses any other first parameter. An empty pattern in a declaration stays an error.
+    "eslint/no-empty-pattern": ["error", { "allowObjectPatternsAsParameters": true }],
+    // A library reports through return values and errors, never on the caller's console.
+    "eslint/no-console": "error",
+    // The types of the public functions are part of the contract.
+    "typescript/explicit-module-boundary-types": "error",
+    // Side-effect imports register modules and load styles; the rule cannot tell them from a mistake.
+    "import/no-unassigned-import": "off",
+    // Naming, not a defect: it also flags bindings kept with the underscore prefix.
+    "eslint/no-underscore-dangle": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx", "tests/**"],
+      "rules": {
+        // Tests define small helpers next to the test that uses them.
+        "unicorn/consistent-function-scoping": "off"
+      }
+    },
+    {
+      "files": ["**/*.d.ts"],
+      "rules": {
+        // `export {}` is how a declaration file becomes a module, so that `declare module` adds to
+        // the types of a package instead of replacing them. There is nothing to put in the braces.
+        "unicorn/require-module-specifiers": "off"
+      }
+    },
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        // Scripts of the repository print their results; they are not part of the published code.
+        "eslint/no-console": "off"
+      }
+    }
+  ],
+  // SUBJECT: add the folders of generated code. Never hand-written code.
+  "ignorePatterns": ["dist/**", "coverage/**"]
+}

@@ -1,0 +1,11 @@
+# The install settings of the workspace. Bun reads the bunfig.toml of the folder
+# it starts in, so the test settings of a package live in that package.
+# Reading: references/bun/packages.md, references/bun/supply-chain.md
+
+[install]
+# A typo in an import fails instead of pulling `latest` from the registry.
+auto = "disable"
+# Refuse versions published less than three days ago (seconds).
+minimumReleaseAge = 259200
+# A package can import only what its own manifest declares.
+linker = "isolated"

@@ -1,0 +1,40 @@
+/*
+ * Template: the one global stylesheet. Import it first, from the entry
+ * (main.tsx), before any component. The first @layer statement the browser
+ * reads fixes the order of the layers for the whole page, and a module that
+ * loads earlier would make `components` the lowest layer; so every CSS
+ * Module repeats this statement on its first line, and the order holds
+ * whatever the import order (css-contract.test.ts checks both).
+ *
+ * Order, lowest first: reset, tokens, base (element defaults and layout
+ * primitives), components (every CSS Module), utilities (the few helpers
+ * that must win, such as a visually hidden class). A layer name that is not
+ * in this list creates a new layer after `utilities` that beats all of
+ * them, so a misspelt name is a bug: scripts/css/css-audit.ts reports it.
+ *
+ * Vite inlines the imports at build time. Keep this file to imports and
+ * the utilities; everything else lives in the imported files or in the
+ * modules of the components.
+ *
+ * SUBJECT: the imported files and the utilities.
+ * Reading: references/css/architecture.md
+ */
+
+@layer reset, tokens, base, components, utilities;
+
+@import "./reset.css";
+@import "./tokens.css";
+@import "./fluid.css";
+@import "./layouts.css";
+
+@layer utilities {
+  /* Hidden from sight, still read by screen readers. */
+  .visually-hidden:not(:focus-within) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

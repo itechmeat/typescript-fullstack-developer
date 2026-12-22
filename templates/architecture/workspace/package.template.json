@@ -1,0 +1,43 @@
+{
+  "name": "workspace",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@types/bun": "1.5.0",
+      "fast-check": "5.0.1",
+      "zod": "4.6.7"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --filter './apps/*' dev",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint:check": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "typecheck": "bun check",
+    "test": "bun run --filter '*' test",
+    "build": "bun run --filter '*' build",
+    "structure:api": "bun scripts/structure/layer-check.ts --config apps/api/layers.json",
+    "structure:web": "bun scripts/structure/layer-check.ts --config apps/web/layers.json",
+    "structure:packages": "bun scripts/structure/workspace-check.ts",
+    "structure:slices": "bun scripts/structure/slice-graph.ts",
+    "structure:decisions": "bun scripts/structure/decision-check.ts",
+    "structure:duplicates": "bun scripts/structure/duplicate-exports.ts",
+    "verify:structure": "bun run structure:api && bun run structure:web && bun run structure:packages && bun run structure:slices && bun run structure:decisions && bun run structure:duplicates",
+    "verify:fast": "bun run format:check && bun run lint:check && bun run typecheck",
+    "verify": "bun run verify:fast && bun run verify:structure && bun run test",
+    "verify:full": "bun run verify && bun run build"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2"
+  }
+}

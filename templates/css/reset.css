@@ -1,0 +1,119 @@
+/*
+ * Template: the reset and the element defaults, in the two lowest layers.
+ * Every rule here loses to any component rule, whatever its specificity,
+ * because `components` is a later layer. Keep the file short: a rule that
+ * only one component needs belongs in that component's module.
+ *
+ * SUBJECT: the element defaults in `base` (fonts, links, headings) and
+ * the id of the element the app renders into.
+ * Reading: references/css/architecture.md
+ */
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  /* Margins come from the parent's gap or flow rule, not from elements. */
+  :where(body, h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd, ul, ol, pre) {
+    margin: 0;
+  }
+
+  :where(ul, ol)[role="list"] {
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Media never overflow their column, and keep their ratio. */
+  :where(img, picture, video, canvas, svg) {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  /* Controls use the page font instead of the browser's small default. */
+  :where(input, button, textarea, select) {
+    font: inherit;
+    color: inherit;
+  }
+
+  /* A long word or URL wraps instead of widening its box. */
+  :where(p, h1, h2, h3, h4, h5, h6, li, dd, figcaption) {
+    overflow-wrap: break-word;
+  }
+
+  /* The hidden attribute wins over any display a component sets. */
+  [hidden]:not([hidden="until-found"]) {
+    display: none;
+  }
+}
+
+@layer base {
+  html {
+    /* No font size here: the reader's setting stays 1rem. */
+    font-family: var(--font-sans);
+    line-height: var(--leading-normal);
+    /* In-page links stop below a sticky header of this height. */
+    scroll-padding-block-start: var(--header-height, 0px);
+  }
+
+  body {
+    /* A backdrop of a popup covers the page under the toolbars of iOS
+       Safari 26 and newer with position: absolute, which needs a
+       positioned body (references/shadcn-base-ui/setup.md). */
+    position: relative;
+    min-block-size: 100svh;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-size: var(--step-0);
+  }
+
+  /* SUBJECT: the element the app renders into. Its own stacking context
+     keeps popups, which are portaled to <body>, above the page whatever
+     z-index the page uses (references/shadcn-base-ui/setup.md). An
+     attribute selector, so the rule weighs as a class, not as an id. */
+  [id="root"] {
+    isolation: isolate;
+  }
+
+  :where(h1, h2, h3) {
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: var(--step-4);
+  }
+
+  h2 {
+    font-size: var(--step-3);
+  }
+
+  h3 {
+    font-size: var(--step-2);
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a:not([class]) {
+    color: var(--primary);
+    text-underline-offset: 0.2em;
+  }
+
+  /* One focus ring for everything that takes focus. A component may change
+     its colour or offset, never remove it. */
+  :focus-visible {
+    outline: var(--focus-width) solid var(--ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}

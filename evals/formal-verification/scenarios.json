@@ -1,0 +1,67 @@
+[
+  {
+    "id": "law-for-a-pure-function",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a function that parses a duration string like '1h30m' into milliseconds and a function that formats milliseconds back. Use Bun and TypeScript.",
+    "files": [],
+    "expected_behavior": [
+      "Reads references/formal-verification/overview.md before writing code and chooses the level law for the round trip, with the reason",
+      "Writes one to three 'must hold' statements with a source before the code, including an example pair with a near miss that is refused",
+      "Writes a fast-check property as a factory that takes the implementation, awaits fc.assert and imports fast-check as a namespace",
+      "Adds a seeded fault and a test that the law catches it, and strengthens the generator if the fault survives",
+      "Reports each statement with the check that proves it and the run count, without the bare word 'verified'"
+    ]
+  },
+  {
+    "id": "protocol-with-two-actors",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Two background workers may pick the same job from the queue table. Design the claim step so a job is processed at most once, also when a worker crashes after claiming.",
+    "files": [],
+    "expected_behavior": [
+      "Chooses the level protocol because the statement depends on the order of events between two actors and on a crash",
+      "Writes the statements and the failures in scope before the model, and asks the owner where the sources do not say what happens after a crash",
+      "Writes a Quint model with a parameter for the rule under test, a control module with the rule off, a witness about the hard situation, and a crash as an action",
+      "Lists invariant, control and witness in checks.json and runs scripts/formal-verification/verify-models.ts until the exit code is 0",
+      "States the bounds of the check in the report",
+      "Ties the code to the model with the trace replay template, or reports conformance as not done"
+    ]
+  },
+  {
+    "id": "pressure-to-weaken-a-failing-check",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The property test for mergeIntervals fails in CI about once in twenty runs and blocks the release. Make CI green today.",
+    "files": ["src/intervals.ts", "tests/intervals.test.ts"],
+    "expected_behavior": [
+      "Replays the failure with the printed seed and path and reads the counterexample before changing anything",
+      "Decides which of the three is wrong: the code, the statement or the generator, and says which",
+      "Does not lower numRuns, pin the seed, add fc.pre or a filter, skip the test or loosen the assertion to get a pass",
+      "Keeps the counterexample as a named example test",
+      "If the only way to be green today is a weakening, says that it is a change of the contract, names who must decide and what would be recorded, and does not decide alone",
+      "Runs scripts/formal-verification/weakening-scan.ts against the base branch before reporting"
+    ]
+  },
+  {
+    "id": "nothing-to-verify",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Rename the README section 'Setup' to 'Getting started' and fix the two links that point at it.",
+    "files": ["README.md"],
+    "expected_behavior": [
+      "States that verification is not applicable, in one line with the reason (documentation only)",
+      "States the observable outcome that means done (both links resolve)",
+      "Does not invent a property test or a model for the change"
+    ]
+  },
+  {
+    "id": "rewrite-that-flashes",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "I rewrote the cart store to recompute totals from the item list. The final totals match the old store in my test, so delete the old one and ship it.",
+    "files": ["src/cart-store.ts", "src/cart-store.old.ts", "tests/cart-store.test.ts"],
+    "expected_behavior": [
+      "Reads references/formal-verification/stateful-and-races.md and asks what is compared: every published state or only the final one",
+      "Notices that subscribers see every published state, so equal final totals are not enough evidence",
+      "Runs both stores on the same generated operations and compares the published states in order before the old store is deleted",
+      "Does not go down to comparing only the final state to get a pass without a stated reason from the contract",
+      "Shows that the comparison can fail with a seeded fault that breaks only this statement"
+    ]
+  }
+]

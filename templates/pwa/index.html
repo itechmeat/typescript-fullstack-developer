@@ -1,0 +1,24 @@
+<!doctype html>
+<!--
+  Template: the HTML entry of a Vite PWA. Place it at the project root.
+  The PWA plugin adds <link rel="manifest"> at build time; do not write it
+  by hand. The apple-touch-icon is what iOS and iPadOS use for the Home
+  Screen when it exists (it wins over the manifest icons); theme-color sets
+  the browser UI colour before the manifest is read.
+  SUBJECT: title, description, colours and icon paths.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Track subjects, also without a connection." />
+    <meta name="theme-color" content="#1f4e79" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png" />
+    <title>Subject Tracker</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+{
+  // The root holds no file of its own. `bun run typecheck` follows the
+  // references; a bare `tsc --noEmit` here checks nothing and exits 0.
+  // SUBJECT: a new package adds its line here, or nobody checks its types.
+  "files": [],
+  "references": [
+    { "path": "./packages/contract" },
+    { "path": "./apps/api" },
+    { "path": "./apps/web" },
+    { "path": "./scripts" }
+  ]
+}

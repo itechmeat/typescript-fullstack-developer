@@ -1,0 +1,17 @@
+# Every workflow action is pinned by full commit SHA; Dependabot raises the SHA
+# and its version comment together. The tools the skill speaks about are not
+# dependencies: the workflow "Tool versions" watches them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore
+      include: scope

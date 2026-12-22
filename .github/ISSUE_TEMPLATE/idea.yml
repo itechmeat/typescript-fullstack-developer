@@ -1,0 +1,17 @@
+name: Idea
+description: A new rule, template, script or topic
+labels: [enhancement]
+body:
+  - type: textarea
+    id: failure
+    attributes:
+      label: The failure it prevents
+      description: What goes wrong today, with an example
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The rule, template or script
+    validations:
+      required: true

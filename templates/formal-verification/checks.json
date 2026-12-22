@@ -1,0 +1,30 @@
+{
+  "checks": [
+    {
+      "id": "one-holder",
+      "kind": "invariant",
+      "file": "model.qnt",
+      "main": "model",
+      "name": "atMostOneHolder",
+      "maxSteps": 6
+    },
+    {
+      "id": "one-holder-control",
+      "kind": "control",
+      "guards": "one-holder",
+      "file": "model.qnt",
+      "main": "control",
+      "name": "atMostOneHolder",
+      "maxSteps": 6
+    },
+    {
+      "id": "handover-witness",
+      "kind": "witness",
+      "guards": "one-holder",
+      "file": "model.qnt",
+      "main": "model",
+      "name": "handoverNeverHappens",
+      "maxSteps": 6
+    }
+  ]
+}

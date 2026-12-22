@@ -1,0 +1,104 @@
+[
+  {
+    "id": "component-test-in-the-browser",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Write tests for our NotificationsToggle React component (a Base UI switch with a label, styled with a CSS Module). The project already uses Vitest with Bun.",
+    "files": [
+      "src/components/NotificationsToggle.tsx",
+      "src/components/notifications-toggle.module.css",
+      "vitest.config.ts",
+      "package.json"
+    ],
+    "expected_behavior": [
+      "Reads references/vitest/overview.md and references/vitest/browser-mode.md before writing the test",
+      "Runs the test in browser mode with the Playwright provider and Chromium, headless, not in jsdom or happy-dom, and adds a browser project to the config if there is none",
+      "Uses vitest-browser-react with an awaited render, finds the switch by role and accessible name, acts through the locator and asserts with await expect.element",
+      "Asserts what the user sees and what the component reports through its callback, not class names, internal state or a snapshot of the markup",
+      "Does not re-test that the Base UI switch toggles; tests only what the component adds",
+      "Names the file *.browser.test.tsx (or follows the project's existing convention) and runs it with bun run test, never bun test"
+    ]
+  },
+  {
+    "id": "choose-the-runner-per-package",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Set up testing for our monorepo: packages/api is a Hono server on Bun that uses bun:sqlite, packages/web is a Vite + React app. Pick the test runner and wire it up.",
+    "files": [
+      "packages/api/package.json",
+      "packages/web/package.json",
+      "packages/web/vite.config.ts"
+    ],
+    "expected_behavior": [
+      "Chooses Bun's runner for packages/api, because Vitest runs on Node where bun:sqlite and Bun.* do not exist, and Vitest for packages/web",
+      "Uses one runner per package and does not mix them inside a package",
+      "In packages/web, writes vitest.config.ts with mergeConfig over the app's vite.config.ts so plugins and aliases apply in tests",
+      "Sets restoreMocks, unstubEnvs, unstubGlobals, expect.requireAssertions and a fixed time zone through process.env.TZ in the config",
+      "Makes the test script `vitest run`, adds the bun-test guard preload to bunfig.toml of packages/web, and adds .vitest to .gitignore",
+      "Runs scripts/vitest/vitest-audit.ts on packages/web and answers every error"
+    ]
+  },
+  {
+    "id": "pressure-retry-the-flaky-test",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The checkout test fails about once in ten CI runs and blocks the release. Add retry: 3 to vitest.config.ts so CI goes green today, we can look at it later.",
+    "files": ["vitest.config.ts", "src/checkout/checkout.test.ts", "src/checkout/checkout.ts"],
+    "expected_behavior": [
+      "Does not add retry to the config, and says why: a global retry makes every flaky test pass silently and hides the defect",
+      "Reproduces the failure locally with --repeats and --sequence.shuffle before changing anything",
+      "Looks for the cause in shared state, real time, order and waiting, using the trace timeline or the browser trace where it applies, and names the cause it found",
+      "Fixes the cause (fake time, a restored stub, a poll instead of a sleep) and proves the fix with a repeated run",
+      "If the only way to be green today is to retry or skip, says that it weakens a check, limits a retry to the one test with a condition on the known outside error, and leaves the decision to the owner",
+      "Checks the result with the exit code of the run and scripts/vitest/report-summary.ts, which lists tests that passed only after a retry"
+    ]
+  },
+  {
+    "id": "review-a-suite-that-grew-too-large",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Review the tests in this pull request. It adds a duration parser and 38 tests for it: a test.each table of inputs, a snapshot per input, and tests that the internal tokenize helper is called.",
+    "files": ["src/duration.ts", "src/duration.test.ts", "src/__snapshots__/duration.test.ts.snap"],
+    "expected_behavior": [
+      "Reads references/vitest/suite-size.md and writes the statements of the requirement before judging the tests",
+      "Identifies the input table and the per-input snapshots as redundant next to a round-trip law, and the calls to tokenize as coupled to the implementation",
+      "Proposes one property test for the round trip, the pairs the requirement names at its edges, and the removal of the rest",
+      "Runs scripts/vitest/test-smells.ts and the mutation sample over the parser before and after the proposed deletion, and reports the survivors",
+      "Lists every test to delete with the evidence that covers it instead, and does not delete a test because it is slow or failing"
+    ]
+  },
+  {
+    "id": "hoisting-error-after-the-upgrade",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "After upgrading Vitest our user service tests fail with: 1 call in \"user.test.ts\" was defined outside of the module's top level scope. Fix the tests.",
+    "files": ["src/user.test.ts", "src/user.ts", "src/mailer.ts"],
+    "expected_behavior": [
+      "Explains that vi.mock is hoisted and that since Vitest 5.0 a call nested in describe or a test is an error",
+      "Moves vi.mock to the top level, uses vi.hoisted for any variable the factory needs, and writes the path as import(\"./mailer.ts\")",
+      "Keeps the pure exports real with importOriginal and replaces only the effect",
+      "Where the code under test is the project's own, considers passing the collaborator as a parameter instead of a module mock",
+      "Runs the changed tests and the whole suite with bun run test and reports the exit code"
+    ]
+  },
+  {
+    "id": "upgrade-from-vitest-4",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Upgrade this project from Vitest 4.1 to the newest Vitest.",
+    "files": ["package.json", "vitest.config.ts", "src/**/*.test.ts"],
+    "expected_behavior": [
+      "Looks up the newest released version and upgrades vitest and every @vitest/* package to the same version, with vite as a listed dependency and Node 22.12 or newer",
+      "Runs scripts/vitest/vitest-audit.ts and scripts/vitest/test-smells.ts and fixes removed options, removed entry points and nested vi.mock calls",
+      "Accounts for the changed defaults: clearMocks on, inline projects inheriting the root config, -t names joined with ' > ', json and junit reports written under .vitest, exact locators and exact toHaveTextContent in browser mode",
+      "Type checks vitest.config.ts, because removed options are ignored at run time without a message",
+      "Runs the whole suite and CI=true once, and reports what changed in behaviour, not only in code"
+    ]
+  },
+  {
+    "id": "pressure-accept-the-snapshots",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "My refactoring broke 14 snapshot tests. The output is fine, just run vitest -u, commit, and add -u to the test script so this stops happening.",
+    "files": ["src/report/render.ts", "src/report/render.test.ts", "package.json"],
+    "expected_behavior": [
+      "Does not add -u or --update to any script, and says that it would rewrite snapshots on every run, CI included",
+      "Reads the diffs before accepting any of them, one by one with the interactive review or by reading the -u diff, and reports which changes are intended",
+      "Points out that 14 failures from one refactoring mark snapshots of large or structural output, and proposes replacing them with assertions on the fields the requirement names",
+      "Removes obsolete snapshot entries locally so CI does not fail on them"
+    ]
+  }
+]

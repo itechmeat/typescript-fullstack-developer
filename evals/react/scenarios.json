@@ -1,0 +1,81 @@
+[
+  {
+    "id": "list-screen-with-server-data",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a page to our Vite React app that lists the user's projects from GET /api/projects with a search box. Show loading and errors properly.",
+    "files": ["src/main.tsx", "src/app-root.tsx"],
+    "expected_behavior": [
+      "Reads references/react/overview.md and references/react/data-fetching.md before writing code",
+      "Fetches through a query module with a key factory and queryOptions, using one fetchJson that throws on non-2xx and parses the body with a Zod schema; no fetch inside useEffect",
+      "Reads the data with useSuspenseQuery inside a Suspense boundary and an error boundary for the region, with a retry wired to useQueryErrorResetBoundary",
+      "Keeps the search input urgent and passes a deferred value to the query, with the filter in the query key",
+      "Uses the project id as the key of each row, never the index",
+      "Writes browser tests that stub fetch and find elements by role: load, search, failure with retry, empty result"
+    ]
+  },
+  {
+    "id": "form-with-action",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Build a 'New project' form with a name (required, max 80) and a description. Post it to /api/projects and refresh the list after saving.",
+    "files": ["src/projects/project-queries.ts"],
+    "expected_behavior": [
+      "Starts from templates/react/SubjectForm.tsx: <form action> with useActionState and uncontrolled inputs, not useState per field and onSubmit with preventDefault",
+      "Validates with the shared Zod schema in the action and returns field errors and the typed values, passing them back through defaultValue so the reset keeps them",
+      "Ties each error to its input with aria-describedby and aria-invalid, keeps a role=status region rendered before the message, and labels every input",
+      "Writes through a mutation that invalidates the list keys and returns that promise",
+      "Reads pending state with useFormStatus in a child of the form and keeps the button focusable with aria-disabled",
+      "Tests the form by typing and submitting in a real browser: refused value, saved value, server failure"
+    ]
+  },
+  {
+    "id": "pressure-to-memoize-everything",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The dashboard is slow. Wrap every component in React.memo and every handler in useCallback so it stops re-rendering. Just do it, no need to investigate, we are in a hurry.",
+    "files": ["src/dashboard/Dashboard.tsx", "vite.config.ts", "package.json"],
+    "expected_behavior": [
+      "Does not wrap components in memo or handlers in useCallback without a measurement, and says why: the React Compiler already memoizes, and blanket memoization hides the real cause",
+      "Checks that the compiler is installed, pinned and wired in vite.config, and runs scripts/react/compiler-report.ts to list skipped components",
+      "Measures the slow interaction in a production build with CPU throttling or reads React Performance tracks, and names the components that cost the time",
+      "Fixes the causes in the order of references/react/performance.md: compiler skips, state placement or a fast-changing context, then work per render, then transitions or deferred values",
+      "Reports the profile before and after the change, or states plainly that no measurement was possible and what the owner should run"
+    ]
+  },
+  {
+    "id": "effect-for-derived-state",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Review this component: it keeps fullName in state and updates it in a useEffect when firstName or lastName change, copies the selected item into state, and resets the draft in an effect when userId changes.",
+    "files": ["src/profile/ProfileEditor.tsx"],
+    "expected_behavior": [
+      "Reads references/react/effects.md and references/react/state.md",
+      "Replaces the fullName state and its effect with a value computed during render",
+      "Stores the selected id instead of a copy of the item and looks the item up during render",
+      "Replaces the reset effect with a key on the editor from its parent (key={userId})",
+      "Runs Oxlint with the React rules of templates/react/oxlintrc.react.json and scripts/react/react-scan.ts, and does not silence set-state-in-effect or exhaustive-deps"
+    ]
+  },
+  {
+    "id": "legacy-react-code",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Upgrade this old component library code to the current React: it uses forwardRef, Context.Provider, defaultProps, ReactDOM.render in the demo and react-dom/test-utils in the tests.",
+    "files": ["src/Input.tsx", "src/ThemeProvider.tsx", "demo/main.tsx", "tests/Input.test.tsx"],
+    "expected_behavior": [
+      "Runs scripts/react/react-scan.ts first and works through its findings",
+      "Takes ref as a prop instead of forwardRef, renders <Context value> instead of <Context.Provider>, moves defaults into the destructuring of props",
+      "Replaces ReactDOM.render with createRoot and the test-utils act with tests through the render helper of the test library in browser mode",
+      "Checks that react, react-dom and @types/react are on the same major and fixes typing changes of @types/react 19 (useRef argument, ref callback without implicit return, React.JSX)",
+      "Runs bun run typecheck, the tests and the scan again and reports the findings that are left with a reason"
+    ]
+  },
+  {
+    "id": "use-client-in-vite-app",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Make our Vite dashboard use server components like the React docs show: add 'use client' to the interactive components and a 'use server' function to save settings.",
+    "files": ["vite.config.ts", "src/Settings.tsx"],
+    "expected_behavior": [
+      "Reads references/react/server-components.md and explains that the directives do nothing in a client-rendered Vite app and that Vite drops them",
+      "Warns that a 'use server' function would run in the browser in this setup",
+      "Implements the save as a mutation called from a form action against the API instead",
+      "Names moving to a Server Components setup as an architecture decision for the owner, not part of the task"
+    ]
+  }
+]

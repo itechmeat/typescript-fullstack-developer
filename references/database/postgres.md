@@ -1,0 +1,111 @@
+# Postgres: the facts that decide designs
+
+Read this when the database is Postgres: the driver and its pool,
+transactions around DDL, timeouts, types and errors. Facts checked on
+PostgreSQL 19.0 through PGlite 0.6.4 and through `Bun.SQL` (Bun 1.5.0)
+against a PGlite socket server, with drizzle-orm 0.45.4; what needs
+several sessions (locks, pools under load) was read in the PostgreSQL 19
+documentation. The client API of `Bun.SQL` (URLs, pool options,
+PgBouncer, `int8`) is the topic `bun`. Locks taken by ALTER TABLE are in
+[zero-downtime.md](zero-downtime.md).
+
+## Contents
+
+- Driver and pool
+- DDL is transactional, with exceptions
+- Timeouts
+- Types
+- Errors
+- Read replicas
+
+## Driver and pool
+
+1. **Default: `drizzle-orm/bun-sql` over `Bun.SQL`**, created once per
+   process and closed on shutdown:
+   ```ts
+   import { SQL } from "bun";
+   import { drizzle } from "drizzle-orm/bun-sql";
+   import * as schema from "./schema.ts";
+
+   const client = new SQL(config.databaseUrl, { max: 10 });
+   export const db = drizzle({ client, schema });
+   ```
+   Run against PostgreSQL 19: queries, transactions and the migrator of
+   `drizzle-orm/bun-sql/migrator` worked.
+2. **Size the pools together.** Every process holds up to `max`
+   connections; the sum over all processes, scripts and the migration
+   step must stay below the server's `max_connections` minus what the
+   administrators reserve. Many small instances need a pooler in front of
+   the server; in transaction mode it needs `prepare: false` (the topic
+   `bun`).
+3. A connection string is a secret: it comes from the parsed environment,
+   never from code or a log line ([security.md](security.md)).
+
+## DDL is transactional, with exceptions
+
+1. CREATE, ALTER and DROP run inside a transaction and roll back with it
+   (run: a table created in a transaction that threw did not exist
+   afterwards). The migrator uses this: all pending migrations commit
+   together or not at all.
+2. The exceptions a migration meets: `CREATE INDEX CONCURRENTLY` and
+   `DROP INDEX CONCURRENTLY` refuse to run in a transaction block (run),
+   and an enum value added by `ALTER TYPE ... ADD VALUE` cannot be used
+   before the transaction commits (run). Both are reasons the defaults of
+   this topic avoid them inside migrations.
+
+## Timeouts
+
+Set them on the role of the application, so every connection has them
+without code (`ALTER ROLE app SET statement_timeout = '5s';`), and lower
+them per transaction where a request has a smaller budget.
+
+| Setting | Stops | Default |
+| --- | --- | --- |
+| `statement_timeout` | A statement that runs too long | 0 (off) |
+| `lock_timeout` | A wait for a lock; meant for migrations | 0 (off) |
+| `idle_in_transaction_session_timeout` | A session that holds a transaction open and does nothing | 0 (off) |
+| `transaction_timeout` | A whole transaction | 0 (off) |
+
+A transaction left open by a crashed request holds its locks and keeps
+old row versions alive until the timeout ends it; without one, until the
+connection closes.
+
+## Types
+
+| Value | Column | Note |
+| --- | --- | --- |
+| Identifier | `uuid` | UUIDv7 from the application; `uuidv7()` exists in 19 |
+| Instant | `timestamp(name, { withTimezone: true })` | Without the zone it stores a wall-clock time |
+| Calendar date | `date(name, { mode: "string" })` | `mode: "date"` gives midnight UTC |
+| Money | `bigint(name, { mode: "number" })` minor units | Exact up to 2^53; `mode: "bigint"` beyond |
+| Exact decimal | `numeric(name, { precision, scale })` | Returned as a string; convert at the border |
+| Closed set | `text` with a CHECK | Not `pgEnum` ([modelling.md](modelling.md)) |
+| Document | `jsonb` | Parsed with Zod on read; not for filtered fields |
+
+`scripts/database/db-scan.ts` reports `timestamp()` without
+`withTimezone: true`, float money columns and `pgEnum`.
+
+## Errors
+
+1. With `Bun.SQL`, Drizzle throws `DrizzleQueryError`; the cause is a
+   `PostgresError` whose `errno` is the SQLSTATE (`23505`), whose `code` is
+   `ERR_POSTGRES_SERVER_ERROR`, and whose `constraint` names the
+   constraint (run). PGlite puts the SQLSTATE in `code`. Code that maps
+   errors reads `cause.errno ?? cause.code` and is tested on the driver of
+   production.
+2. The codes a repository meets: `23505` unique, `23503` foreign key,
+   `23514` check, `23502` not null, `40001` serialization failure,
+   `40P01` deadlock. Only the last two are retried
+   ([transactions.md](transactions.md)).
+3. The message of `DrizzleQueryError` in 0.45.4 lists the parameters of
+   the statement ([security.md](security.md)).
+
+## Read replicas
+
+1. drizzle-orm 0.45 `withReplicas(primary, [replica])` sends reads to a
+   replica on its own. A replica lags: a read right after a write may not
+   see it. Read from the primary (`db.$primary`) wherever a request reads
+   what it just wrote.
+2. Drizzle 1.0 sends everything to the primary unless a query asks for
+   `db.$replica` ([drizzle-1.md](drizzle-1.md)).
+3. Add replicas when reads are measured to load the primary, not before.

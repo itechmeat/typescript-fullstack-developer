@@ -1,0 +1,5 @@
+{
+  // Two programs: the contract knows neither Bun nor the browser, its tests run on Bun.
+  "files": [],
+  "references": [{ "path": "./tsconfig.lib.json" }, { "path": "./tsconfig.test.json" }]
+}

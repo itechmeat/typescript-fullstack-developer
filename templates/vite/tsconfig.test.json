@@ -1,0 +1,48 @@
+{
+  // Template: the tests of the front end, run by Vitest (the topic `vitest`):
+  // `*.test.ts` in Node, `*.browser.test.tsx` in Chromium, `*.test-d.ts`
+  // read only by the compiler, and helpers that only tests import in
+  // src/test/. The code under test comes in through the imports. DOM and
+  // `vite/client` as in the app; "node" for tests that read files. No "bun":
+  // Vitest runs on Node, where `Bun` and `bun:*` do not exist.
+  // Checked against TypeScript 7.1.2, Vite 8.4.5, Vitest 5.1.2, @types/node 24.
+  // SUBJECT: "include" if the tests are not in src/.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
+    "target": "esnext",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    // "@vitest/browser-playwright" types `cdp()` and the user event options of
+    // the Playwright provider that templates/vitest/vitest.config.ts uses.
+    "types": ["vite/client", "node", "@vitest/browser-playwright"],
+    "jsx": "react-jsx",
+
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "allowArbitraryExtensions": true,
+    "noEmit": true,
+
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  // The global declarations of src/ (vite-env.d.ts) are listed too: no test imports them.
+  "include": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.test-d.ts",
+    "src/test",
+    "src/**/*.d.ts"
+  ]
+}

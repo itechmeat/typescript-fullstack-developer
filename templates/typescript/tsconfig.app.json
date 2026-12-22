@@ -1,0 +1,38 @@
+{
+  // An application that Bun or a bundler runs. The compiler only checks, it
+  // emits nothing. Checked against TypeScript 7.1.
+  // SUBJECT: the "types" list and "include".
+  "compilerOptions": {
+    // What the code may use
+    "target": "esnext",
+    "lib": ["esnext"],
+    "types": ["bun"],
+
+    // How imports are resolved: the runtime or the bundler does it
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+
+    // Every file can be compiled alone, and types are erased, not rewritten
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+
+    // Checks. "strict" is the default since TypeScript 6; it is written so
+    // that nobody has to know the default.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+
+    // Declaration files of dependencies are not this project's to fix
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "scripts", "*.ts"]
+}

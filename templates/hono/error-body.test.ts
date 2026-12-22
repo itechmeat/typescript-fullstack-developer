@@ -1,0 +1,68 @@
+/**
+ * Template: the statements about the body of a refusal. A client marks a
+ * field by its pointer, so two fields never share one, and a hostile input
+ * neither grows the answer nor comes back in it.
+ *
+ * How to adapt: nothing to edit.
+ * Reading: references/hono/errors.md
+ */
+import { describe, expect, test } from "bun:test";
+
+import * as z from "zod";
+
+import { MAX_DETAILS, detailsOf, toPointer } from "./error-body.ts";
+
+const Order = z.strictObject({
+  email: z.email(),
+  items: z.array(z.strictObject({ sku: z.string().min(1), qty: z.int().min(1) })).min(1),
+});
+
+const detailsFor = (schema: z.ZodType, input: unknown) => {
+  const result = schema.safeParse(input);
+  if (result.success) throw new Error("expected a failure");
+  return detailsOf(result.error.issues);
+};
+
+describe("toPointer", () => {
+  test("the root is the empty string", () => {
+    expect(toPointer([])).toBe("");
+  });
+
+  test("a key with a slash or a tilde stays apart from a nested path", () => {
+    expect(toPointer(["a/b", "c~d", 0])).toBe("/a~1b/c~0d/0");
+  });
+
+  test("a step given as an object is its key", () => {
+    expect(toPointer([{ key: "items" }, 0])).toBe("/items/0");
+  });
+});
+
+describe("detailsOf", () => {
+  test("names each field by its pointer and keeps the code of the issue", () => {
+    const details = detailsFor(Order, { email: "nope", items: [{ sku: "", qty: 0 }] });
+    expect(details.map(({ path, code }) => [path, code])).toEqual([
+      ["/email", "invalid_format"],
+      ["/items/0/sku", "too_small"],
+      ["/items/0/qty", "too_small"],
+    ]);
+  });
+
+  test("each unknown key is a detail at that key", () => {
+    const input = { email: "a@b.co", items: [{ sku: "x", qty: 1 }], admin: true, role: "owner" };
+    expect(detailsFor(Order, input)).toEqual([
+      { path: "/admin", code: "unrecognized_keys", message: "Unknown field" },
+      { path: "/role", code: "unrecognized_keys", message: "Unknown field" },
+    ]);
+  });
+
+  test("the input is not in the details", () => {
+    const secret = "hunter2-very-secret";
+    const details = detailsFor(z.object({ password: z.string().min(64) }), { password: secret });
+    expect(JSON.stringify(details)).not.toContain(secret);
+  });
+
+  test("the number of details is bounded", () => {
+    const many = Array.from({ length: MAX_DETAILS * 10 }, (_, index) => index);
+    expect(detailsFor(z.array(z.string()), many)).toHaveLength(MAX_DETAILS);
+  });
+});

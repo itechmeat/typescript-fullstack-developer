@@ -1,0 +1,162 @@
+/**
+ * Template: tests of what the app adds around the routes: the error shape,
+ * 404 and 405, security headers, CORS, the body limit, the time budget and
+ * the configuration.
+ *
+ * These are the rules a refactoring of the middleware order breaks without
+ * any route test noticing. Keep them when the routes change.
+ *
+ * How to adapt: change `config` and the expected origins; add a case for
+ * every middleware the app gains.
+ *
+ * Reading: references/hono/testing.md, references/hono/security.md
+ */
+import { describe, expect, test } from "bun:test";
+
+import { createApp } from "./app.ts";
+import { ConfigError, readConfig } from "./config.ts";
+import type { ErrorBody } from "./error-body.ts";
+import { ErrorBodySchema } from "./openapi.ts";
+import { createMemoryNoteStore, type NoteStore } from "./subject-routes.ts";
+
+const config = {
+  CORS_ORIGINS: ["https://app.example"],
+  JWT_SECRET: "test-secret-test-secret-test-secret!",
+  JWT_ISSUER: "test",
+  JWT_AUDIENCE: "api",
+  BODY_LIMIT: 1024,
+  REQUEST_TIMEOUT_MS: 100,
+};
+
+const errorOf = async (res: Response): Promise<ErrorBody["error"]> =>
+  ErrorBodySchema.parse(await res.json()).error;
+
+describe("errors", () => {
+  test("an unknown path is 404 in the error shape", async () => {
+    const res = await createApp({ config }).request("/nope");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).code).toBe("not_found");
+  });
+
+  test("a known path with a wrong method is 405 with Allow", async () => {
+    const res = await createApp({ config }).request("/api/notes", { method: "PUT" });
+    expect(res.status).toBe(405);
+    expect(res.headers.get("Allow")).toBe("GET, HEAD, POST");
+    expect((await errorOf(res)).code).toBe("method_not_allowed");
+  });
+
+  test("an unexpected error is 500 without its message", async () => {
+    const app = createApp({ config });
+    app.get("/boom", () => {
+      throw new Error("connection string with password");
+    });
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const res = await app.request("/boom");
+      expect(res.status).toBe(500);
+      expect(JSON.stringify(await res.json())).not.toContain("password");
+    } finally {
+      console.error = original;
+    }
+  });
+});
+
+describe("security headers and CORS", () => {
+  test("every response carries the secure headers and a request id, errors too", async () => {
+    const res = await createApp({ config }).request("/nope");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Strict-Transport-Security")).toStartWith("max-age=");
+    expect(res.headers.get("X-Request-Id")).toBeString();
+  });
+
+  test("an allowed origin gets CORS headers, also on an error response", async () => {
+    const res = await createApp({ config }).request("/api/notes/42", {
+      headers: { Origin: "https://app.example" },
+    });
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example");
+    expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+  });
+
+  test("another origin gets no Access-Control-Allow-Origin", async () => {
+    const res = await createApp({ config }).request("/api/notes", {
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
+  test("a preflight is answered with 204 and the allowed headers", async () => {
+    const res = await createApp({ config }).request("/api/notes", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://app.example",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,authorization",
+      },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Allow-Headers")).toBe("Content-Type,Authorization");
+  });
+});
+
+describe("limits", () => {
+  test("a body over the limit is 413 in the error shape", async () => {
+    const res = await createApp({ config }).request("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "x".repeat(2000) }),
+    });
+    expect(res.status).toBe(413);
+    expect((await errorOf(res)).code).toBe("payload_too_large");
+  });
+
+  test("a request over its budget is 504 and the store call sees the abort", async () => {
+    let storeSawAbort = false;
+    const slow: NoteStore = {
+      ...createMemoryNoteStore(),
+      list: (_query, signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener("abort", () => {
+            storeSawAbort = true;
+            reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
+          });
+        }),
+    };
+    const res = await createApp({ config, notes: slow }).request("/api/notes");
+    expect(res.status).toBe(504);
+    expect((await errorOf(res)).code).toBe("timeout");
+    expect(storeSawAbort).toBe(true);
+  });
+});
+
+describe("configuration", () => {
+  test("every bad variable is named, no value is printed", () => {
+    const read = () =>
+      readConfig({ CORS_ORIGINS: "not-a-url", JWT_SECRET: "short", PORT: "70000" });
+    expect(read).toThrow(ConfigError);
+    try {
+      read();
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      const problems = error.problems.join("\n");
+      for (const key of ["PORT", "CORS_ORIGINS", "JWT_SECRET", "JWT_ISSUER", "JWT_AUDIENCE"])
+        expect(problems).toContain(key);
+      expect(problems).not.toContain("short");
+    }
+  });
+
+  test("defaults fill what is optional", () => {
+    const parsed = readConfig({
+      CORS_ORIGINS: "https://a.example, https://b.example",
+      JWT_SECRET: config.JWT_SECRET,
+      JWT_ISSUER: "test",
+      JWT_AUDIENCE: "api",
+    });
+    expect(parsed).toMatchObject({
+      PORT: 3000,
+      HOST: "127.0.0.1",
+      CORS_ORIGINS: ["https://a.example", "https://b.example"],
+    });
+  });
+});

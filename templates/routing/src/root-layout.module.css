@@ -1,0 +1,43 @@
+/*
+ * Template: the frame of src/routes/__root.tsx, a CSS Module over the tokens
+ * of the topic css (templates/css/tokens.css and fluid.css). `Link` sets
+ * aria-current="page" on the link of the open page.
+ * Reading: references/routing/layouts-and-modals.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .header {
+    padding: var(--space-s) var(--space-m);
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-m);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .nav a[aria-current="page"] {
+    font-weight: 600;
+  }
+
+  .main {
+    padding: var(--space-m);
+  }
+
+  /* Out of sight until the keyboard reaches it. */
+  .skip:not(:focus-visible) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

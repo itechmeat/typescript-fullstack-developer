@@ -1,0 +1,38 @@
+{
+  // Template: code that runs in Node, not in the browser: every TypeScript
+  // file at the root (the Vite and Vitest configs; the preload
+  // `bun-test-guard.ts` of the topic `vitest` uses no runtime API) and the
+  // project plugins with their tests. `vite` and `vitest` start on Node even
+  // under `bun run`, so the types are Node's: a `Bun.*` call here is a type
+  // error, not a crash at build time. Scripts that Bun runs get their own
+  // program (references/vite/project-setup.md). No DOM.
+  // Checked against TypeScript 7.1.2 and Vite 8.4.5.
+  // SUBJECT: "include" when plugins live elsewhere.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "esnext",
+    "lib": ["esnext"],
+    "types": ["node"],
+
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "plugins"]
+}

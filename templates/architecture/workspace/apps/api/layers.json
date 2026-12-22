@@ -1,0 +1,17 @@
+{
+  "include": ["src"],
+  "ignore": [],
+  "layers": [
+    { "name": "domain", "paths": ["src/features/*/domain"] },
+    { "name": "application", "paths": ["src/features/*/application"] },
+    { "name": "platform", "paths": ["src/platform"] },
+    { "name": "adapters", "paths": ["src/features/*/adapters", "src/features/*/index.ts"] },
+    {
+      "name": "composition",
+      "paths": ["src/app.ts", "src/compose.ts", "src/main.ts", "src/features/*/test"]
+    }
+  ],
+  "doors": ["src/features/*"],
+  "aliases": {},
+  "allow": []
+}

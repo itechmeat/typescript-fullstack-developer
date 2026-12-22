@@ -1,0 +1,102 @@
+/*
+ * Template: layout primitives. Each one is a class with one job and no
+ * breakpoint: the layout follows the room it gets. They live in the `base`
+ * layer, so a component's module (layer `components`) can always change
+ * them on the same element. Each takes its settings from custom properties
+ * with a default, set in a module class or as an inline custom property:
+ *
+ *   <ul class="auto-grid" style="--auto-grid-min: 12rem">...</ul>
+ *
+ * SUBJECT: the defaults of the settings; delete the primitives not used.
+ * Reading: references/css/layout.md
+ */
+
+@layer base {
+  /* Children one above the other, one space between them. Replaces margins
+     on children and spacer elements. */
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--stack-gap, var(--space-s));
+  }
+
+  /* Children in a row that wraps, such as tags, buttons, a toolbar. */
+  .cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cluster-gap, var(--space-xs));
+  }
+
+  /* Equal tiles: as many columns as fit at --auto-grid-min each, never a
+     column narrower than the container. Replaces a column count per
+     breakpoint. */
+  .auto-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--auto-grid-min, 16rem)), 1fr));
+    gap: var(--auto-grid-gap, var(--space-m));
+  }
+
+  /* Two children: the first is a sidebar of --sidebar-width, the second
+     takes the rest. They stack when the second would get less than
+     --content-min of the row. No media query decides it. */
+  .with-sidebar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sidebar-gap, var(--space-m));
+
+    & > :first-child {
+      flex-basis: var(--sidebar-width, 16rem);
+      flex-grow: 1;
+    }
+
+    & > :last-child {
+      flex-basis: 0;
+      flex-grow: 999;
+      min-inline-size: var(--content-min, 55%);
+    }
+  }
+
+  /* The page column: content at a readable width, a child marked
+     data-width="breakout" a little wider, data-width="full" edge to edge.
+     Replaces the centred max-width wrapper and negative margins. */
+  .content-grid {
+    --gutter: var(--space-m);
+    --content: 42rem;
+    --breakout: 64rem;
+
+    display: grid;
+    grid-template-columns:
+      [full-start] minmax(var(--gutter), 1fr)
+      [breakout-start] minmax(0, calc((var(--breakout) - var(--content)) / 2))
+      [content-start] min(100% - var(--gutter) * 2, var(--content))
+      [content-end] minmax(0, calc((var(--breakout) - var(--content)) / 2))
+      [breakout-end] minmax(var(--gutter), 1fr)
+      [full-end];
+    row-gap: var(--content-grid-gap, var(--space-m));
+
+    & > * {
+      grid-column: content;
+    }
+
+    & > [data-width="breakout"] {
+      grid-column: breakout;
+    }
+
+    & > [data-width="full"] {
+      grid-column: full;
+    }
+  }
+
+  /* A box of a fixed ratio for any image or video, whatever its file. */
+  .frame {
+    aspect-ratio: var(--frame-ratio, 16 / 9);
+    overflow: clip;
+
+    & > :is(img, video) {
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+    }
+  }
+}

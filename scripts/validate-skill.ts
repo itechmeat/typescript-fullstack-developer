@@ -1,0 +1,331 @@
+#!/usr/bin/env bun
+/**
+ * Checks the structure of this skill against the Agent Skills format and
+ * the conventions written in CONTRIBUTING.md. Run it after every change:
+ *
+ *   bun scripts/validate-skill.ts [--root <skill folder>]
+ *
+ * Exit codes:
+ *   0  no error (warnings may be printed)
+ *   1  at least one error
+ *   2  input error (no SKILL.md in the folder, bad argument)
+ *
+ * Needs only Bun. It reads files and changes nothing.
+ */
+
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
+
+// Limits of the Agent Skills format.
+const NAME_MAX = 64;
+const DESCRIPTION_MAX = 1024;
+const COMPATIBILITY_MAX = 500;
+const SKILL_BODY_MAX_LINES = 500;
+const RESERVED_WORDS = ["anthropic", "claude"];
+/** A reference longer than this starts with a table of contents. */
+const CONTENTS_REQUIRED_ABOVE_LINES = 100;
+/** The table of contents must appear within this many lines from the top. */
+const CONTENTS_WITHIN_LINES = 30;
+/** A good skill has at least this many evaluation scenarios per topic. */
+const MIN_SCENARIOS = 3;
+
+// Conventions of this skill.
+/** The hub stays short. Above this many body lines a warning asks to move text into references. */
+const HUB_WARN_LINES = 150;
+/** Every topic starts with this file. */
+const TOPIC_ENTRY = "overview.md";
+/** Folders that hold one sub-folder per topic. */
+const TOPIC_DIRS = ["references", "templates", "assets", "scripts", "evals"] as const;
+/** Folders whose files must be named in SKILL.md or in a reference of their topic. */
+const BUNDLED_DIRS = ["templates", "assets", "scripts"] as const;
+
+const errors: string[] = [];
+const warnings: string[] = [];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function listFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .toSorted()
+    .flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? listFiles(path) : [path];
+    });
+}
+
+function subfolders(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => statSync(join(dir, name)).isDirectory())
+    .toSorted();
+}
+
+/** Reads the simple front matter this format uses: `key: value` lines and one level of nesting. */
+function parseFrontMatter(text: string): { fields: Map<string, string>; body: string } | null {
+  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  if (match === null) return null;
+  // Both groups always take part in a match, so the defaults never apply.
+  const [, head = "", body = ""] = match;
+  const fields = new Map<string, string>();
+  let parent = "";
+  for (const line of head.split("\n")) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    const pair = /^(\s*)([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (pair === null) {
+      errors.push(`SKILL.md: front matter line is not "key: value": ${line}`);
+      continue;
+    }
+    const [, indent = "", key = "", rawValue = ""] = pair;
+    const value = rawValue.replace(/^(["'])(.*)\1$/, "$2");
+    if (indent === "") {
+      parent = value === "" ? key : "";
+      fields.set(key, value);
+    } else if (parent !== "") {
+      fields.set(`${parent}.${key}`, value);
+    }
+  }
+  return { fields, body };
+}
+
+function checkFrontMatter(root: string, fields: Map<string, string>): void {
+  const name = fields.get("name") ?? "";
+  if (name === "") errors.push("SKILL.md: front matter has no name");
+  else {
+    if (name.length > NAME_MAX) errors.push(`SKILL.md: name is longer than ${NAME_MAX} characters`);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) {
+      errors.push(
+        "SKILL.md: name must be lowercase letters, digits and single hyphens, not at the ends",
+      );
+    }
+    if (name !== basename(root))
+      errors.push(`SKILL.md: name "${name}" is not the folder name "${basename(root)}"`);
+    for (const word of RESERVED_WORDS) {
+      if (name.includes(word)) errors.push(`SKILL.md: name holds the reserved word "${word}"`);
+    }
+  }
+
+  const description = fields.get("description") ?? "";
+  if (description === "") errors.push("SKILL.md: front matter has no description");
+  else {
+    if (description.length > DESCRIPTION_MAX) {
+      errors.push(
+        `SKILL.md: description has ${description.length} characters, the limit is ${DESCRIPTION_MAX}`,
+      );
+    }
+    if (/<[^>]+>/.test(description)) errors.push("SKILL.md: description holds an XML tag");
+    if (/^(I|You|We)\b/.test(description))
+      errors.push("SKILL.md: description must be written in the third person");
+    if (!/\buse (it )?when\b/i.test(description)) {
+      warnings.push('SKILL.md: description does not say when to use the skill ("Use when ...")');
+    }
+  }
+
+  const compatibility = fields.get("compatibility");
+  if (compatibility !== undefined && compatibility.length > COMPATIBILITY_MAX) {
+    errors.push(`SKILL.md: compatibility is longer than ${COMPATIBILITY_MAX} characters`);
+  }
+  if (!fields.has("metadata.version")) warnings.push("SKILL.md: metadata has no version");
+}
+
+/** Markdown link targets and code spans of a file, without fenced code blocks. */
+function linksAndSpans(text: string): { links: string[]; spans: string[] } {
+  const prose = text.replace(/^```[\s\S]*?^```/gm, "");
+  const links = [...prose.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
+  const spans = [...prose.matchAll(/`([^`\n]+)`/g)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
+  return { links, spans };
+}
+
+function isExternal(target: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#");
+}
+
+/** Checks the links of one Markdown file. Returns the skill-relative paths it names. */
+function checkMarkdown(root: string, file: string): Set<string> {
+  const shown = relative(root, file);
+  const text = readFileSync(file, "utf8");
+  const named = new Set<string>();
+  const { links, spans } = linksAndSpans(text);
+
+  for (const link of links) {
+    if (isExternal(link)) continue;
+    const target = link.split("#")[0] ?? "";
+    if (target === "") continue;
+    if (target.includes("\\")) errors.push(`${shown}: link "${link}" uses a backslash`);
+    if (target.startsWith("/")) {
+      errors.push(`${shown}: link "${link}" is absolute`);
+      continue;
+    }
+    const path = resolve(dirname(file), target);
+    if (!existsSync(path)) errors.push(`${shown}: link "${link}" points at a missing file`);
+    else named.add(relative(root, path));
+  }
+
+  // A code span that starts with a bundled folder is a path from the skill root.
+  for (const span of spans) {
+    if (!TOPIC_DIRS.some((dir) => span.startsWith(`${dir}/`))) continue;
+    if (/[<>*\s]/.test(span)) continue;
+    const path = join(root, span);
+    if (!existsSync(path)) errors.push(`${shown}: path \`${span}\` does not exist in the skill`);
+    else named.add(relative(root, path));
+  }
+  return named;
+}
+
+function checkScenarios(root: string, topic: string): void {
+  const path = join(root, "evals", topic, "scenarios.json");
+  if (!existsSync(path)) {
+    warnings.push(
+      `evals/${topic}/scenarios.json is missing: the topic has no evaluation scenarios`,
+    );
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    errors.push(
+      `evals/${topic}/scenarios.json: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return;
+  }
+  if (!Array.isArray(parsed)) {
+    errors.push(`evals/${topic}/scenarios.json: must be a list of scenarios`);
+    return;
+  }
+  if (parsed.length < MIN_SCENARIOS) {
+    warnings.push(
+      `evals/${topic}/scenarios.json: has ${parsed.length} scenarios, at least ${MIN_SCENARIOS} are advised`,
+    );
+  }
+  for (const [index, scenario] of parsed.entries()) {
+    const ok =
+      isRecord(scenario) &&
+      typeof scenario["query"] === "string" &&
+      Array.isArray(scenario["expected_behavior"]);
+    if (!ok)
+      errors.push(
+        `evals/${topic}/scenarios.json: scenario ${index + 1} needs "query" and "expected_behavior"`,
+      );
+  }
+}
+
+function main(): number {
+  const argv = process.argv.slice(2);
+  const usage =
+    "Usage: bun scripts/validate-skill.ts [--root <skill folder>]\n\nExit codes: 0 no error, 1 errors were found, 2 input error.";
+  if (argv.includes("--help")) {
+    console.log(usage);
+    return 0;
+  }
+  let root = resolve(import.meta.dir, "..");
+  if (argv[0] === "--root" && argv[1] !== undefined && argv.length === 2) root = resolve(argv[1]);
+  else if (argv.length > 0) {
+    console.error(`input error: unknown arguments\n${usage}`);
+    return 2;
+  }
+  const skillFile = join(root, "SKILL.md");
+  if (!existsSync(skillFile)) {
+    console.error(`input error: ${skillFile} does not exist`);
+    return 2;
+  }
+
+  // 1. Front matter and the size of the hub.
+  const skillText = readFileSync(skillFile, "utf8");
+  const parsed = parseFrontMatter(skillText);
+  if (parsed === null) errors.push("SKILL.md: does not start with front matter between --- lines");
+  else {
+    checkFrontMatter(root, parsed.fields);
+    const bodyLines = parsed.body.trimEnd().split("\n").length;
+    if (bodyLines > SKILL_BODY_MAX_LINES) {
+      errors.push(`SKILL.md: body has ${bodyLines} lines, the limit is ${SKILL_BODY_MAX_LINES}`);
+    } else if (bodyLines > HUB_WARN_LINES) {
+      warnings.push(
+        `SKILL.md: body has ${bodyLines} lines. It is a hub: move text into references`,
+      );
+    }
+  }
+
+  // 2. Topics: one folder per topic, the same names in every bundled folder.
+  const topics = subfolders(join(root, "references"));
+  if (topics.length === 0) errors.push("references/: has no topic folder");
+  for (const name of existsSync(join(root, "references"))
+    ? readdirSync(join(root, "references"))
+    : []) {
+    if (!statSync(join(root, "references", name)).isDirectory()) {
+      errors.push(`references/${name}: a reference must live in a topic folder`);
+    }
+  }
+  for (const dir of TOPIC_DIRS) {
+    for (const topic of subfolders(join(root, dir))) {
+      if (!topics.includes(topic))
+        errors.push(`${dir}/${topic}: there is no references/${topic}/ for this topic`);
+    }
+  }
+  for (const dir of ["templates", "assets", "evals"]) {
+    for (const name of existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []) {
+      if (!statSync(join(root, dir, name)).isDirectory())
+        errors.push(`${dir}/${name}: must live in a topic folder`);
+    }
+  }
+
+  // 3. Links and paths in the hub and in every reference.
+  const namedInHub = checkMarkdown(root, skillFile);
+  const namedInTopic = new Map<string, Set<string>>();
+  for (const topic of topics) {
+    const topicDir = join(root, "references", topic);
+    if (!existsSync(join(topicDir, TOPIC_ENTRY)))
+      errors.push(`references/${topic}: has no ${TOPIC_ENTRY}`);
+    const named = new Set<string>();
+    for (const file of listFiles(topicDir)) {
+      const shown = relative(root, file);
+      if (!file.endsWith(".md")) {
+        errors.push(`${shown}: a reference is a Markdown file`);
+        continue;
+      }
+      if (dirname(file) !== topicDir)
+        errors.push(`${shown}: references are not nested inside a topic`);
+      // One level deep: the hub links every reference directly.
+      if (!namedInHub.has(shown)) errors.push(`${shown}: is not linked from SKILL.md`);
+      for (const path of checkMarkdown(root, file)) named.add(path);
+      const lines = readFileSync(file, "utf8").split("\n");
+      if (
+        lines.length > CONTENTS_REQUIRED_ABOVE_LINES &&
+        !lines.slice(0, CONTENTS_WITHIN_LINES).some((line) => /^##\s+Contents\s*$/.test(line))
+      ) {
+        errors.push(`${shown}: has ${lines.length} lines and no "## Contents" near the top`);
+      }
+    }
+    namedInTopic.set(topic, named);
+    checkScenarios(root, topic);
+  }
+
+  // 4. No orphan among the bundled files.
+  for (const dir of BUNDLED_DIRS) {
+    for (const topic of subfolders(join(root, dir))) {
+      for (const file of listFiles(join(root, dir, topic))) {
+        const shown = relative(root, file);
+        if (!namedInHub.has(shown) && !(namedInTopic.get(topic)?.has(shown) ?? false)) {
+          errors.push(`${shown}: is named neither in SKILL.md nor in a reference of ${topic}`);
+        }
+      }
+    }
+  }
+
+  for (const warning of warnings) console.log(`warning: ${warning}`);
+  for (const error of errors) console.log(`error: ${error}`);
+  console.log(
+    errors.length === 0
+      ? `ok: ${topics.length} topic(s), ${warnings.length} warning(s)`
+      : `${errors.length} error(s), ${warnings.length} warning(s)`,
+  );
+  return errors.length === 0 ? 0 : 1;
+}
+
+process.exit(main());

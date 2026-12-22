@@ -1,0 +1,180 @@
+{
+  "description": "Source patterns read by scripts/react/react-scan.ts. Each rule is a regular expression matched against a file after comments are blanked. Severity: error = removed API or a defect the lint does not report; warning = legacy form or a default of this skill that needs a reason to break. 'when' limits a rule to projects with ('compiler') or without ('no-rsc') a setup. 'scope' limits it to component files ('tsx') or to all source files ('all'). 'compilerPackages' and 'rscPackages' are the package names that decide 'when'.",
+  "checkedAgainst": "react 19.3.1, react-dom 19.3.1, @types/react 19.3.4, @tanstack/react-query 5.108.9, babel-plugin-react-compiler 1.0.0, vite 8.4.5",
+  "compilerPackages": ["babel-plugin-react-compiler"],
+  "rscPackages": [
+    "@vitejs/plugin-rsc",
+    "next",
+    "waku",
+    "react-server-dom-webpack",
+    "react-server-dom-parcel",
+    "react-server-dom-turbopack",
+    "@parcel/rsc"
+  ],
+  "rules": [
+    {
+      "id": "reactdom-render",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "\\bReactDOM\\.(?:render|hydrate|unmountComponentAtNode|findDOMNode)\\s*\\(|\\b(?:unmountComponentAtNode|findDOMNode)\\s*\\(|import\\s*\\{[^}]*\\b(?:render|hydrate)\\b[^}]*\\}\\s*from\\s*[\\\"']react-dom[\\\"']",
+      "message": "Removed in React 19: ReactDOM.render, hydrate, unmountComponentAtNode, findDOMNode",
+      "fix": "createRoot(container).render(...), hydrateRoot, root.unmount(), a ref",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "test-utils",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "[\"']react-dom/test-utils[\"']",
+      "message": "react-dom/test-utils was removed in React 19",
+      "fix": "act from 'react', or the render helper of the test library",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "string-ref",
+      "severity": "error",
+      "scope": "tsx",
+      "pattern": "\\bref\\s*=\\s*[\"'][A-Za-z_$]",
+      "message": "String refs were removed in React 19",
+      "fix": "useRef or a ref callback",
+      "reference": "references/react/refs-and-dom.md"
+    },
+    {
+      "id": "function-default-props",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "^\\s*[A-Z][A-Za-z0-9_$]*\\.(?:defaultProps|propTypes)\\s*=",
+      "message": "defaultProps and propTypes of function components were removed in React 19; the values are no longer applied",
+      "fix": "Default values in the destructuring of props; TypeScript types",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "create-factory",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "\\bcreateFactory\\s*\\(",
+      "message": "React.createFactory was removed in React 19",
+      "fix": "JSX",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "random-key",
+      "severity": "error",
+      "scope": "tsx",
+      "pattern": "\\bkey\\s*=\\s*\\{\\s*(?:Math\\.random\\(|crypto\\.randomUUID\\(|Date\\.now\\(|nanoid\\(|uuid\\w*\\()",
+      "message": "A key made during render changes every render: every row is recreated and loses its state and input",
+      "fix": "A stable id stored with the item",
+      "reference": "references/react/rendering.md"
+    },
+    {
+      "id": "use-uncached-promise",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "\\buse\\s*\\(\\s*(?:fetch\\s*\\(|new\\s+Promise\\b|[a-z][A-Za-z0-9_$]*\\s*\\([^)]*\\)\\s*\\.then\\b)",
+      "message": "use() with a promise created in render: a new promise every render, the fallback shows again and again",
+      "fix": "useSuspenseQuery, or a promise cached outside the render",
+      "reference": "references/react/async-rendering.md"
+    },
+    {
+      "id": "fetch-in-effect",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "\\buse(?:Layout)?Effect\\s*\\(\\s*(?:async\\s*)?\\(\\s*\\)\\s*=>\\s*\\{(?:(?!\\buse(?:Layout)?Effect\\s*\\()[\\s\\S]){0,600}?\\b(?:fetch|axios(?:\\.\\w+)?)\\s*\\(",
+      "message": "Server data fetched in an effect: races, no cache, no cancellation, two requests under StrictMode",
+      "fix": "A query from the resource's query module (useSuspenseQuery)",
+      "reference": "references/react/data-fetching.md"
+    },
+    {
+      "id": "state-copy-of-prop",
+      "severity": "warning",
+      "scope": "tsx",
+      "pattern": "\\buseState\\s*(?:<[^>]*>)?\\s*\\(\\s*props\\.",
+      "message": "State initialised from a prop ignores later changes of the prop",
+      "fix": "Read the prop; or name it initialX and reset with a key from the parent",
+      "reference": "references/react/state.md"
+    },
+    {
+      "id": "forward-ref",
+      "severity": "warning",
+      "scope": "all",
+      "pattern": "\\bforwardRef\\s*(?:<[^>]*>)?\\s*\\(",
+      "message": "forwardRef is no longer needed in React 19 and will be deprecated",
+      "fix": "Take ref as a prop",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "context-provider",
+      "severity": "warning",
+      "scope": "tsx",
+      "pattern": "<[A-Z][A-Za-z0-9_$]*\\.Provider\\b",
+      "message": "<Context.Provider> is the form before React 19",
+      "fix": "<Context value={...}>",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "use-form-state",
+      "severity": "warning",
+      "scope": "all",
+      "pattern": "\\buseFormState\\b",
+      "message": "useFormState was renamed; React 19.3 warns in development",
+      "fix": "useActionState from 'react'",
+      "reference": "references/react/events-and-forms.md"
+    },
+    {
+      "id": "clone-element",
+      "severity": "warning",
+      "scope": "all",
+      "pattern": "\\b(?:cloneElement\\s*\\(|Children\\.(?:map|forEach|toArray|only|count)\\s*\\()",
+      "message": "Inspecting or rewriting children is fragile: it sees elements, not what they render",
+      "fix": "A slot prop, a render prop or context",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "fc-annotation",
+      "severity": "warning",
+      "scope": "all",
+      "pattern": ":\\s*(?:React\\.)?(?:FC|FunctionComponent)\\s*<",
+      "message": "Component typed as FC: generic components cannot be written this way",
+      "fix": "function Name(props: NameProps)",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "inline-query-key",
+      "severity": "warning",
+      "scope": "tsx",
+      "pattern": "\\bqueryKey\\s*:\\s*\\[",
+      "message": "Query key written in a component drifts from the key used to invalidate",
+      "fix": "queryOptions from the resource's query module, keys from its key factory",
+      "reference": "references/react/data-fetching.md"
+    },
+    {
+      "id": "query-client-in-component",
+      "severity": "warning",
+      "scope": "tsx",
+      "pattern": "\\bnew\\s+QueryClient\\s*\\(",
+      "message": "QueryClient created in a component file: a client created during render is lost when the first render suspends",
+      "fix": "Create it once in the app root module (createQueryClient)",
+      "reference": "references/react/data-fetching.md"
+    },
+    {
+      "id": "manual-memo",
+      "severity": "warning",
+      "scope": "all",
+      "when": "compiler",
+      "pattern": "\\b(?:useMemo|useCallback)\\s*\\(|\\bmemo\\s*\\(\\s*(?:function\\b|\\(|[A-Z])",
+      "message": "Manual memoization with the React Compiler on: keep only for an effect dependency, with a comment",
+      "fix": "Remove in new code; keep existing ones until tests cover their removal",
+      "reference": "references/react/compiler.md"
+    },
+    {
+      "id": "use-client-directive",
+      "severity": "warning",
+      "scope": "all",
+      "when": "no-rsc",
+      "pattern": "^\\s*[\"']use (?:client|server)[\"']\\s*;?\\s*$",
+      "message": "\"use client\" and \"use server\" do nothing without a Server Components bundler; Vite drops them",
+      "fix": "Remove the directive",
+      "reference": "references/react/server-components.md"
+    }
+  ]
+}

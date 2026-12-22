@@ -1,0 +1,12 @@
+// Template: editor settings for VS Code and editors built on it.
+// Copy to `.vscode/settings.json`. Needs the extension `oxc.oxc-vscode`;
+// recommend it in `.vscode/extensions.json`: { "recommendations": ["oxc.oxc-vscode"] }
+// Reading: references/lint-format/formatter.md
+{
+  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.oxc": "always"
+  }
+  // SUBJECT: leave "oxc.typeAware" unset; `.oxlintrc.json` decides.
+}

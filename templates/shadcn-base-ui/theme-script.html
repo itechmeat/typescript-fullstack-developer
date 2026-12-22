@@ -1,0 +1,23 @@
+<!--
+  Template: paste into <head> of index.html, before any stylesheet link and
+  before the module script. It sets the theme before the first paint, so a
+  dark page never flashes light. Keep the rule and the key equal to theme.ts:
+  a stored "light" or "dark" puts that class on <html>; anything else puts
+  none, and templates/css/tokens.css then follows the device.
+
+  A Content-Security-Policy that forbids inline scripts blocks it: add the
+  script's hash or a nonce to script-src instead of moving it to a file
+  that loads later.
+
+  SUBJECT: the key "theme". Reading: references/shadcn-base-ui/tokens-and-themes.md
+-->
+<script>
+  (() => {
+    try {
+      const stored = localStorage.getItem("theme");
+      if (stored === "light" || stored === "dark") document.documentElement.classList.add(stored);
+    } catch {
+      // Storage can be blocked; with no class the page follows the device.
+    }
+  })();
+</script>

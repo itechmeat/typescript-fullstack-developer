@@ -1,0 +1,123 @@
+/*
+ * Template: the design tokens of a project, in one file. Components read
+ * the semantic tokens (level 2) or define their own component tokens from
+ * them (level 3, in their module). Nothing outside this file holds a
+ * literal colour, radius, shadow or duration.
+ *
+ * Level 1, primitives: the raw values. Only this file reads them.
+ * Level 2, semantic tokens: the roles components read. Each colour holds
+ *   its light and its dark value in one light-dark(), so a theme switch
+ *   changes color-scheme, never the tokens.
+ * Level 3, component tokens: in each component's module (--card-padding).
+ *
+ * This is the one token file of a project. The semantic names are the
+ * shadcn names, so the components of the topic shadcn-base-ui read them as
+ * they are. Its theme switch (theme.ts, theme-script.html) sets the class
+ * `dark` or `light` on <html> for a choice the user made, and no class for
+ * "system". The rules :root.dark and :root.light below map the class to
+ * color-scheme; with no class the page follows the device.
+ *
+ * light-dark() is resolved where a property uses the token, so an element
+ * with `color-scheme: dark` and its own `color`/`background` reads the dark
+ * values inside a light page. That holds only while the build keeps
+ * light-dark() native: set build.cssTarget as references/css/tooling.md
+ * says, or a lowered build resolves every token once, on :root.
+ *
+ * SUBJECT: the primitives and the mapping in level 2.
+ * Reading: references/css/tokens.md
+ */
+
+@layer tokens {
+  :root {
+    /* Level 1: primitives. Greys have the hue `none`, so a mix with a
+       colour never drifts towards red (hue 0). */
+    --gray-0: oklch(1 0 none);
+    --gray-50: oklch(0.985 0 none);
+    --gray-100: oklch(0.97 0 none);
+    --gray-200: oklch(0.922 0 none);
+    --gray-400: oklch(0.708 0 none);
+    --gray-500: oklch(0.556 0 none);
+    --gray-700: oklch(0.371 0 none);
+    --gray-800: oklch(0.269 0 none);
+    --gray-900: oklch(0.205 0 none);
+    --gray-950: oklch(0.145 0 none);
+    /* SUBJECT: the brand hue and the two lightness steps of the accent. */
+    --brand-hue: 264;
+    --brand-500: oklch(0.55 0.2 var(--brand-hue));
+    --brand-300: oklch(0.75 0.13 var(--brand-hue));
+    --red-600: oklch(0.577 0.245 27.3);
+    --red-400: oklch(0.704 0.191 22.2);
+
+    /* Level 2: semantic tokens, light value first. */
+    --background: light-dark(var(--gray-0), var(--gray-950));
+    --foreground: light-dark(var(--gray-950), var(--gray-50));
+    --card: light-dark(var(--gray-0), var(--gray-900));
+    --card-foreground: var(--foreground);
+    --popover: light-dark(var(--gray-0), var(--gray-900));
+    --popover-foreground: var(--foreground);
+    --primary: light-dark(var(--brand-500), var(--brand-300));
+    --primary-foreground: light-dark(var(--gray-0), var(--gray-950));
+    --secondary: light-dark(var(--gray-100), var(--gray-800));
+    --secondary-foreground: var(--foreground);
+    --muted: light-dark(var(--gray-100), var(--gray-800));
+    --muted-foreground: light-dark(var(--gray-500), var(--gray-400));
+    --accent: light-dark(var(--gray-100), var(--gray-800));
+    --accent-foreground: var(--foreground);
+    --destructive: light-dark(var(--red-600), var(--red-400));
+    --border: light-dark(var(--gray-200), oklch(1 0 none / 12%));
+    --input: light-dark(var(--gray-200), oklch(1 0 none / 16%));
+    --ring: light-dark(var(--brand-500), var(--brand-300));
+    --overlay: light-dark(oklch(0 0 none / 40%), oklch(0 0 none / 60%));
+
+    /* Shape: one base radius; the scale is derived from it. */
+    --radius: 0.625rem;
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-full: 999rem;
+
+    /* Depth. */
+    --shadow-sm: 0 1px 2px light-dark(oklch(0 0 none / 8%), oklch(0 0 none / 40%));
+    --shadow-popup: 0 10px 30px -10px light-dark(oklch(0 0 none / 25%), oklch(0 0 none / 60%));
+
+    /* Type families and line heights; the sizes are in fluid.css. */
+    --font-sans: system-ui, sans-serif;
+    --font-mono: ui-monospace, monospace;
+    --leading-tight: 1.15;
+    --leading-normal: 1.5;
+
+    /* Focus: one ring for every control. */
+    --focus-width: 2px;
+    --focus-offset: 2px;
+
+    /* Motion. Every transition and animation reads these, so the block
+       under prefers-reduced-motion below stops all of them at once. */
+    --duration-fast: 120ms;
+    --duration-normal: 200ms;
+    --duration-slow: 320ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+    /* Follow the device until the theme script sets a choice. */
+    color-scheme: light dark;
+  }
+
+  /* The user's choice. The class is set on <html> before the first paint
+     (the theme script of the topic shadcn-base-ui). */
+  :root.dark {
+    color-scheme: dark;
+  }
+
+  :root.light {
+    color-scheme: light;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-fast: 0s;
+      --duration-normal: 0s;
+      --duration-slow: 0s;
+    }
+  }
+}

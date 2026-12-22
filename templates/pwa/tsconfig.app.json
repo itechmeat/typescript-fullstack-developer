@@ -1,0 +1,42 @@
+{
+  // Template: the page program of a Vite PWA. Same strict options as the
+  // topic `vite`, "allowArbitraryExtensions" included (it reads the generated
+  // `pwa-prompts.module.d.css.ts`); differences: the service worker has its
+  // own program and "vite-plugin-pwa/vanillajs" types "virtual:pwa-register".
+  // The tests are checked by tsconfig.test.json of the topic `vite`.
+  // Checked against TypeScript 7.1.2, Vite 8.4.5, vite-plugin-pwa 2.0.0.
+  // SUBJECT: "include" and "exclude" if the source is not in src/.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "esnext",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["vite/client", "vite-plugin-pwa/vanillajs"],
+    "jsx": "react-jsx",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "allowArbitraryExtensions": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"],
+  "exclude": [
+    "src/pwa/sw.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.test-d.ts",
+    "src/test"
+  ]
+}

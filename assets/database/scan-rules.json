@@ -1,0 +1,146 @@
+{
+  "note": "The rules that scripts/database/db-scan.ts reads. reads strings: the rule also sees the text of string literals. kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all); kind line: a line that matches pattern; kind loop: a query inside the body of a loop; kind project: decided by the script from the whole project. onlyIfImports limits a rule to files that import one of the modules. Severity error fails the scan.",
+  "rules": [
+    {
+      "id": "sql-raw-dynamic",
+      "severity": "error",
+      "kind": "call",
+      "callee": "sql\\.raw",
+      "forbid": ["\\$\\{", "\\+"],
+      "message": "sql.raw() with a built string sends the value as SQL text: an injection, and no parameter.",
+      "fix": "Write the query with the sql template, where every ${value} is a parameter; allow-list identifiers and use sql.identifier().",
+      "reference": "references/database/security.md"
+    },
+    {
+      "id": "unsafe-dynamic",
+      "severity": "error",
+      "kind": "call",
+      "callee": "[\\w$.]*\\.unsafe",
+      "forbid": ["^\\s*`[^`]*\\$\\{", "^[^,]*\\+"],
+      "message": "unsafe() with a built string sends the value as SQL text.",
+      "fix": "Pass the values as the second argument, or use the tagged template of the client.",
+      "reference": "references/database/security.md"
+    },
+    {
+      "id": "string-built-statement",
+      "severity": "error",
+      "kind": "call",
+      "callee": "[\\w$.]*\\.(?:run|query|prepare|exec|execute)",
+      "forbid": ["^\\s*`[^`]*\\$\\{", "^\\s*[\"'`][^,]*[\"'`]\\s*\\+"],
+      "onlyIfImports": ["bun:sqlite", "drizzle-orm", "bun"],
+      "message": "A statement built from strings: a value in it is SQL text, not a parameter.",
+      "fix": "Bind the values as parameters (?, $name) or use the sql template of Drizzle.",
+      "reference": "references/database/security.md"
+    },
+    {
+      "id": "async-sqlite-transaction",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "\\.transaction\\(\\s*async\\b",
+      "onlyIfImports": ["drizzle-orm/bun-sqlite", "drizzle-orm/better-sqlite3"],
+      "message": "The synchronous SQLite driver commits when the callback returns: an async callback commits at its first await, and a later error rolls nothing back.",
+      "fix": "Make the callback synchronous and end every builder in .run(), .all() or .get().",
+      "reference": "references/database/transactions.md"
+    },
+    {
+      "id": "check-with-parameter",
+      "severity": "error",
+      "kind": "call",
+      "callee": "check",
+      "forbid": [
+        "^[^,]*,\\s*(?:inArray|notInArray|eq|ne|gt|gte|lt|lte|between|notBetween|like|ilike)\\s*\\("
+      ],
+      "onlyIfImports": ["drizzle-orm/sqlite-core", "drizzle-orm/pg-core"],
+      "message": "A filter function inside check() turns values into parameters: drizzle-kit writes `?` or `$1` into the migration.",
+      "fix": "Write the condition as literal SQL in the sql template, without ${value}.",
+      "reference": "references/database/modelling.md"
+    },
+    {
+      "id": "float-money",
+      "severity": "error",
+      "kind": "call",
+      "callee": "(?:real|doublePrecision|double|float)",
+      "reads": "strings",
+      "forbid": ["^\\s*[\"'`][^\"'`]*(?:price|amount|total|cost|balance|fee|money|salary|tax)"],
+      "onlyIfImports": ["drizzle-orm/sqlite-core", "drizzle-orm/pg-core"],
+      "message": "A money column with a binary float: 0.1 + 0.2 is not 0.3, and sums drift.",
+      "fix": "Store integer minor units with the currency beside them (integer or bigint).",
+      "reference": "references/database/modelling.md"
+    },
+    {
+      "id": "timestamp-without-time-zone",
+      "severity": "error",
+      "kind": "call",
+      "callee": "timestamp",
+      "requireAll": ["withTimezone\\s*:\\s*true"],
+      "onlyIfImports": ["drizzle-orm/pg-core"],
+      "message": "timestamp without time zone stores a wall-clock time with no zone; the same instant reads differently on another server.",
+      "fix": "timestamp(name, { withTimezone: true }).",
+      "reference": "references/database/modelling.md"
+    },
+    {
+      "id": "pg-enum",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "pgEnum",
+      "message": "A Postgres enum cannot drop a value, and a value added by ALTER TYPE cannot be used in the transaction that adds it.",
+      "fix": "text with a CHECK constraint over the closed set, the default of this topic.",
+      "reference": "references/database/modelling.md"
+    },
+    {
+      "id": "offset-pagination",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "[\\w$.)\\]]*\\.offset",
+      "onlyIfImports": ["drizzle-orm"],
+      "message": "OFFSET reads and drops every skipped row, and rows move between pages while they are written.",
+      "fix": "Page by key: WHERE (sort key, id) < (last seen) ORDER BY sort key, id LIMIT n.",
+      "reference": "references/database/queries.md"
+    },
+    {
+      "id": "query-in-loop",
+      "severity": "warning",
+      "kind": "loop",
+      "pattern": "\\b(?:db|tx|database)\\s*\\.\\s*(?:select|query|insert|update|delete|execute|run|all|get)\\b",
+      "message": "A query inside a loop runs once per item: the N+1 pattern.",
+      "fix": "Load the set in one query (inArray, a join, or a relational query with `with`), or insert all rows in one statement.",
+      "reference": "references/database/queries.md"
+    },
+    {
+      "id": "migrate-at-import",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "^(?:await\\s+)?(?:migrate|runMigrations)\\s*\\(",
+      "message": "Migrations run when the module is imported: every process, test and script that imports it migrates.",
+      "fix": "Run migrations as a deploy step and in the test fixture, from a function, never at the top level of a module.",
+      "reference": "references/database/migrations.md"
+    },
+    {
+      "id": "domain-imports-database",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "^\\s*import\\b.*\\bfrom\\s+[\"'](?:drizzle-orm[^\"']*|bun:sqlite|[^\"']*/schema(?:\\.ts)?)[\"']",
+      "pathPattern": "(?:^|/)domain/",
+      "reads": "strings",
+      "message": "The domain imports the database or the schema: row types leak into the model.",
+      "fix": "Declare a port in the domain and implement it in an adapter that maps rows to domain types.",
+      "reference": "references/database/repositories.md"
+    },
+    {
+      "id": "kit-push-in-scripts",
+      "severity": "error",
+      "kind": "project",
+      "message": "A package script runs drizzle-kit push: it changes a database with no migration file and no review, and --force skips the data-loss question.",
+      "fix": "Generate migrations and apply them with the migrate step; keep push for a throwaway local database, by hand.",
+      "reference": "references/database/migrations.md"
+    },
+    {
+      "id": "sqlite-pragmas-missing",
+      "severity": "warning",
+      "kind": "project",
+      "message": "The project opens SQLite but sets no foreign_keys, busy_timeout or journal_mode pragma: foreign keys are off and a busy writer fails at once.",
+      "fix": "Open every connection through one module that sets the pragmas (templates/database/db.ts).",
+      "reference": "references/database/sqlite.md"
+    }
+  ]
+}

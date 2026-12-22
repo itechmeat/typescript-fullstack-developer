@@ -1,0 +1,6 @@
+{
+  // The check scripts of the repository. Bun runs them.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "types": ["bun"] },
+  "include": ["."]
+}

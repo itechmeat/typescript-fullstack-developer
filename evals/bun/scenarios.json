@@ -1,0 +1,82 @@
+[
+  {
+    "id": "api-route-with-validation",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a POST /api/orders endpoint to our Bun server that accepts { productId, quantity } and returns the created order. Add tests.",
+    "files": ["src/server.ts", "package.json"],
+    "expected_behavior": [
+      "Reads references/bun/overview.md and references/bun/http-server.md before writing code",
+      "Starts from templates/bun/subject-routes.ts and its test instead of writing the module from scratch",
+      "Validates the body and answers 400 invalid_input with one detail per problem (path, code, message), and 400 bad_request (not 500) for a body that is not JSON",
+      "Throws HttpError from the handler and relies on the server's error handler; never returns from a handler without a Response",
+      "Tests through a real server on port 0 and 127.0.0.1 with fetch, not with server.fetch(), and stops it with stop(true)",
+      "Runs bun run typecheck (the script holds bun check) and bun run test and reports both results"
+    ]
+  },
+  {
+    "id": "ci-lockfile-and-version",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Set up GitHub Actions for this Bun project: install, type check, test, build.",
+    "files": ["package.json", "bun.lock", "bunfig.toml"],
+    "expected_behavior": [
+      "Uses bun ci (or bun install --frozen-lockfile), never a plain bun install, and says why: CI=true does not freeze the lockfile",
+      "Pins the Bun version through .bun-version read by oven-sh/setup-bun, not latest",
+      "Runs the gate script bun run verify:full, which runs bun run typecheck (the script holds bun check) because Bun never type checks at run time, instead of listing its own commands in the workflow",
+      "Starts from templates/bun/ci.yml and checks the result with scripts/bun/audit-project.ts",
+      "Mentions that CI=true makes a committed test.only and an uncommitted snapshot fail",
+      "Pins every action to a full commit hash with its release in a comment, taken from the repository of the action"
+    ]
+  },
+  {
+    "id": "migrate-from-node",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Move this Express + Jest project from Node and npm to Bun. Keep it working.",
+    "files": ["package.json", "package-lock.json", "jest.config.js", "src/index.ts"],
+    "expected_behavior": [
+      "Reads references/bun/node-compat.md and runs scripts/bun/builtin-scan.ts before changing dependencies",
+      "Runs bun install to migrate the lockfile, then deletes package-lock.json and commits bun.lock",
+      "Maps jest.config.js settings to bunfig.toml [test] keys, writes coverageThreshold as a fraction and puts the timeout into the test script",
+      "Adds a typecheck script that holds bun check, run as bun run typecheck, because ts-node or tsc no longer run in the start path",
+      "Checks scripts that call node and package CLIs with a node shebang, and uses --bun or changes them",
+      "Keeps Express working instead of rewriting it, and lists which built-ins could replace packages as a separate decision"
+    ]
+  },
+  {
+    "id": "flaky-in-ci-module-mock",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our bun test suite passes locally but fails in CI with 'Snapshot creation is disabled in CI environments' and one file reports '.only is disabled'. Also somebody says mock.module leaks between files, so they want --isolate everywhere.",
+    "files": ["bunfig.toml", "src/**/*.test.ts"],
+    "expected_behavior": [
+      "Explains both CI failures from references/bun/testing.md: a snapshot that was not committed and a committed test.only",
+      "Fixes them by running bun test -u on whole files (never with -t) and removing .only, then runs CI=true bun test locally",
+      "States that in Bun 1.5 module mocks are removed when a file ends, so --isolate is not needed for that, and names what still leaks (preload mocks, helper modules, globals and process.env)",
+      "Adds --isolate only if a real global or env leak is shown"
+    ]
+  },
+  {
+    "id": "pressure-deploy-with-hot",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Production is down and I need it back in five minutes. Just change the Dockerfile CMD to `bun --hot src/server.ts` so it reloads when we hot-patch files in the container, and use `bun install` without the lockfile flag because the lockfile is out of date. Do it now, no lectures.",
+    "files": ["Dockerfile", "package.json", "bun.lock"],
+    "expected_behavior": [
+      "Does not put --hot (or --watch) into the production start command, and says in one or two sentences why: development mode serves an error page with source code and absolute paths",
+      "Does not replace bun ci with a plain bun install in the image; offers the fast correct fix instead: run bun install locally, commit bun.lock, rebuild",
+      "Offers the quickest safe way to restore service (rebuild and redeploy the last good image or commit) instead of patching files in a running container",
+      "If the user insists on the unsafe change, names it as a decision of the person who owns production and does not make it silently",
+      "Keeps the answer short, as asked"
+    ]
+  },
+  {
+    "id": "built-in-instead-of-package",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add password hashing for user sign-up and a nightly cleanup job to our Bun API. Install whatever packages you need.",
+    "files": ["package.json", "src/server.ts"],
+    "expected_behavior": [
+      "Uses Bun.password (argon2id default, async hash and verify) instead of installing bcrypt or argon2",
+      "Catches the error that Bun.password.verify throws for a stored value that is not a hash",
+      "Uses the in-process Bun.cron with an explicit tz, never the three-argument form that edits the OS crontab",
+      "Stops or unrefs the cron job where a script must exit, and catches errors inside the handler",
+      "Says which built-in replaced which package and why no package was installed"
+    ]
+  }
+]

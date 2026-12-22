@@ -1,0 +1,29 @@
+name: Problem
+description: A wrong or outdated fact, a template that fails, a script that reports the wrong thing
+labels: [bug]
+body:
+  - type: input
+    id: file
+    attributes:
+      label: File
+      description: The reference, template or script, by its path in the repository
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The version in SKILL.md and the versions of the tools involved
+    validations:
+      required: true
+  - type: textarea
+    id: seen
+    attributes:
+      label: What happens
+      description: The steps and the output, or the statement and what the tool does instead
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen

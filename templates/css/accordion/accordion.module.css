@@ -1,0 +1,83 @@
+/*
+ * Template: an accordion of native <details> elements. The browser gives
+ * the toggle, the keyboard, find-in-page and, through a shared `name`, one
+ * open item at a time; this module only styles it.
+ *
+ * The height animation is an enhancement: browsers with ::details-content
+ * and interpolate-size animate it, the others open at once, which is a
+ * finished result. The duration tokens drop to 0s for reduced motion.
+ *
+ * SUBJECT: the component tokens at the top of .root.
+ * Reading: references/css/native-elements.md
+ */
+
+/* The order of the layers, repeated in every stylesheet: whichever file the
+   browser reads first fixes it, and a module can load before global.css. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .root {
+    --accordion-border: var(--border);
+    --accordion-padding: var(--space-s);
+
+    /* Lets block-size transition to and from `auto` where supported. */
+    interpolate-size: allow-keywords;
+    border-block-start: 1px solid var(--accordion-border);
+  }
+
+  .item {
+    border-block-end: 1px solid var(--accordion-border);
+
+    &::details-content {
+      block-size: 0;
+      overflow: clip;
+      /* css-audit-ignore transition-layout: the disclosure pattern; block-size animates only with interpolate-size */
+      transition:
+        block-size var(--duration-normal) var(--ease-out),
+        content-visibility var(--duration-normal) allow-discrete;
+    }
+
+    &[open]::details-content {
+      block-size: auto;
+    }
+  }
+
+  .summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-s);
+    padding-block: var(--accordion-padding);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+
+    /* The marker of WebKit browsers is a pseudo-element of its own. */
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    /* A chevron drawn with borders; it turns with the open state. */
+    &::after {
+      content: "";
+      flex: none;
+      inline-size: 0.5em;
+      block-size: 0.5em;
+      border-inline-end: 2px solid currentColor;
+      border-block-end: 2px solid currentColor;
+      rotate: 45deg;
+      transition: rotate var(--duration-normal) var(--ease-out);
+    }
+
+    .item[open] > &::after {
+      rotate: 225deg;
+    }
+  }
+
+  .content {
+    /* Padding goes here, never on ::details-content: there it would stay
+       visible when the item is closed. */
+    padding-block-end: var(--accordion-padding);
+    color: var(--muted-foreground);
+  }
+}

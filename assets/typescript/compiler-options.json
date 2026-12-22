@@ -1,0 +1,123 @@
+{
+  "checkedAgainst": "TypeScript 7.1",
+  "required": [
+    {
+      "option": "strict",
+      "value": true,
+      "defaultValue": true,
+      "reason": "The base of every guarantee: no implicit any, null checks, unknown in catch."
+    },
+    {
+      "option": "noUncheckedIndexedAccess",
+      "value": true,
+      "defaultValue": false,
+      "reason": "An index or a key may be missing, so the access has the type T | undefined."
+    },
+    {
+      "option": "exactOptionalPropertyTypes",
+      "value": true,
+      "defaultValue": false,
+      "reason": "An absent property is not the same as a property set to undefined."
+    },
+    {
+      "option": "noImplicitOverride",
+      "value": true,
+      "defaultValue": false,
+      "reason": "A renamed base method turns a silent new method into a compile error."
+    },
+    {
+      "option": "noFallthroughCasesInSwitch",
+      "value": true,
+      "defaultValue": false,
+      "reason": "A forgotten break is an error."
+    },
+    {
+      "option": "verbatimModuleSyntax",
+      "value": true,
+      "defaultValue": false,
+      "reason": "Type imports are written as type imports, so every file can be compiled alone."
+    },
+    {
+      "option": "erasableSyntaxOnly",
+      "value": true,
+      "defaultValue": false,
+      "reason": "No enum, namespace or parameter property: the code runs wherever types are stripped."
+    },
+    {
+      "option": "noUncheckedSideEffectImports",
+      "value": true,
+      "defaultValue": false,
+      "reason": "A side-effect import of a file that does not exist is an error."
+    },
+    {
+      "option": "moduleDetection",
+      "value": "force",
+      "defaultValue": "auto",
+      "reason": "Every file is a module, so two files never share a global by accident."
+    }
+  ],
+  "advised": [
+    {
+      "option": "noImplicitReturns",
+      "value": true,
+      "defaultValue": false,
+      "reason": "A code path that returns nothing is an error."
+    },
+    {
+      "option": "isolatedDeclarations",
+      "value": true,
+      "defaultValue": false,
+      "reason": "For a published library: every export has an explicit type, so declarations need no inference."
+    }
+  ],
+  "weakening": [
+    { "option": "strict", "value": false },
+    { "option": "noImplicitAny", "value": false },
+    { "option": "strictNullChecks", "value": false },
+    { "option": "strictFunctionTypes", "value": false },
+    { "option": "strictBindCallApply", "value": false },
+    { "option": "strictPropertyInitialization", "value": false },
+    { "option": "strictBuiltinIteratorReturn", "value": false },
+    { "option": "useUnknownInCatchVariables", "value": false },
+    { "option": "noImplicitThis", "value": false },
+    { "option": "skipDefaultLibCheck", "value": true },
+    { "option": "noCheck", "value": true }
+  ],
+  "removed": [
+    {
+      "option": "baseUrl",
+      "instead": "Write paths relative to the tsconfig file, or use the imports field of package.json."
+    },
+    { "option": "downlevelIteration", "instead": "Remove it. The oldest target is ES2015." },
+    {
+      "option": "moduleResolution",
+      "values": ["node", "node10", "classic"],
+      "instead": "bundler for code a bundler or Bun runs, nodenext for code Node runs."
+    },
+    { "option": "target", "values": ["es3", "es5"], "instead": "es2022 or newer." },
+    {
+      "option": "module",
+      "values": ["amd", "umd", "system", "none"],
+      "instead": "preserve for code a bundler or Bun runs, nodenext for code Node runs."
+    },
+    {
+      "option": "esModuleInterop",
+      "values": [false],
+      "instead": "Remove it. Interop is always on."
+    },
+    {
+      "option": "allowSyntheticDefaultImports",
+      "values": [false],
+      "instead": "Remove it. It is always on."
+    },
+    {
+      "option": "alwaysStrict",
+      "values": [false],
+      "instead": "Remove it. Strict mode is always on."
+    },
+    { "option": "suppressImplicitAnyIndexErrors", "instead": "Fix the access or type the index." },
+    { "option": "importsNotUsedAsValues", "instead": "verbatimModuleSyntax." },
+    { "option": "preserveValueImports", "instead": "verbatimModuleSyntax." },
+    { "option": "outFile", "instead": "A bundler." }
+  ]
+}

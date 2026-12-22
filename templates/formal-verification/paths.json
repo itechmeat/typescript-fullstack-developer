@@ -1,0 +1,19 @@
+{
+  "paths": [
+    {
+      "id": "checkout",
+      "title": "A signed-in customer places an order and is charged once",
+      "owners": ["src/orders", "src/payments/charge.ts"],
+      "proofs": [
+        "verification/checkout/invariants.md",
+        "verification/checkout/model.qnt",
+        "verification/checkout/checks.json",
+        "tests/verification/checkout/trace-replay.test.ts",
+        "src/orders/order.test.ts"
+      ],
+      "journey": "tests/journeys/checkout.test.ts",
+      "run": "bun <skill>/scripts/formal-verification/verify-models.ts && bun test tests/verification/checkout src/orders tests/journeys/checkout.test.ts",
+      "confirmed": ""
+    }
+  ]
+}

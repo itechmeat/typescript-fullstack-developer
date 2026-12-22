@@ -1,0 +1,138 @@
+/*
+ * Template: the CSS Module of Button. Every colour, radius, size of type
+ * and duration is a token of templates/css/tokens.css and fluid.css (the
+ * topic css); the module never holds a literal colour, so a theme or dark
+ * mode changes it without an edit here.
+ *
+ * States come from the element and from Base UI: `:focus-visible`,
+ * `[data-disabled]` (set by Base UI, also when `focusableWhenDisabled`
+ * keeps the native `disabled` off), `[data-popup-open]` when the button is
+ * the trigger of an open popup. Variants and sizes are the `data-variant`
+ * and `data-size` attributes that Button.tsx sets.
+ *
+ * SUBJECT: the variant and size blocks. Reading:
+ * references/shadcn-base-ui/styling.md, references/shadcn-base-ui/tokens-and-themes.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it (references/css/architecture.md). */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .root {
+    /* Component tokens: callers and variants change these, never the rules below. */
+    --button-bg: var(--primary);
+    --button-fg: var(--primary-foreground);
+    --button-border: transparent;
+    --button-bg-hover: color-mix(in oklch, var(--button-bg), var(--foreground) 10%);
+    --button-height: 2.25rem;
+    --button-padding-inline: 1rem;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    block-size: var(--button-height);
+    padding-inline: var(--button-padding-inline);
+    border: 1px solid var(--button-border);
+    border-radius: var(--radius-md);
+    background-color: var(--button-bg);
+    color: var(--button-fg);
+    font: inherit;
+    font-size: var(--step--1);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    /* ButtonLink renders an <a>; it looks like a button until hovered. */
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+
+    & svg {
+      flex-shrink: 0;
+      inline-size: 1rem;
+      block-size: 1rem;
+      pointer-events: none;
+    }
+
+    @media (hover: hover) {
+      &:hover:not([data-disabled]) {
+        background-color: var(--button-bg-hover);
+      }
+    }
+
+    &:focus-visible {
+      outline: var(--focus-width) solid var(--ring);
+      outline-offset: var(--focus-offset);
+    }
+
+    &[data-disabled] {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
+  /* SUBJECT: variants ----------------------------------------------------- */
+  .root[data-variant="outline"] {
+    --button-bg: var(--background);
+    --button-fg: var(--foreground);
+    --button-border: var(--border);
+    --button-bg-hover: var(--muted);
+  }
+
+  .root[data-variant="secondary"] {
+    --button-bg: var(--secondary);
+    --button-fg: var(--secondary-foreground);
+  }
+
+  .root[data-variant="ghost"] {
+    --button-bg: transparent;
+    --button-fg: var(--foreground);
+    --button-bg-hover: var(--muted);
+  }
+
+  .root[data-variant="ghost"][data-popup-open],
+  .root[data-variant="outline"][data-popup-open] {
+    background-color: var(--muted);
+  }
+
+  .root[data-variant="destructive"] {
+    --button-bg: color-mix(in oklch, var(--destructive) 12%, transparent);
+    --button-fg: var(--destructive);
+    --button-bg-hover: color-mix(in oklch, var(--destructive) 20%, transparent);
+  }
+
+  .root[data-variant="link"] {
+    --button-bg: transparent;
+    --button-fg: var(--primary);
+    --button-bg-hover: transparent;
+    --button-padding-inline: 0;
+    text-underline-offset: 0.25em;
+
+    @media (hover: hover) {
+      &:hover:not([data-disabled]) {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  /* SUBJECT: sizes -------------------------------------------------------- */
+  .root[data-size="sm"] {
+    --button-height: 2rem;
+    --button-padding-inline: 0.75rem;
+  }
+
+  .root[data-size="lg"] {
+    --button-height: 2.5rem;
+    --button-padding-inline: 1.5rem;
+  }
+
+  .root[data-size="icon"] {
+    --button-padding-inline: 0;
+    inline-size: var(--button-height);
+  }
+}

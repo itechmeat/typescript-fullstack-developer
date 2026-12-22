@@ -1,0 +1,26 @@
+/*
+ * Template: styles of SubjectList.tsx, a CSS Module over the tokens of the
+ * topic css (templates/css/tokens.css and fluid.css).
+ * Reading: references/css/architecture.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .list {
+    display: grid;
+    gap: var(--space-2xs);
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The previous results while the next ones load, dimmed only when the
+     wait is long enough to notice. The duration tokens drop to 0s for
+     reduced motion. */
+  .stale {
+    opacity: 0.6;
+    transition: opacity var(--duration-normal) var(--ease-out) var(--duration-normal);
+  }
+}

@@ -1,0 +1,27 @@
+# Red when a tool has a newer release than the one the skill was checked
+# against. Not part of the checks of a pull request: a release elsewhere must
+# not block a change here.
+name: Tool versions
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: typescript-fullstack-developer
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun maintenance/check-versions.ts
+        working-directory: typescript-fullstack-developer

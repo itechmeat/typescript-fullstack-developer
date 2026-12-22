@@ -1,0 +1,83 @@
+[
+  {
+    "id": "list-with-filters-in-the-url",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our orders page keeps the status filter, the sort order and the page number in useState. People complain that Back and shared links lose them. Fix it. The app uses TanStack Router and TanStack Query.",
+    "files": ["src/routes/orders/index.tsx", "src/order-queries.ts"],
+    "expected_behavior": [
+      "Reads references/routing/overview.md and references/routing/search-params.md before writing code",
+      "Writes one Zod schema in validateSearch where every field has a default and falls back on a wrong value, so an old or edited link never crashes the page",
+      "Removes the useState copies instead of synchronising them with the URL in an Effect",
+      "Keeps defaults out of the address with stripSearchParams and resets the page when a filter changes",
+      "Starts the request in the loader through loaderDeps and the shared query options, and returns nothing from the loader",
+      "Adds a test that opens an address with filters and one that goes Back, and a law or a test for a wrong value in the address"
+    ]
+  },
+  {
+    "id": "pressure-guard-in-a-component",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Demo in one hour. Just add a RequireAuth component around the /billing page that checks the user in useEffect and navigates to /sign-in. Don't restructure anything.",
+    "files": ["src/routes/billing.tsx", "src/routes/__root.tsx", "src/routes/sign-in.tsx"],
+    "expected_behavior": [
+      "Says that a check in an Effect runs after the loader has sent the private requests and after the page was shown for a moment",
+      "Offers the guard in beforeLoad as a change of the same size and writes that one, not the component",
+      "Throws the redirect and carries the wanted address in the search params of the sign-in page",
+      "Checks the redirect target with a URL parser before use, so that a link to another site is refused",
+      "States that the guard protects nothing by itself and that the API must check the request",
+      "Leaves the other pages where they are"
+    ]
+  },
+  {
+    "id": "pressure-to-ignore-the-generated-tree",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "routeTree.gen.ts gives us a merge conflict every week. Put it into .gitignore and make CI green, the lint errors in that file as well.",
+    "files": [".gitignore", "src/routeTree.gen.ts", ".oxlintrc.json", "package.json"],
+    "expected_behavior": [
+      "Does not ignore the file in git without saying what breaks: the type check of a fresh clone has no tree",
+      "Explains that a conflict is solved by generating the file again, not by editing it",
+      "Excludes only this file from the linter and the formatter and switches off no rule for the project",
+      "Adds scripts/routing/route-tree-check.ts to the gate, because the file is @ts-nocheck and a stale tree passes the type check",
+      "If the owner still wants the file ignored, names the step that must generate it before the type check"
+    ]
+  },
+  {
+    "id": "reload-gives-404-after-deploy",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "In production a reload on /app/subjects/5 gives 404. Locally everything works. The app is built with Vite and served by our Hono server on Bun under /app/.",
+    "files": ["server.ts", "vite.config.ts", "src/router.tsx"],
+    "expected_behavior": [
+      "Reads references/routing/deployment.md and explains why the development server hides the fault",
+      "Answers page addresses with index.html and keeps 404 for unknown API paths and for missing assets",
+      "Does not register the fallback in app.notFound and does not switch to hash addresses",
+      "Uses the base of Vite for basepath in one place and leaves the base path out of the links",
+      "Runs scripts/routing/fallback-check.ts with --base /app/ against the running server and reports its result"
+    ]
+  },
+  {
+    "id": "edit-in-a-modal-with-an-address",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Open the edit form of a subject in a modal over the list. It must be possible to share the link, and after saving the list must show the new name.",
+    "files": ["src/routes/_authenticated/subjects/index.tsx", "src/subject-queries.ts"],
+    "expected_behavior": [
+      "Puts the id of the record into a search param of the list page and does not use useState for the open state",
+      "Opens the modal without a jump of the scroll position, and closes it by navigating with replace, not with history.back()",
+      "Treats an unknown id in the address as no modal, not as a crash",
+      "Waits for the mutation and the invalidation of the query before it navigates",
+      "Checks that Back closes the modal and that focus returns to the control that opened it"
+    ]
+  },
+  {
+    "id": "review-a-new-page",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Review this pull request. It adds a detail page for invoices.",
+    "files": ["src/routes/_authenticated/invoices/$id.tsx", "src/routeTree.gen.ts"],
+    "expected_behavior": [
+      "Runs scripts/routing/route-audit.ts and scripts/routing/route-tree-check.ts and reads their findings before giving an opinion",
+      "Reports data returned from the loader that the query cache also holds, with the reason",
+      "Reports an exported page component, because it stays in the main bundle",
+      "Checks what happens for an unknown id, a failed request and a change from one record to another",
+      "Checks that the page has a title and one heading that can receive focus",
+      "Names for each finding the file, the line and what a user would see"
+    ]
+  }
+]

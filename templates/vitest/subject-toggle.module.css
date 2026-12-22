@@ -1,0 +1,50 @@
+/*
+ * Template: the styles of SubjectToggle, a CSS Module over the tokens of the
+ * topic css (templates/css/tokens.css and fluid.css). Browser mode loads them
+ * for real, so a test sees the same layout and state styles as a user. The
+ * focus ring is the one of the base layer of that topic.
+ * SUBJECT: the sizes.
+ * Reading: references/css/architecture.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .root {
+    display: inline-flex;
+    align-items: center;
+    inline-size: 2.5rem;
+    block-size: 1.5rem;
+    padding: 0.125rem;
+    border: 0;
+    border-radius: var(--radius-full);
+    /* The off track keeps 3:1 against the thumb, in both themes. */
+    background-color: var(--muted-foreground);
+    cursor: pointer;
+
+    &[data-checked] {
+      background-color: var(--primary);
+    }
+  }
+
+  .thumb {
+    display: block;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: var(--radius-full);
+    background-color: var(--background);
+    transition: translate var(--duration-fast) var(--ease-out);
+
+    &[data-checked] {
+      translate: 1rem 0;
+    }
+  }
+}

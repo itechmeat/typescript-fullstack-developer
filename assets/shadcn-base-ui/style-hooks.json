@@ -1,0 +1,1753 @@
+{
+  "version": "1.10.0",
+  "components": {
+    "accordion": {
+      "Root": {
+        "dataAttributes": ["data-orientation", "data-disabled"],
+        "cssVariables": []
+      },
+      "Trigger": {
+        "dataAttributes": ["data-panel-open", "data-disabled", "data-index"],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-open", "data-disabled", "data-index"],
+        "cssVariables": []
+      },
+      "Header": {
+        "dataAttributes": ["data-open", "data-disabled", "data-index"],
+        "cssVariables": []
+      },
+      "Panel": {
+        "dataAttributes": [
+          "data-open",
+          "data-orientation",
+          "data-disabled",
+          "data-index",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": ["--accordion-panel-height", "--accordion-panel-width"]
+      }
+    },
+    "alert-dialog": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-disabled"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-nested",
+          "data-nested-dialog-open",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": ["--nested-dialogs"]
+      },
+      "Close": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-nested",
+          "data-nested-dialog-open",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      }
+    },
+    "autocomplete": {
+      "Trigger": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-list-empty",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-list-empty",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Clear": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-disabled",
+          "data-visible",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-empty",
+          "data-instant",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-empty",
+          "data-instant",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      },
+      "InputGroup": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-list-empty",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      }
+    },
+    "avatar": {
+      "Image": {
+        "dataAttributes": [
+          "data-error",
+          "data-loading",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      }
+    },
+    "button": {
+      "Button": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      }
+    },
+    "checkbox-group": {
+      "CheckboxGroup": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      }
+    },
+    "checkbox": {
+      "Root": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-indeterminate"
+        ],
+        "cssVariables": []
+      },
+      "Indicator": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-indeterminate",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      }
+    },
+    "collapsible": {
+      "Root": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Trigger": {
+        "dataAttributes": ["data-panel-open", "data-disabled"],
+        "cssVariables": []
+      },
+      "Panel": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": ["--collapsible-panel-height", "--collapsible-panel-width"]
+      }
+    },
+    "combobox": {
+      "Trigger": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-list-empty",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-placeholder"
+        ],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-list-empty",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Clear": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-disabled",
+          "data-visible",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "List": {
+        "dataAttributes": ["data-empty"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-empty",
+          "data-instant",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-empty",
+          "data-instant",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-selected", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      },
+      "Chip": {
+        "dataAttributes": ["data-disabled", "data-readonly"],
+        "cssVariables": []
+      },
+      "ChipRemove": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "ItemIndicator": {
+        "dataAttributes": ["data-selected", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "InputGroup": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-list-empty",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-placeholder"
+        ],
+        "cssVariables": []
+      }
+    },
+    "context-menu": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-pressed"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-nested",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--positioner-height",
+          "--positioner-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-align",
+          "data-instant",
+          "data-nested",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      },
+      "SubmenuTrigger": {
+        "dataAttributes": ["data-popup-open", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "RadioGroup": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "RadioItem": {
+        "dataAttributes": ["data-checked", "data-unchecked", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "RadioItemIndicator": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-highlighted",
+          "data-disabled",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "CheckboxItem": {
+        "dataAttributes": ["data-checked", "data-unchecked", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "CheckboxItemIndicator": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-highlighted",
+          "data-disabled",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "LinkItem": {
+        "dataAttributes": ["data-highlighted"],
+        "cssVariables": []
+      }
+    },
+    "dialog": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-disabled"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-nested",
+          "data-nested-dialog-open",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": ["--nested-dialogs"]
+      },
+      "Close": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-nested",
+          "data-nested-dialog-open",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      }
+    },
+    "drawer": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-disabled"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": ["--drawer-swipe-progress"]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-expanded",
+          "data-nested-drawer-open",
+          "data-nested-drawer-swiping",
+          "data-swipe-direction",
+          "data-swipe-dismiss",
+          "data-swiping",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": [
+          "--drawer-frontmost-height",
+          "--drawer-height",
+          "--drawer-snap-point-offset",
+          "--drawer-swipe-movement-x",
+          "--drawer-swipe-movement-y",
+          "--drawer-swipe-strength",
+          "--nested-drawers"
+        ]
+      },
+      "Close": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-nested",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": ["--drawer-keyboard-inset"]
+      },
+      "SwipeArea": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-disabled",
+          "data-swipe-direction",
+          "data-swiping"
+        ],
+        "cssVariables": []
+      }
+    },
+    "field": {
+      "Root": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Description": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Control": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Label": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Error": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      }
+    },
+    "fieldset": {
+      "Legend": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      }
+    },
+    "input": {
+      "Input": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      }
+    },
+    "listbox": {
+      "List": {
+        "dataAttributes": ["data-orientation", "data-disabled"],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-selected", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "ItemIndicator": {
+        "dataAttributes": ["data-selected", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      }
+    },
+    "menu": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-pressed", "data-disabled"],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": ["data-highlighted"],
+        "cssVariables": []
+      },
+      "Clear": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-nested",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--positioner-height",
+          "--positioner-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-align",
+          "data-instant",
+          "data-nested",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-activation-direction",
+          "data-current",
+          "data-instant",
+          "data-previous",
+          "data-transitioning"
+        ],
+        "cssVariables": ["--popup-height", "--popup-width"]
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      },
+      "SubmenuTrigger": {
+        "dataAttributes": ["data-popup-open", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "RadioGroup": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "RadioItem": {
+        "dataAttributes": ["data-checked", "data-unchecked", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "RadioItemIndicator": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-highlighted",
+          "data-disabled",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "CheckboxItem": {
+        "dataAttributes": ["data-checked", "data-unchecked", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "CheckboxItemIndicator": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-highlighted",
+          "data-disabled",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "LinkItem": {
+        "dataAttributes": ["data-highlighted"],
+        "cssVariables": []
+      }
+    },
+    "menubar": {
+      "Menubar": {
+        "dataAttributes": ["data-orientation", "data-has-submenu-open", "data-modal"],
+        "cssVariables": []
+      }
+    },
+    "navigation-menu": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-pressed", "data-disabled"],
+        "cssVariables": []
+      },
+      "Icon": {
+        "dataAttributes": ["data-popup-open"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-instant",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--positioner-height",
+          "--positioner-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": ["--popup-height", "--popup-width"]
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Content": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-activation-direction",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Link": {
+        "dataAttributes": ["data-active"],
+        "cssVariables": []
+      }
+    },
+    "number-field": {
+      "Root": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      },
+      "Group": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      },
+      "ScrubArea": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      },
+      "ScrubAreaCursor": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      },
+      "Decrement": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      },
+      "Increment": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-scrubbing"
+        ],
+        "cssVariables": []
+      }
+    },
+    "otp-field": {
+      "Root": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-complete",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-complete",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      }
+    },
+    "password-field": {
+      "Input": {
+        "dataAttributes": [
+          "data-revealed",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Toggle": {
+        "dataAttributes": ["data-revealed", "data-disabled"],
+        "cssVariables": []
+      },
+      "ToggleIndicator": {
+        "dataAttributes": [
+          "data-revealed",
+          "data-disabled",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Group": {
+        "dataAttributes": [
+          "data-revealed",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      }
+    },
+    "popover": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-pressed", "data-disabled"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--positioner-height",
+          "--positioner-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-align",
+          "data-instant",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": ["--popup-height", "--popup-width"]
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-activation-direction",
+          "data-current",
+          "data-instant",
+          "data-previous",
+          "data-transitioning"
+        ],
+        "cssVariables": ["--popup-height", "--popup-width"]
+      }
+    },
+    "preview-card": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--positioner-height",
+          "--positioner-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-align",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-activation-direction",
+          "data-current",
+          "data-instant",
+          "data-previous",
+          "data-transitioning"
+        ],
+        "cssVariables": ["--popup-height", "--popup-width"]
+      }
+    },
+    "progress": {
+      "Root": {
+        "dataAttributes": ["data-complete", "data-indeterminate", "data-progressing"],
+        "cssVariables": []
+      },
+      "Value": {
+        "dataAttributes": ["data-complete", "data-indeterminate", "data-progressing"],
+        "cssVariables": []
+      },
+      "Indicator": {
+        "dataAttributes": ["data-complete", "data-indeterminate", "data-progressing"],
+        "cssVariables": []
+      },
+      "Track": {
+        "dataAttributes": ["data-complete", "data-indeterminate", "data-progressing"],
+        "cssVariables": []
+      },
+      "Label": {
+        "dataAttributes": ["data-complete", "data-indeterminate", "data-progressing"],
+        "cssVariables": []
+      }
+    },
+    "radio-group": {
+      "Root": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Indicator": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "RadioGroup": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      }
+    },
+    "scroll-area": {
+      "Root": {
+        "dataAttributes": [
+          "data-has-overflow-x",
+          "data-has-overflow-y",
+          "data-overflow-x-end",
+          "data-overflow-x-start",
+          "data-overflow-y-end",
+          "data-overflow-y-start",
+          "data-scrolling"
+        ],
+        "cssVariables": ["--scroll-area-corner-height", "--scroll-area-corner-width"]
+      },
+      "Content": {
+        "dataAttributes": [
+          "data-has-overflow-x",
+          "data-has-overflow-y",
+          "data-overflow-x-end",
+          "data-overflow-x-start",
+          "data-overflow-y-end",
+          "data-overflow-y-start",
+          "data-scrolling"
+        ],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-has-overflow-x",
+          "data-has-overflow-y",
+          "data-overflow-x-end",
+          "data-overflow-x-start",
+          "data-overflow-y-end",
+          "data-overflow-y-start",
+          "data-scrolling"
+        ],
+        "cssVariables": [
+          "--scroll-area-overflow-x-end",
+          "--scroll-area-overflow-x-start",
+          "--scroll-area-overflow-y-end",
+          "--scroll-area-overflow-y-start"
+        ]
+      },
+      "Thumb": {
+        "dataAttributes": ["data-orientation", "data-scrolling"],
+        "cssVariables": []
+      },
+      "Scrollbar": {
+        "dataAttributes": [
+          "data-orientation",
+          "data-has-overflow-x",
+          "data-has-overflow-y",
+          "data-hovering",
+          "data-overflow-x-end",
+          "data-overflow-x-start",
+          "data-overflow-y-end",
+          "data-overflow-y-start",
+          "data-scrolling"
+        ],
+        "cssVariables": ["--scroll-area-thumb-height", "--scroll-area-thumb-width"]
+      }
+    },
+    "select": {
+      "Trigger": {
+        "dataAttributes": [
+          "data-popup-open",
+          "data-popup-side",
+          "data-pressed",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused",
+          "data-placeholder"
+        ],
+        "cssVariables": []
+      },
+      "Value": {
+        "dataAttributes": ["data-placeholder"],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": ["data-highlighted"],
+        "cssVariables": []
+      },
+      "Icon": {
+        "dataAttributes": ["data-popup-open"],
+        "cssVariables": []
+      },
+      "Clear": {
+        "dataAttributes": ["data-disabled"],
+        "cssVariables": []
+      },
+      "Backdrop": {
+        "dataAttributes": ["data-open", "data-closed", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-instant",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-align",
+          "data-instant",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Item": {
+        "dataAttributes": ["data-selected", "data-highlighted", "data-disabled"],
+        "cssVariables": []
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      },
+      "ItemIndicator": {
+        "dataAttributes": ["data-selected", "data-starting-style", "data-ending-style"],
+        "cssVariables": []
+      },
+      "ScrollUpArrow": {
+        "dataAttributes": [
+          "data-direction",
+          "data-side",
+          "data-visible",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "ScrollDownArrow": {
+        "dataAttributes": [
+          "data-direction",
+          "data-side",
+          "data-visible",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      }
+    },
+    "separator": {
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      }
+    },
+    "slider": {
+      "Root": {
+        "dataAttributes": [
+          "data-dragging",
+          "data-orientation",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Value": {
+        "dataAttributes": [
+          "data-dragging",
+          "data-orientation",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Indicator": {
+        "dataAttributes": [
+          "data-dragging",
+          "data-orientation",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Track": {
+        "dataAttributes": [
+          "data-dragging",
+          "data-orientation",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Thumb": {
+        "dataAttributes": [
+          "data-dragging",
+          "data-orientation",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-focused",
+          "data-index"
+        ],
+        "cssVariables": []
+      },
+      "Control": {
+        "dataAttributes": [
+          "data-dragging",
+          "data-orientation",
+          "data-disabled",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-focused"
+        ],
+        "cssVariables": []
+      }
+    },
+    "switch": {
+      "Root": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      },
+      "Thumb": {
+        "dataAttributes": [
+          "data-checked",
+          "data-unchecked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-valid",
+          "data-invalid",
+          "data-dirty",
+          "data-touched",
+          "data-filled",
+          "data-focused"
+        ],
+        "cssVariables": []
+      }
+    },
+    "tabs": {
+      "Root": {
+        "dataAttributes": ["data-orientation", "data-activation-direction"],
+        "cssVariables": []
+      },
+      "List": {
+        "dataAttributes": ["data-orientation", "data-activation-direction"],
+        "cssVariables": []
+      },
+      "Panel": {
+        "dataAttributes": [
+          "data-orientation",
+          "data-activation-direction",
+          "data-hidden",
+          "data-index",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Indicator": {
+        "dataAttributes": ["data-orientation", "data-activation-direction"],
+        "cssVariables": [
+          "--active-tab-bottom",
+          "--active-tab-height",
+          "--active-tab-left",
+          "--active-tab-right",
+          "--active-tab-top",
+          "--active-tab-width"
+        ]
+      },
+      "Tab": {
+        "dataAttributes": [
+          "data-orientation",
+          "data-disabled",
+          "data-activation-direction",
+          "data-active"
+        ],
+        "cssVariables": []
+      }
+    },
+    "toast": {
+      "Root": {
+        "dataAttributes": [
+          "data-expanded",
+          "data-limited",
+          "data-swipe-direction",
+          "data-swiping",
+          "data-type",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": [
+          "--toast-height",
+          "--toast-index",
+          "--toast-offset-y",
+          "--toast-swipe-movement-x",
+          "--toast-swipe-movement-y"
+        ]
+      },
+      "Positioner": {
+        "dataAttributes": ["data-anchor-hidden", "data-align", "data-side"],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--transform-origin"
+        ]
+      },
+      "Arrow": {
+        "dataAttributes": ["data-uncentered", "data-align", "data-side"],
+        "cssVariables": []
+      },
+      "Content": {
+        "dataAttributes": ["data-behind", "data-expanded"],
+        "cssVariables": []
+      },
+      "Title": {
+        "dataAttributes": ["data-type"],
+        "cssVariables": []
+      },
+      "Description": {
+        "dataAttributes": ["data-type"],
+        "cssVariables": []
+      },
+      "Close": {
+        "dataAttributes": ["data-type"],
+        "cssVariables": []
+      },
+      "Action": {
+        "dataAttributes": ["data-type"],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": ["data-expanded"],
+        "cssVariables": ["--toast-frontmost-height"]
+      }
+    },
+    "toggle-group": {
+      "ToggleGroup": {
+        "dataAttributes": ["data-orientation", "data-disabled", "data-multiple"],
+        "cssVariables": []
+      }
+    },
+    "toggle": {
+      "Toggle": {
+        "dataAttributes": ["data-pressed", "data-disabled"],
+        "cssVariables": []
+      }
+    },
+    "toolbar": {
+      "Root": {
+        "dataAttributes": ["data-orientation", "data-disabled"],
+        "cssVariables": []
+      },
+      "Input": {
+        "dataAttributes": ["data-orientation", "data-disabled", "data-focusable"],
+        "cssVariables": []
+      },
+      "Group": {
+        "dataAttributes": ["data-orientation", "data-disabled"],
+        "cssVariables": []
+      },
+      "Separator": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      },
+      "Button": {
+        "dataAttributes": ["data-orientation", "data-disabled", "data-focusable"],
+        "cssVariables": []
+      },
+      "Link": {
+        "dataAttributes": ["data-orientation"],
+        "cssVariables": []
+      }
+    },
+    "tooltip": {
+      "Trigger": {
+        "dataAttributes": ["data-popup-open", "data-trigger-disabled"],
+        "cssVariables": []
+      },
+      "Positioner": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-anchor-hidden",
+          "data-align",
+          "data-side"
+        ],
+        "cssVariables": [
+          "--anchor-height",
+          "--anchor-width",
+          "--available-height",
+          "--available-width",
+          "--positioner-height",
+          "--positioner-width",
+          "--transform-origin"
+        ]
+      },
+      "Popup": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-align",
+          "data-instant",
+          "data-side",
+          "data-starting-style",
+          "data-ending-style"
+        ],
+        "cssVariables": []
+      },
+      "Arrow": {
+        "dataAttributes": [
+          "data-open",
+          "data-closed",
+          "data-uncentered",
+          "data-align",
+          "data-instant",
+          "data-side"
+        ],
+        "cssVariables": []
+      },
+      "Viewport": {
+        "dataAttributes": [
+          "data-activation-direction",
+          "data-current",
+          "data-instant",
+          "data-previous",
+          "data-transitioning"
+        ],
+        "cssVariables": ["--popup-height", "--popup-width"]
+      }
+    }
+  }
+}

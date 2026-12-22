@@ -1,0 +1,14 @@
+# Template: Git hooks. Copy to `lefthook.yml` at the root of the repository.
+# Checked with lefthook 2.3.3. The hook checks the staged files and never writes.
+# The full gate (`bun run verify`) runs in CI and before a change is reported done.
+# Reading: references/lint-format/gate.md
+pre-commit:
+  parallel: true
+  jobs:
+    - name: format
+      # SUBJECT: add the extensions of other files the project keeps formatted.
+      glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json,jsonc,md,yml,yaml,css,toml}"
+      run: bunx oxfmt --check --no-error-on-unmatched-pattern {staged_files}
+    - name: lint
+      glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
+      run: bunx oxlint --no-error-on-unmatched-pattern {staged_files}

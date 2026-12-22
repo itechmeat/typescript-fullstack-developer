@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model checks of one protocol",
+  "description": "The list of model checks that scripts/formal-verification/verify-models.ts runs for one protocol folder. An invariant is expected to PASS; its control and its witness are expected to FAIL with a counterexample.",
+  "type": "object",
+  "required": ["checks"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/check" }
+    }
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "required": ["id", "kind", "file", "main", "name", "maxSteps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Unique in the file. Used in reports and as the name of the saved trace.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "kind": {
+          "description": "invariant: must hold. control: the same property on the model without the rule, must be violated. witness: a 'never happens' statement that must be violated, which proves the state is reachable.",
+          "enum": ["invariant", "control", "witness"]
+        },
+        "guards": {
+          "description": "The id of the invariant that this control or witness belongs to. Required for control and witness, not allowed for invariant.",
+          "type": "string"
+        },
+        "file": {
+          "description": "The Quint file, relative to the protocol folder.",
+          "type": "string",
+          "pattern": "\\.qnt$"
+        },
+        "main": {
+          "description": "The module to check.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The definition to check as an invariant.",
+          "type": "string"
+        },
+        "maxSteps": {
+          "description": "The bound: the longest execution the checker explores. Lowering it is a weakening.",
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "invariant" } } },
+          "then": { "not": { "required": ["guards"] } },
+          "else": { "required": ["guards"] }
+        }
+      ]
+    }
+  }
+}

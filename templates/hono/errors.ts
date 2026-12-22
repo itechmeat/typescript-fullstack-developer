@@ -1,0 +1,117 @@
+import { zValidator } from "@hono/zod-validator";
+/**
+ * Template: the error handlers of the API. Every non-2xx response has the
+ * one shape of error-body.ts, `{ error: { code, message, details? } }`:
+ * - a route throws `ApiError` for an expected failure (not found, conflict);
+ * - `validate()` turns a failed schema into `ApiError` 400 with the details;
+ * - Hono and its middleware throw `HTTPException` (malformed JSON, body
+ *   limit, timeout, CSRF, JWT, bearer auth): `onError` maps the status and
+ *   keeps the `WWW-Authenticate` header of the original response;
+ * - an abort of the request signal (deadline.ts) is 504 and is not logged;
+ * - anything else is a bug: it is logged and returned as a generic 500,
+ *   never with its message. With the request event of the topic
+ *   observability, delete `logUnexpected`: the event carries the error.
+ *
+ * Register both handlers on the top-level app only: `notFound` of a sub-app
+ * is never called (references/hono/errors.md).
+ *
+ * How to adapt: edit the SUBJECT block (codes and the logger).
+ *
+ * Reading: references/hono/errors.md, references/hono/validation.md
+ */
+import type { ErrorHandler, NotFoundHandler, ValidationTargets } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type * as z from "zod";
+
+import { type ErrorDetail, detailsOf, errorBody } from "./error-body.ts";
+
+export class ApiError extends Error {
+  readonly status: ContentfulStatusCode;
+  readonly code: string;
+  readonly details: readonly ErrorDetail[] | undefined;
+
+  constructor(
+    status: ContentfulStatusCode,
+    code: string,
+    message: string,
+    details?: readonly ErrorDetail[],
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+// SUBJECT: error codes and the logger -----------------------------------------
+
+/** The code of an error that Hono or a middleware threw, by status. */
+const CODE_BY_STATUS: Readonly<Partial<Record<number, string>>> = {
+  400: "bad_request",
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not_found",
+  405: "method_not_allowed",
+  413: "payload_too_large",
+  415: "unsupported_media_type",
+  429: "too_many_requests",
+  504: "timeout",
+};
+
+export const notFoundError = (what = "Resource"): ApiError =>
+  new ApiError(404, "not_found", `${what} not found`);
+
+/**
+ * Prints the message of the error as it is. A database adapter has made its errors safe before
+ * (`databaseErrors` of the topic database): the message of a query error holds every parameter.
+ */
+function logUnexpected(error: Error, method: string, path: string): void {
+  console.error(`unhandled error on ${method} ${path}`, error);
+}
+
+// ------------------------------------------------------------------------------
+
+/** `app.onError(onError)`. Never puts the message of an unexpected error in the response. */
+export const onError: ErrorHandler = (err, c) => {
+  if (err instanceof ApiError) {
+    return c.json(errorBody(err.code, err.message, err.details), err.status);
+  }
+  if (err instanceof HTTPException) {
+    // `getResponse()` would drop the headers already set on the context
+    // (CORS, request id), so build the response on `c` and copy the one
+    // header an auth middleware puts on its own response.
+    const challenge = err.getResponse().headers.get("WWW-Authenticate");
+    if (challenge !== null) c.header("WWW-Authenticate", challenge);
+    const { status } = err;
+    const code = CODE_BY_STATUS[status] ?? (status >= 500 ? "internal" : "bad_request");
+    return c.json(errorBody(code, err.message === "" ? code : err.message), status);
+  }
+  if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
+    // Work stopped by the request signal (deadline.ts): an expected outcome, not a bug.
+    return c.json(errorBody("timeout", "The request was cancelled"), 504);
+  }
+  logUnexpected(err, c.req.method, c.req.path);
+  return c.json(errorBody("internal", "Internal Server Error"), 500);
+};
+
+/** `app.notFound(notFound)`. */
+export const notFound: NotFoundHandler = (c) =>
+  c.json(errorBody("not_found", `No route for ${c.req.method} ${c.req.path}`), 404);
+
+/**
+ * The validator of every input. Wraps `zValidator` so that a failed schema
+ * throws `ApiError` 400 with the details (never the input) instead of the validator's own body.
+ */
+export function validate<Target extends keyof ValidationTargets, Schema extends z.ZodType>(
+  target: Target,
+  schema: Schema,
+) {
+  return zValidator(target, schema, (result) => {
+    if (!result.success) {
+      const details = detailsOf(result.error.issues);
+      throw new ApiError(400, "invalid_input", `Invalid ${target}`, details);
+    }
+  });
+}

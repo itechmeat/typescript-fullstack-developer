@@ -1,0 +1,21 @@
+{
+  "//": "Template: merge scripts and devDependencies into package.json. No script is named check, lint or fmt: Bun 1.5 runs such a script in place of its built-in command. verify adds verify:structure before the tests when the project has structure checks (references/quality-gates/pipeline.md). SUBJECT: keep the versions exact, raise them together. Reading: references/lint-format/setup.md",
+  "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint:check": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "typecheck": "bun check",
+    "test": "bun test",
+    "verify:fast": "bun run format:check && bun run lint:check && bun run typecheck",
+    "verify": "bun run verify:fast && bun run test",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "lefthook": "2.3.3",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2"
+  }
+}

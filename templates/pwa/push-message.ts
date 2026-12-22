@@ -1,0 +1,62 @@
+/**
+ * Template: the push payload shared by the server and the service worker.
+ * Place it at src/pwa/push-message.ts.
+ *
+ * The service worker must show a notification for every push it receives
+ * (Chrome and Safari require it; a silent push counts against the site).
+ * So a payload that does not parse still yields a notification, never an
+ * exception. The payload is plain JSON: the push service limits it to
+ * 4096 bytes after encryption, so send an id and a short text, not data.
+ *
+ * How to adapt: edit the SUBJECT block.
+ * Reading: references/pwa/push-notifications.md
+ */
+
+export interface PushMessage {
+  readonly title: string;
+  readonly body: string;
+  /** Same tag replaces an older notification instead of stacking. */
+  readonly tag: string;
+  /** Path inside the app opened on click. */
+  readonly url: string;
+}
+
+// SUBJECT: what the user sees when the payload is unusable -------------------
+
+export const FALLBACK_MESSAGE: PushMessage = {
+  title: "Subject Tracker",
+  body: "Something changed. Open the app to see it.",
+  tag: "fallback",
+  url: "/",
+};
+
+// ----------------------------------------------------------------------------
+
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
+
+/**
+ * One property of a value of unknown shape (a decoded payload, the data of a
+ * message or a notification), or undefined when the value is no object.
+ */
+export function property(value: unknown, key: string): unknown {
+  if (typeof value !== "object" || value === null || !(key in value)) return undefined;
+  return Reflect.get(value, key);
+}
+
+/** Reads a decoded push payload. Never throws; unusable input gives the fallback. */
+export function readPushMessage(data: unknown): PushMessage {
+  const title = text(property(data, "title"), 120);
+  if (title === undefined) return FALLBACK_MESSAGE;
+  const url = text(property(data, "url"), 2000);
+  return {
+    title,
+    body: text(property(data, "body"), 500) ?? "",
+    tag: text(property(data, "tag"), 64) ?? FALLBACK_MESSAGE.tag,
+    // Only same-app paths: a push must not open another site.
+    url:
+      url !== undefined && url.startsWith("/") && !url.startsWith("//")
+        ? url
+        : FALLBACK_MESSAGE.url,
+  };
+}

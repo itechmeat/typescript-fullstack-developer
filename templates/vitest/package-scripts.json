@@ -1,0 +1,10 @@
+{
+  "//": "Template: the scripts of a Bun project that tests with Vitest 5.1. Merge them into package.json. Run them with `bun run <name>`, never `bun test`, which starts Bun's own runner. No `test:types`: `bun run typecheck` checks the *.test-d.ts files with the rest (references/vitest/type-tests.md). Reading: references/vitest/running-and-filtering.md",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:affected": "vitest run --since-last-run",
+    "test:coverage": "vitest run --coverage",
+    "test:ci": "vitest run --coverage"
+  }
+}

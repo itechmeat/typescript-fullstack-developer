@@ -1,0 +1,68 @@
+# Template: GitHub Actions workflow for a Bun project.
+# Copy to .github/workflows/ci.yml, and templates/bun/bun-version to .bun-version.
+#
+# - The Bun version comes from .bun-version, the same file developers use.
+# - `bun ci` fails when bun.lock does not match package.json; a plain
+#   `bun install` would rewrite the lockfile, even in CI.
+# - The job runs the gate script of package.json, `bun run verify:full`, and
+#   nothing else, so CI and a developer run the same checks. The scripts are
+#   in references/bun/delivery.md and references/quality-gates/pipeline.md.
+# - Actions sets CI=true, so `bun test` fails on a committed `.only` and on a
+#   snapshot that was not committed. `bun check` and `bun test` write
+#   annotations by themselves.
+# - The advisory job is separate: its result depends on the advisory
+#   database, not on the change, so it is not part of the gate script. It
+#   also runs every day.
+# - Each action is pinned to a full commit hash; the comment names its
+#   release. Raise them together: take the hash of the newest release tag
+#   of the major.
+#
+# SUBJECT: deploy jobs, matrix, the time of the daily run.
+#
+# Reading: references/bun/delivery.md
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - run: bun ci
+      - run: bun run verify:full
+
+  advisories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun audit --audit-level=high

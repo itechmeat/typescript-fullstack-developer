@@ -1,0 +1,36 @@
+# Template: bunfig.toml for an application. Copy to the project root.
+# Edit the block marked SUBJECT. Every key below works in Bun 1.5; Bun ignores
+# unknown keys without a warning, so check a new key in the documentation.
+# Reading: references/bun/runtime.md, packages.md, supply-chain.md, testing.md
+
+[install]
+# A missing `bun install` or a typo in an import fails instead of pulling
+# `latest` from the registry.
+auto = "disable"
+# Refuse versions published less than three days ago (seconds).
+minimumReleaseAge = 259200
+# The layout is not stored in bun.lock; pin it here. Isolated catches imports
+# of undeclared packages. Use "hoisted" only for a tool that needs a flat folder.
+linker = "isolated"
+
+[test]
+# Built output is discovered as tests unless ignored.
+pathIgnorePatterns = ["dist/**", "build/**", "coverage/**"]
+preload = ["./test-preload.ts"]
+# Spies are restored before each test.
+restoreMocks = true
+# Fractions, checked per file, only when coverage is on (`bun test --coverage`).
+coverageThreshold = { lines = 0.8, functions = 0.8 }
+# The entry file: its signal handler runs only in a separate process, which
+# coverage does not see. server.test.ts runs it as one. Leave out entry files only.
+coveragePathIgnorePatterns = ["server.ts"]
+coverageReporter = ["text", "lcov"]
+# There is no timeout key: put `--timeout=<ms>` into the test script.
+
+[serve.static]
+# Only variables with this prefix are inlined into pages served by Bun.serve.
+env = "PUBLIC_*"
+
+# SUBJECT: project additions, for example a private registry scope:
+# [install.scopes]
+# "@myorg" = { token = "$NPM_TOKEN", url = "https://registry.example.com/" }

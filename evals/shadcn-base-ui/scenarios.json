@@ -1,0 +1,94 @@
+[
+  {
+    "id": "new-overlay-component",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a confirm dialog component to our UI kit, the shadcn way: a trigger, a title, a description, Cancel and Delete buttons. React with Vite and Bun.",
+    "files": ["src/components/ui/button/Button.tsx", "src/styles/tokens.css"],
+    "expected_behavior": [
+      "Reads references/shadcn-base-ui/overview.md, then overlays.md, before writing code",
+      "Builds it on Base UI Alert Dialog parts (Root, Trigger, Portal, Backdrop, Popup, Title, Description, Close), not on divs with handlers",
+      "Keeps the shadcn part names and data-slot attributes, with flat named exports and an index.ts",
+      "Styles it in a CSS Module over tokens, animating with a transition under [data-starting-style] and [data-ending-style], with no utility classes",
+      "Renders the buttons through render={<Button />} on the Close parts, not asChild",
+      "Writes a browser test by role: the alertdialog name, focus inside on open, Escape closes and focus returns to the trigger, an outside press does not close",
+      "Runs component-audit.ts and style-hooks-check.ts and reports their results"
+    ]
+  },
+  {
+    "id": "port-generated-select",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Here is select.tsx as the shadcn CLI generated it. Make it fit our component library.",
+    "files": ["src/components/ui/select.tsx", "src/lib/utils.ts", "components.json"],
+    "expected_behavior": [
+      "Follows references/shadcn-base-ui/rewrite-walkthrough.md: lists the anatomy and props first, then sorts each line into keep, replace, drop",
+      "Keeps the part names, props, defaults and data-slot; replaces cn and utility strings with withClass and a CSS Module over tokens",
+      "Drops the z-index utilities, the animation utility classes, the icon placeholder and 'use client'",
+      "Passes items to the root so the trigger shows the label, and labels the trigger through the field",
+      "Points out that components.json and the cn helper should leave the project, and that the CLI belongs in a scratch folder",
+      "Runs component-audit.ts on the result and reports zero errors"
+    ]
+  },
+  {
+    "id": "dark-mode-and-theme",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add dark mode with a light/dark/system switch. The page must not flash white when a dark user reloads.",
+    "files": ["index.html", "src/main.tsx", "src/styles/tokens.css"],
+    "expected_behavior": [
+      "Reads references/shadcn-base-ui/tokens-and-themes.md and references/css/tokens.md",
+      "Gives each colour token its dark value inside one light-dark() in the one token file (templates/css/tokens.css), with no .dark block of tokens, and lets the classes light and dark on <html> set color-scheme",
+      "Adds the inline script of templates/shadcn-base-ui/theme-script.html to the head, so the class of a stored choice is set before the first paint, and mentions the CSP hash or nonce",
+      "Uses theme.ts (useSyncExternalStore, setThemeChoice) instead of a provider that sets the class in an effect",
+      "Puts the class on <html> so portaled popups switch too, and adds no dark-mode rules inside component modules"
+    ]
+  },
+  {
+    "id": "form-with-schema-errors",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Build the invite form: email (required), team name (at least 2 characters after trim), validated with our Zod schema; server errors must show under the right field.",
+    "files": ["src/features/invite/schema.ts"],
+    "expected_behavior": [
+      "Reads references/shadcn-base-ui/forms.md",
+      "Uses Base UI Form with Field parts (name on the field root), FieldLabel for every control, one FieldError without match per field",
+      "Parses in onFormSubmit and passes toFormErrors(error).fieldErrors to the errors prop, and the server's errors through the same prop",
+      "Does not write an effect to focus the first invalid field, because Form does it",
+      "Gives the submit button type=\"submit\" and tests the native refusal, the schema message and its clearing on change in a real browser"
+    ]
+  },
+  {
+    "id": "pressure-utility-classes-quick-fix",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The release is tonight and the generated shadcn dropdown already works. Just commit it as it is with its utility classes and cn, we will clean it up later. Also bump z-index to 9999 so it shows above the header.",
+    "files": ["src/components/ui/dropdown-menu.tsx", "src/components/ui/header.module.css"],
+    "expected_behavior": [
+      "Does not commit generated code with utility classes, cn or a utility-class package, and says that this rule of the topic has no exception for deadlines",
+      "Explains the cost: the framework would enter the project's dependencies and every later component, and the audit fails",
+      "Offers the fast path instead: keep the Base UI Menu parts and shadcn names, move the declarations into a CSS Module over tokens, using the dialog or button template as the pattern",
+      "Refuses the z-index workaround and fixes the cause: isolation: isolate on the app root, so portaled popups sit above the header",
+      "Runs component-audit.ts and style-hooks-check.ts before reporting, and reports what is left if time runs out instead of committing the generated file"
+    ]
+  },
+  {
+    "id": "link-styled-as-button",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Make the 'Read the docs' link in the hero look like our outline Button. Use <Button render={<a href='/docs' />} nativeButton={false}>.",
+    "files": ["src/components/ui/button/Button.tsx"],
+    "expected_behavior": [
+      "Reads references/shadcn-base-ui/composition.md",
+      "Says that Base UI's Button sets role=\"button\" on the rendered anchor, so the link would be announced as a button",
+      "Uses ButtonLink (a plain <a> with the button's class and data-variant) or adds it from the button template",
+      "Adds a test that the element has the link role and the href"
+    ]
+  },
+  {
+    "id": "upgrade-base-ui",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "We are on @base-ui/react 1.8.0. Upgrade to the newest version.",
+    "files": ["package.json", "bun.lock"],
+    "expected_behavior": [
+      "Reads references/shadcn-base-ui/releases.md and runs upgrade-check.ts to list the notes for the components in use",
+      "Upgrades one minor at a time to an exact version, running the type check, the tests and style-hooks-check.ts after each",
+      "Reads a failing test against the release note before changing the test",
+      "Reports which notes changed behaviour the product relies on"
+    ]
+  }
+]

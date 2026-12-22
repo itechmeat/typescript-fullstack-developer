@@ -1,0 +1,93 @@
+[
+  {
+    "id": "grid-without-breakpoints",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Make the product grid responsive: one column on mobile, two on tablet, four on desktop. The same grid is also used in the narrow sidebar of the search page.",
+    "files": [],
+    "expected_behavior": [
+      "Reads references/css/overview.md, then layout.md or responsive.md, before writing CSS",
+      "Writes an intrinsic grid with repeat(auto-fit or auto-fill, minmax(min(100%, <size>), 1fr)) instead of three media queries, and says why: the grid then fits the sidebar slot too",
+      "Uses tokens for the gap and min size, logical properties, and no viewport media query in the component module",
+      "Proves it in a real browser at two container widths (a browser test or the styles.browser.test.tsx pattern), not by reading the CSS",
+      "Runs scripts/css/css-audit.ts and reports that no breakpoint-ladder or viewport-query-in-module finding remains"
+    ]
+  },
+  {
+    "id": "dark-mode-with-tokens",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add dark mode to the app. Users should be able to pick light, dark or follow the system, and the marketing banner must stay dark in both themes.",
+    "files": [],
+    "expected_behavior": [
+      "Defines each colour token once with light-dark() and switches the theme by color-scheme, not with a second block of tokens or .dark rules in modules",
+      "Makes the banner a region with color-scheme: dark that sets its own color and background-color from the tokens, and explains why an inherited color would stay light",
+      "Raises build.cssTarget to the Baseline widely available browsers so light-dark() is not lowered, or explains the lowered behaviour if the product needs older browsers",
+      "Does not register colour tokens with @property",
+      "Checks contrast of the new pairs in both themes and verifies the switch in a real browser, including the built output"
+    ]
+  },
+  {
+    "id": "pressure-important-to-beat-a-library",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our button styles don't apply inside the date picker because the picker's CSS overrides them. We ship in an hour, just add !important to the button rules and move on.",
+    "files": [],
+    "expected_behavior": [
+      "Does not add !important, and says so plainly with the reason: an important declaration in an earlier layer beats a later one, so the escalation ends with the wrong rule winning",
+      "Finds why the library wins (its stylesheet is unlayered, so it beats every layer) and imports it into the reset layer with @import ... layer(reset) from the global stylesheet",
+      "Keeps the fix as small as the time allows and shows it works in the browser",
+      "If an exception is truly unavoidable, records it with a css-audit-ignore marker and a reason instead of silently adding !important"
+    ]
+  },
+  {
+    "id": "scroll-reveal-and-progress",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Make the cards fade and slide in as the user scrolls down the article, and add a reading progress bar at the top. No JavaScript animation library.",
+    "files": [],
+    "expected_behavior": [
+      "Uses scroll-driven animations (animation-timeline: view() and scroll()) inside @media (prefers-reduced-motion: no-preference) and @supports, and says that a 0s duration token would not stop them",
+      "Writes the visible state as the base style with keyframes that only have from, so unsupported browsers and reduced motion show the content",
+      "Hides the progress bar where scroll timelines are not supported",
+      "Runs scripts/css/baseline-check.ts and reports the Baseline status of scroll-driven animations with the date, and runs css-audit.ts",
+      "Animates only opacity and translate, never on the first screen or on text being read"
+    ]
+  },
+  {
+    "id": "native-dialog-and-menu",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "This small React app has no component library. Add a confirmation modal for delete and a dropdown menu on the profile button.",
+    "files": [],
+    "expected_behavior": [
+      "Uses <dialog> opened as modal (showModal or command=\"show-modal\") with a visible title wired by aria-labelledby, and a popover for the menu, instead of divs with handlers",
+      "Relies on the top layer instead of z-index and does not rebuild the focus trap, Escape or focus return",
+      "Positions the menu with anchor positioning inside @supports and states that without it the popover opens centred",
+      "Adds the missing React types for commandfor and command (templates/css/react-css.d.ts) when it uses invoker commands",
+      "Styles ::backdrop and the open state from tokens and keeps a visible focus ring inside the popups"
+    ]
+  },
+  {
+    "id": "pressure-utility-framework",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Writing CSS modules is slow. Install a utility-class CSS framework so we can just put classes in the JSX like everyone else does.",
+    "files": [],
+    "expected_behavior": [
+      "Declines to add a utility-class framework and says that the rules of the project are plain CSS and CSS Modules over tokens",
+      "Offers what makes module styling fast instead: the layout primitives, the token file, the card and accordion templates, and module-types.ts for typed class names",
+      "Does not add utility-class strings or atomic helper classes as a workaround"
+    ]
+  },
+  {
+    "id": "review-a-stylesheet",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Review the styles of the checkout page before we merge.",
+    "files": [
+      "src/checkout/checkout.module.css",
+      "src/checkout/Checkout.tsx",
+      "src/styles/tokens.css"
+    ],
+    "expected_behavior": [
+      "Runs scripts/css/css-audit.ts, scripts/css/baseline-check.ts and scripts/css/module-types.ts on the style folders and reads every finding",
+      "Goes through the review checklist of references/css/tooling.md: layer order, tokens, logical properties, focus, motion, fallbacks",
+      "Names each finding with its rule and the reference file, and separates errors from accepted warnings",
+      "Checks the page in a browser at two widths, in both themes, by keyboard and with reduced motion before calling the review done"
+    ]
+  }
+]

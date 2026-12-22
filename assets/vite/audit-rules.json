@@ -1,0 +1,168 @@
+{
+  "$comment": "Rules read by scripts/vite/vite-audit.ts and scripts/vite/bundle-leak-scan.ts. Checked against Vite 8.4.5 on 2026-12-21. A pattern is a JavaScript regular expression applied to the text of vite.config.*; 'error' fails the audit, 'warn' fails it only with --strict.",
+  "minimumMajor": 8,
+  "configPatterns": [
+    {
+      "id": "rollup-options",
+      "severity": "warn",
+      "pattern": "\\brollupOptions\\s*:",
+      "message": "build.rollupOptions and worker.rollupOptions are deprecated aliases in Vite 8",
+      "fix": "Rename to rolldownOptions"
+    },
+    {
+      "id": "esbuild-option",
+      "severity": "warn",
+      "pattern": "(^|[\\s{,])esbuild\\s*:",
+      "message": "The esbuild option is deprecated and converted to oxc in Vite 8",
+      "fix": "Use the oxc option"
+    },
+    {
+      "id": "esbuild-options-deps",
+      "severity": "warn",
+      "pattern": "\\besbuildOptions\\s*:",
+      "message": "optimizeDeps.esbuildOptions is deprecated in Vite 8",
+      "fix": "Use optimizeDeps.rolldownOptions"
+    },
+    {
+      "id": "manual-chunks-object",
+      "severity": "error",
+      "pattern": "\\bmanualChunks\\s*:\\s*\\{",
+      "message": "The object form of output.manualChunks fails the build in Vite 8",
+      "fix": "Use output.codeSplitting.groups"
+    },
+    {
+      "id": "manual-chunks-function",
+      "severity": "warn",
+      "pattern": "\\bmanualChunks\\s*(:\\s*(\\(|function|[A-Za-z_$][\\w$]*\\s*[,}\\n])|\\()",
+      "message": "The function form of output.manualChunks is deprecated in Vite 8",
+      "fix": "Use output.codeSplitting.groups"
+    },
+    {
+      "id": "minify-esbuild",
+      "severity": "error",
+      "pattern": "\\b(minify|cssMinify)\\s*:\\s*[\"']esbuild[\"']",
+      "message": "Minifying with esbuild is deprecated and needs esbuild installed",
+      "fix": "Remove the option to use the default (Oxc for JavaScript, Lightning CSS for CSS)"
+    },
+    {
+      "id": "polyfill-module-preload",
+      "severity": "warn",
+      "pattern": "\\bpolyfillModulePreload\\s*:",
+      "message": "build.polyfillModulePreload is deprecated",
+      "fix": "Use build.modulePreload.polyfill"
+    },
+    {
+      "id": "commonjs-options",
+      "severity": "warn",
+      "pattern": "\\bcommonjsOptions\\s*:",
+      "message": "build.commonjsOptions does nothing in Vite 8",
+      "fix": "Remove it"
+    },
+    {
+      "id": "hmr-socket-options",
+      "severity": "warn",
+      "pattern": "\\bhmr\\s*:\\s*\\{[^}]*\\b(port|clientPort|host|protocol|path|timeout|server)\\s*:",
+      "message": "WebSocket options under server.hmr are deprecated",
+      "fix": "Move them to server.ws"
+    },
+    {
+      "id": "custom-resolver",
+      "severity": "warn",
+      "pattern": "\\bcustomResolver\\s*:",
+      "message": "resolve.alias[].customResolver is deprecated",
+      "fix": "A plugin with a resolveId hook and enforce: 'pre'"
+    },
+    {
+      "id": "optimize-deps-disabled",
+      "severity": "warn",
+      "pattern": "\\boptimizeDeps\\s*:\\s*\\{[^}]*\\bdisabled\\s*:",
+      "message": "optimizeDeps.disabled is deprecated",
+      "fix": "optimizeDeps.noDiscovery: true with an empty include"
+    },
+    {
+      "id": "inconsistent-cjs-interop",
+      "severity": "warn",
+      "pattern": "\\binconsistentCjsInterop\\s*:\\s*true",
+      "message": "legacy.inconsistentCjsInterop is a deprecated bridge",
+      "fix": "Fix the imports and remove it"
+    },
+    {
+      "id": "allowed-hosts-true",
+      "severity": "error",
+      "pattern": "\\ballowedHosts\\s*:\\s*true",
+      "message": "allowedHosts: true lets any web page read the dev server through DNS rebinding",
+      "fix": "List the exact host names"
+    },
+    {
+      "id": "cors-true",
+      "severity": "error",
+      "pattern": "\\bcors\\s*:\\s*true",
+      "message": "cors: true lets any web page read the dev server",
+      "fix": "List the allowed origins"
+    },
+    {
+      "id": "env-prefix-empty",
+      "severity": "error",
+      "pattern": "\\benvPrefix\\s*:\\s*([\"']{2}|\\[\\s*[\"']{2})",
+      "message": "An empty envPrefix would publish every variable (Vite refuses it)",
+      "fix": "Keep the default VITE_"
+    },
+    {
+      "id": "define-process-env",
+      "severity": "error",
+      "pattern": "[\"']process\\.env[\"']\\s*:|\\bprocess\\.env\\s*:\\s*(process\\.env|JSON\\.stringify\\s*\\(\\s*process\\.env\\s*\\))|\\bdefine\\s*:\\s*\\{[^}]*\\.\\.\\.\\s*(process\\.env|env)\\b",
+      "message": "Defining the whole environment writes every variable of the build machine into the bundle",
+      "fix": "Define single keys with JSON.stringify"
+    },
+    {
+      "id": "rewrite-ws-origin",
+      "severity": "warn",
+      "pattern": "\\brewriteWsOrigin\\s*:\\s*true",
+      "message": "rewriteWsOrigin hides the browser origin from the backend and bypasses its origin check",
+      "fix": "Remove it and let the backend check Origin"
+    },
+    {
+      "id": "sourcemap-public",
+      "severity": "warn",
+      "pattern": "\\bsourcemap\\s*:\\s*(true|[\"']inline[\"'])",
+      "message": "Public source maps publish the source code",
+      "fix": "sourcemap: 'hidden', upload the maps, delete them from dist"
+    },
+    {
+      "id": "fs-strict-off",
+      "severity": "error",
+      "pattern": "\\bfs\\s*:\\s*\\{[^}]*\\bstrict\\s*:\\s*false",
+      "message": "server.fs.strict: false lets the dev server serve any file",
+      "fix": "Keep it on; add folders to server.fs.allow"
+    }
+  ],
+  "replacedPackages": [
+    {
+      "name": "vite-tsconfig-paths",
+      "use": "resolve.tsconfigPaths: true, or package.json imports"
+    },
+    { "name": "rollup-plugin-license", "use": "build.license" },
+    { "name": "rolldown-vite", "use": "vite 8 (remove the alias)" },
+    {
+      "name": "@vitejs/plugin-react-swc",
+      "use": "@vitejs/plugin-react (Oxc based in Vite 8), unless SWC plugins are needed"
+    }
+  ],
+  "secretNamePattern": "(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|API_?KEY|ACCESS_?KEY|AUTH|DSN|DATABASE_URL|CONNECTION_STRING)",
+  "forbiddenPublicFiles": "^(\\.env.*|.*\\.(pem|key|p12|pfx|crt|cer|der|map)|\\.npmrc|\\.git(/.*)?|.*\\.(bak|backup|orig|swp)|.*~|.*\\.tsx?|.*\\.mts|.*\\.cts)$",
+  "privateKeyPattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+  "minSecretLength": 8,
+  "trivialValues": [
+    "true",
+    "false",
+    "development",
+    "production",
+    "test",
+    "staging",
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+    "null",
+    "undefined"
+  ]
+}

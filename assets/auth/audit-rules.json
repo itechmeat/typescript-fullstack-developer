@@ -1,0 +1,201 @@
+{
+  "note": "The rules that scripts/auth/auth-audit.ts reads. kind text: every match of pattern in the whole file, also across lines; kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all), only looked at when they match `when`; kind project: decided by the script from several files, this list holds only the texts. reads strings: the rule also sees the text of string literals. onlyIfImports limits a rule to files that import one of the modules. Severity error fails the audit.",
+  "rules": [
+    {
+      "id": "protection-disabled",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\b(?:disableCSRFCheck|disableOriginCheck|skipStateCookieCheck)\\s*:\\s*true\\b",
+      "message": "A protection of Better Auth is switched off: with the first two every site can send requests in the name of a signed-in user or redirect them away.",
+      "fix": "Remove the option. A refused origin belongs into trustedOrigins.",
+      "reference": "references/auth/csrf-and-cors.md"
+    },
+    {
+      "id": "any-origin-trusted",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\btrustedOrigins\\s*:\\s*\\[[^\\]]*[\"'`](?:https?://)?\\*[\"'`]",
+      "reads": "strings",
+      "message": "Every site is a trusted origin, so the origin check refuses nobody.",
+      "fix": "List the exact origins of the front ends.",
+      "reference": "references/auth/csrf-and-cors.md"
+    },
+    {
+      "id": "cookie-readable-by-script",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\bhttpOnly\\s*:\\s*false\\b",
+      "message": "A cookie that authenticates must not be readable: one injected script takes the session with it.",
+      "fix": "httpOnly: true. A page asks the API who is signed in.",
+      "reference": "references/auth/sessions.md"
+    },
+    {
+      "id": "session-cookie-flags",
+      "severity": "error",
+      "kind": "call",
+      "callee": "setCookie|setSignedCookie",
+      "reads": "strings",
+      "when": "(?i:session|token|auth|jwt|\\bsid\\b)",
+      "requireAll": [
+        "\\bhttpOnly\\s*:\\s*true\\b",
+        "\\bsameSite\\s*:",
+        "\\bsecure\\s*:|\\bprefix\\s*:\\s*[\"'](?:host|secure)[\"']"
+      ],
+      "message": "The cookie holds a session or a token and lacks a flag. setCookie() sets none by itself.",
+      "fix": "httpOnly: true, secure: true (or prefix: \"host\"), sameSite: \"Lax\".",
+      "reference": "references/auth/sessions.md"
+    },
+    {
+      "id": "token-in-web-storage",
+      "severity": "error",
+      "kind": "call",
+      "callee": "(?:window\\.|globalThis\\.)?(?:localStorage|sessionStorage)\\.setItem",
+      "reads": "strings",
+      "when": "(?i:token|jwt|secret|credential|password)",
+      "message": "Web storage is readable by every script of the page and survives the tab. A token there is a session anybody can copy.",
+      "fix": "A session cookie with HttpOnly. Nothing about authentication is stored by the page.",
+      "reference": "references/auth/sessions.md"
+    },
+    {
+      "id": "provider-trusted",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\btrustedProviders\\s*:",
+      "message": "A trusted provider may link an account by an address it never verified. Whoever sets that address there owns the account here.",
+      "fix": "Remove trustedProviders. Accounts with a verified address on both sides are linked by default.",
+      "reference": "references/auth/social-and-linking.md"
+    },
+    {
+      "id": "bearer-without-signature",
+      "severity": "error",
+      "kind": "call",
+      "callee": "bearer",
+      "onlyIfImports": ["better-auth/plugins"],
+      "requireAll": ["\\brequireSignature\\s*:\\s*true\\b"],
+      "message": "bearer() accepts the bare session token, the one that sign-in and get-session return in the body.",
+      "fix": "bearer({ requireSignature: true }), and only for clients without a cookie jar.",
+      "reference": "references/auth/sessions.md"
+    },
+    {
+      "id": "test-login-in-app",
+      "severity": "error",
+      "kind": "call",
+      "callee": "testUtils",
+      "onlyIfImports": ["better-auth/plugins"],
+      "message": "testUtils() can sign in as anybody. In the code of the application it is a back door.",
+      "fix": "Create it in the test fixture only, in a second instance.",
+      "reference": "references/auth/testing.md"
+    },
+    {
+      "id": "reset-keeps-sessions",
+      "severity": "error",
+      "kind": "call",
+      "callee": "betterAuth",
+      "when": "\\bemailAndPassword\\s*:",
+      "requireAll": ["\\brevokeSessionsOnPasswordReset\\s*:\\s*true\\b"],
+      "message": "By default a password reset ends no session: a thief who is signed in stays signed in.",
+      "fix": "emailAndPassword.revokeSessionsOnPasswordReset: true.",
+      "reference": "references/auth/passwords-and-recovery.md"
+    },
+    {
+      "id": "sign-up-reveals-accounts",
+      "severity": "error",
+      "kind": "call",
+      "callee": "betterAuth",
+      "when": "\\bemailAndPassword\\s*:",
+      "requireAll": ["\\brequireEmailVerification\\s*:\\s*true\\b"],
+      "message": "Without required verification a sign-up with a known address answers 422 and tells that the account exists.",
+      "fix": "emailAndPassword.requireEmailVerification: true, and onExistingUserSignUp to tell the owner of the address.",
+      "reference": "references/auth/passwords-and-recovery.md"
+    },
+    {
+      "id": "secret-in-code",
+      "severity": "error",
+      "kind": "text",
+      "pattern": "\\b(?:secret|clientSecret)\\s*:\\s*[\"'`][^\"'`$]{6,}[\"'`]",
+      "reads": "strings",
+      "onlyIfImports": ["better-auth", "better-auth/plugins", "better-auth/minimal"],
+      "message": "A secret is written in the source. Everybody with the repository can sign a session.",
+      "fix": "Read it from the environment through the configuration schema.",
+      "reference": "references/auth/secrets-and-logging.md"
+    },
+    {
+      "id": "checks-off-in-tests",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "betterAuth",
+      "requireAll": ["\\bdisableOriginCheck\\s*:\\s*false\\b"],
+      "message": "Better Auth turns its origin check off when NODE_ENV is \"test\", which bun test sets. The tests run without the protection of production.",
+      "fix": "advanced.disableOriginCheck: false, written out.",
+      "reference": "references/auth/testing.md"
+    },
+    {
+      "id": "client-names-its-address",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "betterAuth",
+      "requireAll": ["\\b(?:ipAddressHeaders|trustedProxies)\\s*:"],
+      "message": "The rate limiter reads X-Forwarded-For by default, and every client can write that header: each guess counts for another address.",
+      "fix": "advanced.ipAddress.ipAddressHeaders with a header your server or proxy overwrites, or trustedProxies.",
+      "reference": "references/auth/rate-limits.md"
+    },
+    {
+      "id": "revoked-session-lives-on",
+      "severity": "warning",
+      "kind": "text",
+      "pattern": "\\bcookieCache\\s*:\\s*\\{[^}]*\\benabled\\s*:\\s*true\\b",
+      "message": "With the cookie cache a revoked session keeps working until the cache expires.",
+      "fix": "Leave cookieCache off. If the read is a measured cost, use a short maxAge and disableCookieCache for dangerous steps.",
+      "reference": "references/auth/sessions.md"
+    },
+    {
+      "id": "extended-cookie-dropped",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "(?:\\w+\\.)*auth\\.api\\.getSession",
+      "requireAll": [
+        "\\b(?:returnHeaders|asResponse)\\s*:\\s*true\\b|\\bdisableRefresh\\s*:\\s*true\\b"
+      ],
+      "message": "Reading a session can extend it. Without its headers the browser keeps the old expiry and drops the cookie early.",
+      "fix": "getSession({ headers, returnHeaders: true }), and pass on every Set-Cookie.",
+      "reference": "references/auth/server-setup.md"
+    },
+    {
+      "id": "active-organization-as-right",
+      "severity": "warning",
+      "kind": "text",
+      "pattern": "\\.activeOrganizationId\\b",
+      "message": "The active organization of a session is a choice of the page. It stays there after the user was removed from the organization.",
+      "fix": "Read the membership from the database for every request and ask the policy.",
+      "reference": "references/auth/authorization.md"
+    },
+    {
+      "id": "credential-in-log",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "console\\.(?:log|info|warn|error|debug)|(?:\\w+\\.)*log(?:ger)?\\.(?:trace|debug|info|warn|error)",
+      "forbid": [
+        "(?i:\\b(?:\\w+\\.)*(?:password|token|cookie|otp|resetUrl|totpURI|backupCodes)\\b)"
+      ],
+      "message": "A log keeps what it is given, and many people read it. A token or a password in it is a leak.",
+      "fix": "Log the type of the event, the user id and a code.",
+      "reference": "references/auth/secrets-and-logging.md"
+    },
+    {
+      "id": "policy-without-test",
+      "severity": "error",
+      "kind": "project",
+      "message": "No test imports the policy. A refusal nobody tries is a guess.",
+      "fix": "A law over generated users and records, see templates/auth/server/src/policy.test.ts.",
+      "reference": "references/auth/authorization.md"
+    },
+    {
+      "id": "old-cli",
+      "severity": "error",
+      "kind": "project",
+      "message": "@better-auth/cli stopped at 1.4 and writes the tables of that version.",
+      "fix": "The package is called auth now, with the version of better-auth.",
+      "reference": "references/auth/server-setup.md"
+    }
+  ]
+}

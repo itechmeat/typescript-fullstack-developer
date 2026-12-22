@@ -1,0 +1,50 @@
+// Template: the React rules of Oxlint. Copy the "overrides" entry below into
+// the "overrides" of the project's `.oxlintrc.json` (the topic `lint-format`
+// has the base file). Every rule here is an error, or off with its reason.
+// Checked with oxlint 1.99.0 against React 19.3 code with the automatic JSX runtime.
+// Reading: references/react/overview.md (rule 9), references/react/compiler.md
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      // SUBJECT: the folders of React code.
+      "files": ["src/**/*.tsx", "src/**/use*.ts"],
+      "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+      "rules": {
+        // Ports of the compiler's checks; most are already in the correctness category, listed so a lowered category does not drop them.
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "error",
+        "react/set-state-in-effect": "error",
+        "react/set-state-in-render": "error",
+        "react/refs": "error",
+        "react/purity": "error",
+        "react/immutability": "error",
+        "react/static-components": "error",
+        "react/globals": "error",
+        "react/use-memo": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/error-boundaries": "error",
+        "react/incompatible-library": "error",
+        // Mistakes the categories do not turn on.
+        "react/no-deriving-state-in-effects": "error",
+        "react/no-array-index-key": "error",
+        "react/jsx-key": "error",
+        "react/button-has-type": "error",
+        "react/no-danger": "error",
+        "react/jsx-no-target-blank": "error",
+        "react/only-export-components": ["error", { "allowConstantExport": true }],
+        "jsx-a11y/no-autofocus": "error",
+        // The automatic JSX runtime needs no React import; this rule reports every JSX line.
+        "react/react-in-jsx-scope": "off",
+        // The React Compiler keeps inline functions stable; the rule reports a cost that is gone.
+        "react_perf/jsx-no-new-function-as-prop": "off",
+        // The React Compiler keeps inline objects stable; the rule reports a cost that is gone.
+        "react_perf/jsx-no-new-object-as-prop": "off",
+        // The React Compiler keeps inline arrays stable; the rule reports a cost that is gone.
+        "react_perf/jsx-no-new-array-as-prop": "off",
+        // The React Compiler keeps inline JSX props stable; the rule reports a cost that is gone.
+        "react_perf/jsx-no-jsx-as-prop": "off"
+      }
+    }
+  ]
+}

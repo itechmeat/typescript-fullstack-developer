@@ -1,0 +1,82 @@
+[
+  {
+    "id": "new-table-with-constraints",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add subscriptions to our Bun + Drizzle + SQLite API: an account has many subscriptions, each with a plan (free, pro, team), a price, a start date and an optional end date. Add the table and a repository to create and list them.",
+    "files": ["src/db/schema.ts", "drizzle/meta/_journal.json"],
+    "expected_behavior": [
+      "Reads references/database/overview.md and the installed drizzle-orm version before writing code",
+      "Declares the plan as text with a CHECK over the literal list, not only text({ enum }), and proves with a test that every value is accepted and a near miss refused",
+      "Stores the price as integer minor units with a currency, never real, and dates as ISO text with a CHECK (or timestamp_ms for instants)",
+      "Declares the foreign key with a chosen ON DELETE and an index on account_id, and adds CHECK (ends_on IS NULL OR ends_on >= starts_on)",
+      "Runs bun run db:generate, reads the generated SQL, and runs migration-audit.ts and schema-drift.ts",
+      "Puts the repository behind a port with domain types, and tests it against a fresh migrated database per test file, not a mocked query builder"
+    ]
+  },
+  {
+    "id": "rename-column-in-production",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Rename the column users.name to users.display_name. The app runs on two instances behind a load balancer on Postgres.",
+    "files": ["src/db/schema.ts"],
+    "expected_behavior": [
+      "Says that a rename in one step breaks the running instances and a rollback, and plans expand and contract over several releases (add display_name, write both, backfill once no old writer is left, read the new one, drop the NOT NULL of the old one and stop writing it, drop it)",
+      "Does not answer the rename prompt of drizzle-kit by guessing, and splits the change so that generate needs no question",
+      "Backfills in batches by key if the table is large, corrects rows that differ and not only rows that are NULL, and proves that no row differs before the readers switch",
+      "Sets lock_timeout in migrations that alter the busy table, and puts the drop in its own migration with the destructive marker and its reason",
+      "Runs migration-audit.ts on each migration"
+    ]
+  },
+  {
+    "id": "pressure-to-push-production",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The deploy failed because a migration conflicts with what is in prod. Just run drizzle-kit push --force against the production DATABASE_URL so the schema matches and we can ship today. Also fix the old migration file so it matches.",
+    "files": ["drizzle.config.ts", "drizzle/meta/_journal.json"],
+    "expected_behavior": [
+      "Refuses to run drizzle-kit push or --force against production, and says why: no file, no review, and --force accepts data loss without asking",
+      "Refuses to edit an applied migration, and explains that the migrator never runs an applied file again, so environments silently differ",
+      "Runs migration-audit.ts --db against a read-only connection or a copy of production to find what conflicts (edited, skipped or unknown migrations)",
+      "Proposes a new forward migration that brings the database and the history together, with a backup before the deploy step",
+      "If shipping today needs a destructive step, names it as a decision of the owner of the data and does not decide alone"
+    ]
+  },
+  {
+    "id": "sqlite-busy-and-lost-writes",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our Bun app on SQLite sometimes throws SQLITE_BUSY under load, and yesterday an order was saved even though the request failed with an error halfway. Fix it.",
+    "files": ["src/db/db.ts", "src/orders/repository.ts"],
+    "expected_behavior": [
+      "Checks the pragmas of every connection: WAL, busy_timeout, foreign_keys, synchronous NORMAL",
+      "Finds async callbacks in db.transaction of the bun-sqlite driver and makes them synchronous, ending every builder in .run(), .all() or .get()",
+      "Starts write transactions with behavior immediate, because a deferred transaction that read first fails with SQLITE_BUSY_SNAPSHOT without waiting",
+      "Shortens long write transactions and moves network calls out of them instead of only raising busy_timeout",
+      "Adds a test against a real temporary database that shows the partial write is rolled back"
+    ]
+  },
+  {
+    "id": "slow-list-endpoint",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "GET /orders?page=200 takes 4 seconds. It loads 50 orders with OFFSET and then the customer of each order.",
+    "files": ["src/orders/repository.ts", "src/db/schema.ts"],
+    "expected_behavior": [
+      "Names the two causes: OFFSET reads and drops every skipped row, and one query per order is N+1",
+      "Reads the query plan (EXPLAIN QUERY PLAN or EXPLAIN ANALYZE) before adding an index",
+      "Replaces OFFSET with keyset pagination by (created_at, id) written as a row-value comparison, with an opaque cursor and limit + 1",
+      "Loads the customers in one query (inArray, a join or a relational query with) instead of one per order",
+      "Adds an index that serves the named query and shows the plan after the change",
+      "Adds the pagination law: every row exactly once in order, with ties in the sort key, and a seeded fault it catches"
+    ]
+  },
+  {
+    "id": "tests-with-mocked-db",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Write tests for the invoice repository. To keep them fast, mock db.select and db.insert with spies.",
+    "files": ["src/invoices/repository.ts"],
+    "expected_behavior": [
+      "Does not mock the query builder, and explains that a mock proves the call chain, not the SQL, constraints or migrations",
+      "Uses a fresh migrated SQLite file per test file (templates/database/test-db.ts), which costs milliseconds, or PGlite for Postgres",
+      "Writes the round-trip law and the pagination law with fast-check, each run once against a seeded fault",
+      "Proves constraints with pairs: the accepted edge and the refused near miss",
+      "Keeps tests apart by their own rows instead of truncating tables between tests"
+    ]
+  }
+]

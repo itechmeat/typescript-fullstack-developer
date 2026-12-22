@@ -1,0 +1,91 @@
+/*
+ * Template: the CSS Module of Field. Every state comes from a Base UI data
+ * attribute on the part itself, so no part needs a class per state:
+ * `[data-invalid]` after validation failed, `[data-focused]` while the
+ * control has focus, `[data-disabled]`, `[data-touched]`, `[data-dirty]`,
+ * `[data-filled]`.
+ *
+ * `[data-invalid]` without `[data-touched]` would mark an untouched field
+ * red as soon as the form is submitted with `validationMode="onSubmit"`;
+ * that is the intended moment, so the rule below does not wait for touch.
+ *
+ * Colours, radii, sizes of type and durations are tokens of
+ * templates/css/tokens.css and fluid.css (the topic css).
+ *
+ * SUBJECT: spacing and sizes. Reading: references/shadcn-base-ui/styling.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it (references/css/architecture.md). */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .field {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .label {
+    font-size: var(--step--1);
+    font-weight: 500;
+    color: var(--foreground);
+
+    &[data-disabled] {
+      opacity: 0.5;
+    }
+  }
+
+  .control {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 2.25rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    background-color: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: var(--step--1);
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+
+    &::placeholder {
+      color: var(--muted-foreground);
+    }
+
+    /* The ring is the box-shadow. The outline of the base layer stays as a
+       transparent line, which forced colours paint when they drop the
+       shadow (references/css/accessibility.md). */
+    &:focus-visible {
+      outline-color: transparent;
+      border-color: var(--ring);
+      box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 40%, transparent);
+    }
+
+    &[data-invalid] {
+      border-color: var(--destructive);
+    }
+
+    &[data-invalid]:focus-visible {
+      box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 30%, transparent);
+    }
+
+    &[data-disabled] {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
+  .description {
+    margin: 0;
+    font-size: var(--step--1);
+    color: var(--muted-foreground);
+  }
+
+  .error {
+    margin: 0;
+    font-size: var(--step--1);
+    color: var(--destructive);
+  }
+}

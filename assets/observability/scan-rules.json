@@ -1,0 +1,142 @@
+{
+  "note": "The rules that scripts/observability/log-scan.ts reads, and the names of secrets that scripts/observability/log-lines-check.ts reads too. kind line: a line that matches pattern; kind call: a call of callee whose arguments match forbid (any), read without the text of strings, or forbidInStrings (any), read with it; kind catch: decided by the script from the body of the handler. exceptPath: files the rule does not look at. commandLinePrograms: entry points that print text for a person; only the rule console-call leaves them out, and the scan names the ones it found. onlyIfImports: only files that import one of the modules. Severity error fails the scan.",
+  "secretNames": [
+    "password",
+    "passwd",
+    "passphrase",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "credential",
+    "apikey",
+    "privatekey",
+    "connectionstring",
+    "databaseurl",
+    "cardnumber",
+    "email"
+  ],
+  "safeNames": ["inputtokens", "outputtokens", "totaltokens"],
+  "commandLinePrograms": [
+    {
+      "path": "src/db/migrate.ts",
+      "reason": "A deploy step of the topic database. A person reads its output in the log of the deploy."
+    },
+    {
+      "path": "src/db/seed.ts",
+      "reason": "Fills a development database by hand."
+    }
+  ],
+  "rules": [
+    {
+      "id": "console-call",
+      "severity": "error",
+      "kind": "line",
+      "pattern": "(?<![\\w.$])console\\s*\\.\\s*(?:log|info|debug|warn|error|trace|table|dir)\\s*\\(",
+      "exceptPath": "(?:^|/)(?:tests?|e2e|scripts)/|\\.(?:test|spec|journey)\\.|\\.config\\.",
+      "message": "A console call: text without a level, a request id or redaction, and nobody can count it.",
+      "fix": "Add the fact to the event of the request (c.var.facts.add), or call the log that was passed in. A library throws or returns, and prints nothing.",
+      "reference": "references/observability/logging.md"
+    },
+    {
+      "id": "empty-catch",
+      "severity": "error",
+      "kind": "catch",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "message": "The error disappears: the handler is empty and does not say why that is right.",
+      "fix": "Handle the error, or remove the handler. If nothing has to happen, write the reason as a comment inside the handler.",
+      "reference": "references/observability/errors.md"
+    },
+    {
+      "id": "swallowed-error",
+      "severity": "warning",
+      "kind": "catch",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "message": "The error is caught, and neither used, logged nor thrown again. Nobody will know that it happened.",
+      "fix": "Pass it on as the cause of a new error, return it, or log it here if this is the place that handles it. If the fallback is right for every error, write the reason as a comment inside the handler.",
+      "reference": "references/observability/errors.md"
+    },
+    {
+      "id": "logged-and-rethrown",
+      "severity": "warning",
+      "kind": "catch",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "message": "The error is logged and thrown again. The next handler logs it a second time, and one failure counts as two.",
+      "fix": "Throw a new error with the old one as its cause and let the end of the unit of work log it once.",
+      "reference": "references/observability/errors.md"
+    },
+    {
+      "id": "whole-object-logged",
+      "severity": "error",
+      "kind": "call",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "forbid": [
+        "(?:^|[{,:(\\[]|\\.\\.\\.)\\s*(?:[\\w$]+\\.)*(?:req|request|res|response|headers|env)\\s*(?=[,})\\]]|$)"
+      ],
+      "message": "A whole request, response, header list or environment goes into the log, with cookies and tokens inside.",
+      "fix": "Name the two or three fields that somebody will search by.",
+      "reference": "references/observability/redaction-and-privacy.md"
+    },
+    {
+      "id": "secret-logged",
+      "severity": "error",
+      "kind": "call",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "forbid": ["$SECRET"],
+      "forbidInStrings": ["$SECRET_KEY_IN_QUOTES"],
+      "message": "A field with the name of a secret or of personal data goes into the log.",
+      "fix": "Leave it out. Log the id of the thing, or whether it was present. Redaction is the second wall, not the plan.",
+      "reference": "references/observability/redaction-and-privacy.md"
+    },
+    {
+      "id": "event-name-with-values",
+      "severity": "warning",
+      "kind": "call",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "forbid": ["^\\s*`[^`]*\\$\\{", "^\\s*[\"'`][^,]*[\"'`]\\s*\\+"],
+      "message": "The event name holds a value, so every line has a name of its own and nothing can be counted.",
+      "fix": "A constant name, and the value as a field: log.info(\"note.created\", { noteId }).",
+      "reference": "references/observability/logging.md"
+    },
+    {
+      "id": "error-message-only",
+      "severity": "warning",
+      "kind": "call",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "forbid": [
+        "\\b(?:e|err|error|cause)\\.message\\b",
+        "\\bString\\(\\s*(?:e|err|error|cause)\\s*\\)"
+      ],
+      "message": "Only the message of the error is logged. The code, the stack and the causes are lost.",
+      "fix": "Pass the error itself as the last argument.",
+      "reference": "references/observability/errors.md"
+    },
+    {
+      "id": "global-logger",
+      "severity": "warning",
+      "kind": "line",
+      "pattern": "^export\\s+(?:const|let)\\s+(?:log|logger)\\b",
+      "message": "A logger that modules import: its lines have no request id, and a test cannot read them.",
+      "fix": "Create the logger where the process starts and pass it in; inside a request use c.var.log.",
+      "reference": "references/observability/logging.md"
+    },
+    {
+      "id": "metric-attribute-without-limit",
+      "severity": "error",
+      "kind": "call",
+      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.]+\\.(?:add|record)",
+      "forbid": [
+        ",\\s*\\{(?:[^}]*[,\\s])?(?:\\w+Id|id|path|url|email|ip|message|userAgent)\\s*(?=[:,}])"
+      ],
+      "onlyIfImports": ["@opentelemetry/api"],
+      "message": "A metric attribute without a limited set of values. Every new value is a new series.",
+      "fix": "Use the route pattern, the method, the status or an error code. The id belongs into the event of the request.",
+      "reference": "references/observability/metrics.md"
+    }
+  ]
+}

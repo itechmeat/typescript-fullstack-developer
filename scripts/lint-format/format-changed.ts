@@ -1,0 +1,316 @@
+#!/usr/bin/env bun
+/**
+ * Checks, or formats and fixes, only the files of the current change, so
+ * that other work in progress in the same working tree is left alone.
+ *
+ *   bun format-changed.ts [--base <ref> | --staged] [--write] [--list] [--no-lint] [--root <dir>] [--json]
+ *
+ * The files of the change are, by default, the tracked files that differ
+ * from HEAD (staged or not) plus the untracked files that Git does not
+ * ignore. --base <ref> takes the files that differ from the merge base of
+ * <ref> and HEAD instead (committed and uncommitted), plus untracked ones.
+ * --staged takes only the staged files. Deleted files are dropped.
+ *
+ * Without --write it only checks: `oxfmt --check` on every file of the
+ * change and `oxlint` on the code files among them. With --write it runs
+ * `oxlint --fix` (safe fixes only) on the code files, then `oxfmt` on all
+ * of them, then reports what the linter still finds. The tools are the
+ * project's own, from <root>/node_modules/.bin, with the project's own
+ * configuration files.
+ *
+ * Exit codes:
+ *   0  no file of the change has a format difference or a lint finding
+ *   1  a format difference or a lint finding remains (the tool output says which)
+ *   2  input error (not a Git repository, unknown ref, tools not installed,
+ *      a change with no file the tools handle, bad argument)
+ *
+ * --list prints the files and runs no tool; an empty list is not an error,
+ * because nothing was checked. --json prints the result as one
+ * JSON object. Tool output goes to stdout, diagnostics of this script to
+ * stderr. It writes files only with --write. Needs Bun and Git.
+ * Reading: references/lint-format/discipline.md
+ */
+
+import { spawnSync } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { extname, join, resolve } from "node:path";
+
+/** Extensions Oxfmt formats natively, plus the ones it formats through its bundled Prettier. */
+const FORMAT_EXTENSIONS = new Set([
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".json",
+  ".jsonc",
+  ".json5",
+  ".css",
+  ".scss",
+  ".less",
+  ".pcss",
+  ".postcss",
+  ".graphql",
+  ".gql",
+  ".graphqls",
+  ".toml",
+  ".yml",
+  ".yaml",
+  ".md",
+  ".markdown",
+  ".html",
+  ".htm",
+  ".vue",
+  ".astro",
+  ".svelte",
+  ".mdx",
+]);
+
+/** Extensions Oxlint lints. */
+const LINT_EXTENSIONS = new Set([
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".vue",
+  ".svelte",
+  ".astro",
+]);
+
+/** Keeps each tool call below the argument limit of the system. */
+const CHUNK = 400;
+
+const USAGE = `Usage: bun format-changed.ts [options]
+
+Checks, or with --write formats and fixes, only the files of the current change.
+
+  --base <ref>  files that differ from the merge base of <ref> and HEAD, plus untracked files
+  --staged      only the staged files
+  --write       run oxlint --fix and oxfmt on the files, then report what is left
+  --list        print the files of the change and run no tool
+  --no-lint     run only the formatter
+  --root <dir>  the project folder with package.json and node_modules (default: current folder)
+  --json        print the result as JSON
+  --help        print this text
+
+Exit codes: 0 clean, 1 a format difference or lint finding remains, 2 input error.`;
+
+class InputError extends Error {}
+
+interface Options {
+  base: string | null;
+  staged: boolean;
+  write: boolean;
+  list: boolean;
+  lint: boolean;
+  root: string;
+  json: boolean;
+}
+
+interface ToolRun {
+  readonly tool: string;
+  readonly args: readonly string[];
+  readonly code: number;
+  readonly output: string;
+}
+
+function parseArgs(argv: readonly string[]): Options {
+  const options: Options = {
+    base: null,
+    staged: false,
+    write: false,
+    list: false,
+    lint: true,
+    root: process.cwd(),
+    json: false,
+  };
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    const value = (): string => {
+      const next = argv[++index];
+      if (next === undefined || next.startsWith("--")) throw new InputError(`${arg} needs a value`);
+      return next;
+    };
+    if (arg === "--base") options.base = value();
+    else if (arg === "--staged") options.staged = true;
+    else if (arg === "--write") options.write = true;
+    else if (arg === "--list") options.list = true;
+    else if (arg === "--no-lint") options.lint = false;
+    else if (arg === "--root") options.root = resolve(value());
+    else if (arg === "--json") options.json = true;
+    else throw new InputError(`unknown argument: ${arg}`);
+  }
+  if (options.base !== null && options.staged)
+    throw new InputError("--base and --staged exclude each other");
+  if (options.write && options.list) throw new InputError("--write and --list exclude each other");
+  return options;
+}
+
+function git(root: string, args: readonly string[], allowFailure = false): string | null {
+  const run = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (run.error !== undefined)
+    throw new InputError(`git could not be started: ${run.error.message}`);
+  if (run.status !== 0) {
+    if (allowFailure) return null;
+    throw new InputError(`git ${args.join(" ")} failed: ${run.stderr.trim()}`);
+  }
+  return run.stdout;
+}
+
+function nulList(text: string | null): string[] {
+  return text === null ? [] : text.split("\0").filter((entry) => entry !== "");
+}
+
+/** Paths relative to the repository top level, converted to paths relative to the root. */
+function changedFiles(options: Options): string[] {
+  const root = options.root;
+  if (git(root, ["rev-parse", "--is-inside-work-tree"], true)?.trim() !== "true") {
+    throw new InputError(`not inside a Git working tree: ${root}`);
+  }
+  const top = (git(root, ["rev-parse", "--show-toplevel"]) ?? "").trim();
+  const hasHead = git(root, ["rev-parse", "--verify", "--quiet", "HEAD"], true) !== null;
+  const names = new Set<string>();
+  const add = (list: readonly string[]): void => {
+    for (const name of list) names.add(name);
+  };
+  if (options.staged) {
+    add(nulList(git(root, ["diff", "--cached", "--name-only", "-z", "--diff-filter=d"])));
+  } else {
+    if (options.base !== null) {
+      if (
+        git(root, ["rev-parse", "--verify", "--quiet", `${options.base}^{commit}`], true) === null
+      ) {
+        throw new InputError(`unknown ref: ${options.base}`);
+      }
+      const mergeBase = (git(root, ["merge-base", options.base, "HEAD"]) ?? "").trim();
+      add(nulList(git(root, ["diff", "--name-only", "-z", "--diff-filter=d", mergeBase])));
+    } else if (hasHead) {
+      add(nulList(git(root, ["diff", "--name-only", "-z", "--diff-filter=d", "HEAD"])));
+    } else {
+      add(nulList(git(root, ["ls-files", "-z", "--full-name", "--cached"])));
+    }
+    add(nulList(git(root, ["ls-files", "-z", "--full-name", "--others", "--exclude-standard"])));
+  }
+  const files: string[] = [];
+  for (const name of [...names].toSorted()) {
+    const absolute = join(top, name);
+    if (!absolute.startsWith(`${root}/`) && absolute !== root) continue;
+    if (!existsSync(absolute) || !statSync(absolute).isFile()) continue;
+    files.push(absolute.slice(root.length + 1));
+  }
+  return files;
+}
+
+function tool(root: string, name: string): string {
+  const path = join(root, "node_modules", ".bin", name);
+  if (!existsSync(path))
+    throw new InputError(`${name} is not installed in ${root}/node_modules; run bun install`);
+  return path;
+}
+
+function runTool(
+  root: string,
+  name: string,
+  args: readonly string[],
+  files: readonly string[],
+): ToolRun {
+  let code = 0;
+  let output = "";
+  for (let start = 0; start < files.length; start += CHUNK) {
+    const run = spawnSync(tool(root, name), [...args, ...files.slice(start, start + CHUNK)], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    if (run.error !== undefined)
+      throw new InputError(`${name} could not be started: ${run.error.message}`);
+    output += `${run.stdout}${run.stderr}`;
+    code = Math.max(code, run.status ?? 2);
+  }
+  return { tool: name, args, code, output };
+}
+
+function main(): number {
+  const argv = process.argv.slice(2);
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(USAGE);
+    return 0;
+  }
+  const options = parseArgs(argv);
+  if (!existsSync(join(options.root, "package.json"))) {
+    throw new InputError(`no package.json in ${options.root}`);
+  }
+  const files = changedFiles(options);
+  const formatFiles = files.filter((file) => FORMAT_EXTENSIONS.has(extname(file).toLowerCase()));
+  const lintFiles = options.lint
+    ? files.filter((file) => LINT_EXTENSIONS.has(extname(file).toLowerCase()))
+    : [];
+
+  if (options.list) {
+    if (options.json) console.log(JSON.stringify({ files: formatFiles, lint: lintFiles }, null, 2));
+    else for (const file of formatFiles) console.log(file);
+    return 0;
+  }
+  if (formatFiles.length === 0)
+    throw new InputError("no file of the change is one the tools handle");
+
+  const runs: ToolRun[] = [];
+  if (options.write) {
+    if (lintFiles.length > 0)
+      runs.push(
+        runTool(options.root, "oxlint", ["--fix", "--no-error-on-unmatched-pattern"], lintFiles),
+      );
+    if (formatFiles.length > 0)
+      runs.push(runTool(options.root, "oxfmt", ["--no-error-on-unmatched-pattern"], formatFiles));
+  } else {
+    if (formatFiles.length > 0)
+      runs.push(
+        runTool(options.root, "oxfmt", ["--check", "--no-error-on-unmatched-pattern"], formatFiles),
+      );
+    if (lintFiles.length > 0)
+      runs.push(runTool(options.root, "oxlint", ["--no-error-on-unmatched-pattern"], lintFiles));
+  }
+  const failed = runs.some((run) => run.code !== 0);
+
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          mode: options.write ? "write" : "check",
+          files: formatFiles,
+          lint: lintFiles,
+          runs,
+          failed,
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    for (const run of runs) {
+      console.log(
+        `== ${run.tool} ${run.args.join(" ")} (${run.tool === "oxlint" ? lintFiles.length : formatFiles.length} files): exit ${run.code}`,
+      );
+      if (run.output.trim() !== "") console.log(run.output.trimEnd());
+    }
+  }
+  return failed ? 1 : 0;
+}
+
+try {
+  process.exitCode = main();
+} catch (error) {
+  if (error instanceof InputError) {
+    console.error(`format-changed: ${error.message}`);
+    process.exitCode = 2;
+  } else {
+    throw error;
+  }
+}

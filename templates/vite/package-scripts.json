@@ -1,0 +1,14 @@
+{
+  "//": "Template: merge into package.json. The build runs the type check first; Vite itself never checks types. The type check command: references/typescript/compiler-config.md. The tests of a Vite front end run on Vitest; the other test scripts are in templates/vitest/package-scripts.json. Reading: references/vite/project-setup.md",
+  "type": "module",
+  "imports": {
+    "#app/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "bun check",
+    "build": "bun run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  }
+}

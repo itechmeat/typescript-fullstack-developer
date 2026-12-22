@@ -1,0 +1,127 @@
+# Template: GitHub Actions workflow that runs a Vitest 5.1 suite in shards
+# and merges the results. Copy to .github/workflows/test.yml.
+#
+# - Bun installs the packages; Vitest runs on Node (22.12 or newer), the
+#   runtime it is built for. `bun run test` starts the `vitest` program,
+#   which runs on Node.
+# - Actions sets CI=true. Vitest then fails on a committed `.only`, writes no
+#   snapshot, and fails on a missing or obsolete snapshot.
+# - Shards split test files, not tests. Each shard writes a blob report and
+#   its coverage; the merge job turns them into one result and one
+#   coverage report, and applies the thresholds once.
+# - The browser is installed in the version that the installed Playwright
+#   package expects, so the cache key is the lockfile.
+# - The job `verify` runs the gate scripts of package.json without the
+#   tests: `verify:fast` (format, lint, type check) and `verify:structure`
+#   when the project has one. The tests are not run through `bun run verify`
+#   here because they are split into shards and merged, which one script
+#   cannot do; the merge job is the test result of the gate.
+# - Each action is pinned to a full commit hash; the comment names its
+#   release. Raise them together: take the hash of the newest release tag
+#   of the major.
+#
+# SUBJECT: the shard count, the Node version.
+#
+# Reading: references/vitest/ci-and-flaky.md
+
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun ci
+
+      - run: bun run verify:fast
+
+      - run: bun run --if-present verify:structure
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: bun ci
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - run: bunx playwright install --with-deps --only-shell chromium
+
+      - run: bun run test --coverage --reporter=blob --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-${{ matrix.shard }}
+          path: .vitest/blob/
+          include-hidden-files: true
+          retention-days: 1
+
+  merge:
+    if: ${{ !cancelled() }}
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: bun ci
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-*
+          path: .vitest/blob/
+          merge-multiple: true
+
+      - run: bun run test --merge-reports --coverage --reporter=default --reporter=junit
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-report
+          path: |
+            .vitest/junit/
+            coverage/
+          include-hidden-files: true

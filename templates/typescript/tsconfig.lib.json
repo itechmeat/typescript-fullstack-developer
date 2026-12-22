@@ -1,0 +1,44 @@
+{
+  // A library that is published and that Node, Bun or a bundler imports.
+  // The compiler emits JavaScript and declarations into dist/.
+  // Checked against TypeScript 7.1.
+  // SUBJECT: "target", "lib", "types", "rootDir", "outDir", "include".
+  "compilerOptions": {
+    // The oldest runtime the library supports decides these two
+    "target": "es2024",
+    "lib": ["es2024"],
+    "types": [],
+
+    // Node rules: relative imports carry their extension
+    "module": "nodenext",
+    "moduleDetection": "force",
+    "rewriteRelativeImportExtensions": true,
+
+    // Output
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+
+    // Every export has an explicit type, so any tool can write the
+    // declarations of one file without reading the others
+    "isolatedDeclarations": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+
+    // Checks
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+
+    "skipLibCheck": true
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

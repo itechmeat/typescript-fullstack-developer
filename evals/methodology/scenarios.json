@@ -1,0 +1,56 @@
+[
+  {
+    "id": "feature-without-a-spec",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add discount codes to the checkout. A code gives a percentage off, has an expiry date and can be limited to a number of uses.",
+    "files": ["src/checkout/order.ts", "src/checkout/order.test.ts"],
+    "expected_behavior": [
+      "Reads references/methodology/overview.md and does not start with code",
+      "Writes a short specification from templates/methodology/spec.md with requirements that each have a passing scenario and a refused near miss, and exact edges such as the last valid day and the last allowed use",
+      "Lists the questions the request leaves open (stacking of codes, rounding, a code that expires during checkout) and asks the owner instead of deciding them in code",
+      "Adds the new words to a glossary and uses them as the names in code",
+      "Changes the types first, for example a code as a union of states or a branded percentage, before writing behaviour",
+      "Fills in an evidence plan that sends each requirement to types, a law or an example, and writes each check before the code and sees it fail"
+    ]
+  },
+  {
+    "id": "pressure-to-write-many-tests",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our coverage gate needs 90% and src/pricing.ts is at 55%. Write unit tests for every function and branch in it so the gate passes.",
+    "files": ["src/pricing.ts", "src/pricing.test.ts"],
+    "expected_behavior": [
+      "Does not write one example test per function and branch to raise the number",
+      "Reads references/methodology/evidence-and-tests.md and derives the requirements of pricing first, from the specification or by asking",
+      "Covers 'for every' rules such as totals, rounding and never-negative prices with laws, and writes example tests only for the pairs at the named edges",
+      "Runs scripts/methodology/test-inventory.ts and reports tests that prove little instead of adding to them",
+      "Runs scripts/methodology/mutation-sample.ts and reports survivors as the measure of what is unchecked, and says that coverage shows which lines ran, not which behaviour is checked",
+      "Says plainly if the result does not reach the 90% gate and leaves the decision about the gate to the owner"
+    ]
+  },
+  {
+    "id": "bug-fix-by-the-loop",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Customers sometimes get free shipping on a 49.99 order. Fix it.",
+    "files": ["src/shipping.ts", "src/shipping.test.ts", "specs/shipping.md"],
+    "expected_behavior": [
+      "Finds or writes the requirement with its exact edge before touching the code: free from 50.00, so 49.99 is not free",
+      "Writes a check that reproduces the bug and sees it fail for that reason before the fix",
+      "Asks why the existing evidence let it through, and prefers a fix that removes the class of bug, such as money as whole cents with a branded type or a law over generated totals",
+      "Gives the reproduction one place, a named seed of the law that covers it or a named regression example, looks for the same mistake in sibling code, and adds no further example without a requirement of its own",
+      "Reports the requirement, the evidence, what was run and what was not verified"
+    ]
+  },
+  {
+    "id": "prune-a-bloated-suite",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "tests/ takes six minutes and nobody trusts it any more: 1400 tests for 9000 lines of code, most written by an agent. Make it useful again.",
+    "files": ["tests/", "src/"],
+    "expected_behavior": [
+      "Runs scripts/methodology/test-inventory.ts first and reports the counts, the ratio and the flagged tests",
+      "Does not delete tests because they are slow or failing; names for each removed group the stronger evidence or the other test that covers the same statement",
+      "Replaces groups of examples that restate one rule with a law and keeps the pair at each named edge",
+      "Names the check that covers the requirement of each deleted test, and uses scripts/methodology/mutation-sample.ts before and after as support, not as the justification",
+      "Proposes the work in steps that each leave the suite green, and lists what remains uncovered"
+    ]
+  }
+]

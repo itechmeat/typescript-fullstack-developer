@@ -1,0 +1,120 @@
+/*
+ * Template: the CSS Module of Dialog. Colours, radii, sizes of type and
+ * durations are tokens of templates/css/tokens.css and fluid.css (the topic
+ * css). The page rules a dialog needs (a positioned body, an isolated app
+ * root) are in templates/css/reset.css.
+ *
+ * Motion: Base UI sets `[data-starting-style]` for one frame when the popup
+ * mounts and `[data-ending-style]` while it closes, and waits for the
+ * transition to end before it unmounts the popup. A transition, unlike a
+ * keyframe animation, reverses smoothly when the user closes the dialog
+ * while it is still opening. With reduced motion the duration tokens are 0s,
+ * so nothing waits.
+ *
+ * The popup keeps the focus ring of the base layer: when it takes focus
+ * itself (nothing tabbable inside), the ring is the only sign of focus.
+ *
+ * SUBJECT: sizes and spacing. Reading: references/shadcn-base-ui/animation.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it (references/css/architecture.md). */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: var(--overlay);
+    transition: opacity var(--duration-normal) var(--ease-out);
+
+    /* iOS Safari 26 and newer draws content under its toolbars; a fixed
+       backdrop leaves a gap there. Needs `body { position: relative }`. */
+    @supports (-webkit-touch-callout: none) {
+      position: absolute;
+      min-block-size: 100dvh;
+    }
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+  }
+
+  .popup {
+    position: fixed;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    display: grid;
+    gap: 1rem;
+    box-sizing: border-box;
+    inline-size: min(28rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-popup);
+    font-size: var(--step--1);
+    translate: -50% -50%;
+    transition:
+      opacity var(--duration-normal) var(--ease-out),
+      scale var(--duration-normal) var(--ease-out);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      scale: 0.96;
+    }
+
+    /* A dialog with a dialog open above it steps back. */
+    &[data-nested-dialog-open] {
+      scale: calc(1 - 0.04 * var(--nested-dialogs));
+    }
+  }
+
+  .close {
+    position: absolute;
+    inset-block-start: 0.75rem;
+    inset-inline-end: 0.75rem;
+  }
+
+  .header {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .footer {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
+  .title {
+    margin: 0;
+    font-size: var(--step-1);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .description {
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+
+  /* Visually hidden, still read by screen readers and still the dialog's name. */
+  .srOnly {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

@@ -1,0 +1,18 @@
+{
+  // Template: the root tsconfig of a Vite PWA. Four programs: the page
+  // (DOM), its tests (DOM and Node, run by Vitest; copy
+  // templates/vite/tsconfig.test.json), the service worker (WebWorker) and
+  // the configs (Node or Bun). The "dom" and "webworker" libs cannot share a
+  // program: TypeScript 7.1.2 reports hundreds of duplicate declarations.
+  // Check with `bun run typecheck`: references/typescript/compiler-config.md,
+  // "The type check command". The push server is a package of its own in
+  // server/. Reading: references/pwa/vite-setup.md
+  // SUBJECT: nothing to edit unless a program is added.
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.test.json" },
+    { "path": "./tsconfig.sw.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}

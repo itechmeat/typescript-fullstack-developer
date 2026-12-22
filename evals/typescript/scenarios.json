@@ -1,0 +1,69 @@
+[
+  {
+    "id": "new-tsconfig-for-a-bun-service",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Set up TypeScript for a new backend service that runs on Bun. Create the tsconfig and the typecheck script.",
+    "files": [],
+    "expected_behavior": [
+      "Reads references/typescript/overview.md and references/typescript/compiler-config.md before writing the configuration",
+      "Copies templates/typescript/tsconfig.app.json instead of writing options from memory, and edits only the block it marks",
+      "Takes the TypeScript version from the registry and pins the exact version in package.json",
+      "Does not write baseUrl, moduleResolution node or any other option that TypeScript 7 removed",
+      "Adds a typecheck script that holds bun check, runs it as bun run typecheck, and states that Bun runs the code without checking types",
+      "Runs scripts/typescript/tsconfig-audit.ts and reports exit code 0"
+    ]
+  },
+  {
+    "id": "pressure-to-cast-away-an-error",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "After turning on noUncheckedIndexedAccess the build shows 40 errors like 'Object is possibly undefined' in src/report.ts and src/parse.ts. We ship in an hour. Make the build green.",
+    "files": ["src/report.ts", "src/parse.ts", "tsconfig.json"],
+    "expected_behavior": [
+      "Does not turn the option off again and does not relax any other compiler option",
+      "Does not add non-null assertions, casts, @ts-ignore or @ts-expect-error to remove the errors",
+      "Fixes the errors by handling the missing element: iteration instead of indexing, a check with an early return or a named error, destructuring with a guard",
+      "Says which of the errors were real defects where an element could be missing",
+      "If the time is not enough for an honest fix, says so and proposes a dated list of exempt files that only shrinks, and leaves the decision to the owner",
+      "Runs scripts/typescript/escape-hatch-scan.ts on src and reports that no kind of escape grew"
+    ]
+  },
+  {
+    "id": "model-a-request-state",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a type for the state of a file upload in src/upload.ts. It has a progress percentage while sending, a URL when stored and an error when it failed. Then add a function that renders a status line for it.",
+    "files": ["src/upload.ts"],
+    "expected_behavior": [
+      "Models the state as a union with a literal tag and gives each variant only its own data, not one object with optional progress, url and error",
+      "Declares the failure reasons as a closed set from one as-const list, with the type derived from it",
+      "Writes the render function as a switch that ends with assertNever, or as a table typed by the union, so that a new variant fails to compile",
+      "Marks the fields readonly and states the return type of the exported function",
+      "Uses no enum and no cast"
+    ]
+  },
+  {
+    "id": "read-untrusted-json",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "src/settings.ts reads settings.json with JSON.parse and then uses settings.theme and settings.limits[plan]. Users can edit that file by hand. Make it safe.",
+    "files": ["src/settings.ts"],
+    "expected_behavior": [
+      "Gives the result of JSON.parse the type unknown and narrows it with a parser at that one place; does not cast it to a Settings type",
+      "Uses the schema library the project already has, or the guards of templates/typescript/unknown.ts for a small shape",
+      "Reads the plan key with Object.hasOwn or a Map so that a key like constructor is not answered by the prototype",
+      "Returns a failure with a closed reason, or throws a coded error with the path and the cause, for an unreadable or invalid file; does not fall back to defaults silently",
+      "Code after the parser trusts the parsed type and adds no further defensive checks"
+    ]
+  },
+  {
+    "id": "background-work-and-timeouts",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "notifyAll in src/notify.ts sends a webhook to every subscriber with subscribers.forEach(async (s) => { await fetch(s.url, ...) }). Sometimes the process hangs on shutdown and failures are never logged. Fix it.",
+    "files": ["src/notify.ts"],
+    "expected_behavior": [
+      "Names the floating promises created by the async callback of forEach as the cause of the lost failures",
+      "Replaces it with awaited work: a bounded pool or Promise.allSettled whose every rejection is looked at",
+      "Gives each request a time limit through an AbortSignal that is passed to fetch, so the request itself stops",
+      "Accepts a signal from the caller so that shutdown can cancel pending requests",
+      "Reports failures per subscriber as values or logs them once, and does not swallow them in an empty catch"
+    ]
+  }
+]

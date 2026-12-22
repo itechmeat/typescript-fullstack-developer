@@ -1,0 +1,20 @@
+{
+  "$schema": "./scripts/structure/architecture.schema.json",
+  "packages": {
+    "@app/api": { "path": "apps/api", "kind": "app", "uses": ["@app/contract"] },
+    "@app/web": { "path": "apps/web", "kind": "app", "uses": ["@app/contract"] },
+    "@app/contract": {
+      "path": "packages/contract",
+      "kind": "shared",
+      "uses": [],
+      "external": ["zod"]
+    }
+  },
+  "slices": [
+    { "root": "apps/api/src/features", "uses": { "subjects": [] } },
+    { "root": "apps/web/src/features", "uses": { "subjects": [] } }
+  ],
+  "decisions": "docs/decisions",
+  "gate": "verify:full",
+  "duplicates": { "allow": [] }
+}

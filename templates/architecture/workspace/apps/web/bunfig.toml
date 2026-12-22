@@ -1,0 +1,5 @@
+# `bun test` in this package stops at once: its tests run on Vitest.
+# Reading: references/vitest/setup-and-config.md
+
+[test]
+preload = ["./bun-test-guard.ts"]

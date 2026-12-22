@@ -1,0 +1,21 @@
+# OS and editor noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# The checks run in a temporary project; nothing is installed here
+node_modules/
+
+# Written by the model checker when it is called by hand
+_apalache-out/
+/tmp/
+
+# Local configuration and tools
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.claude/worktrees/
+.apb/
+.zvec-grep/
