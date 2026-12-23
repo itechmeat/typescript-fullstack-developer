@@ -131,7 +131,8 @@ Use these words with these meanings only.
 | [security.md](security.md) | Secure headers, CORS, CSRF, body limits, bearer and JWT auth, cookies, IP rules |
 | [streaming-and-websockets.md](streaming-and-websockets.md) | `stream`, `streamSSE`, aborts, WebSockets on Bun |
 | [openapi.md](openapi.md) | An OpenAPI document from the schemas, the reference page |
-| [serving-on-bun.md](serving-on-bun.md) | `Bun.serve`, configuration, time budgets and cancellation, shutdown, static files, client IP, other runtimes |
+| [serving-on-bun.md](serving-on-bun.md) | `Bun.serve`, configuration, time budgets and cancellation, shutdown, client IP, other runtimes |
+| [static-files.md](static-files.md) | Serving files or a built front end from the app |
 
 ## Tools of this topic
 

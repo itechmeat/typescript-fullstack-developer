@@ -109,7 +109,8 @@ against TypeScript 7.1. Facts that depend on the version say so.
 
 | Read | When |
 | --- | --- |
-| [compiler-config.md](compiler-config.md) | Creating or changing a `tsconfig`, upgrading TypeScript, an error about an option, several projects in one repository |
+| [compiler-config.md](compiler-config.md) | Creating or changing a `tsconfig`, an error about an option, several projects in one repository |
+| [upgrading.md](upgrading.md) | Upgrading TypeScript, an option reported as removed |
 | [type-design.md](type-design.md) | Modelling data: unions, closed sets, optional fields, readonly, brands, `satisfies`, interface or type |
 | [escape-hatches.md](escape-hatches.md) | `any`, `unknown`, casts, `!`, suppression comments, narrowing, a compile error that seems to need a cast |
 | [functions-and-generics.md](functions-and-generics.md) | Signatures, overloads, generic parameters, inference, type-level code |

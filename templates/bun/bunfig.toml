@@ -1,7 +1,7 @@
 # Template: bunfig.toml for an application. Copy to the project root.
 # Edit the block marked SUBJECT. Every key below works in Bun 1.5; Bun ignores
 # unknown keys without a warning, so check a new key in the documentation.
-# Reading: references/bun/runtime.md, packages.md, supply-chain.md, testing.md
+# Reading: references/bun/environment.md, packages.md, supply-chain.md, testing.md
 
 [install]
 # A missing `bun install` or a typo in an import fails instead of pulling

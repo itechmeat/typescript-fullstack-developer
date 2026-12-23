@@ -128,6 +128,9 @@ minimumReleaseAgeExcludes = ["@myorg/internal"]
    from `node_modules`; review macro files in the project like any build
    script ([bundler.md](bundler.md)).
 
+5. **A skill, a plugin or an MCP server** is code from outside as well:
+   `references/security/skills-and-tools.md`.
+
 ## Default settings for a project
 
 `templates/bun/bunfig.toml` holds these defaults:

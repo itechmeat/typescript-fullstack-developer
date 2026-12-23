@@ -136,7 +136,8 @@ requirement and one check seen failing is the method at its smallest.
 | --- | --- |
 | [spec-driven.md](spec-driven.md) | Writing, reading or changing a specification; a task with no written requirement; a specification that drifted from the code |
 | [domain-modeling.md](domain-modeling.md) | Naming things, drawing module borders, designing the types of a business rule, a glossary |
-| [evidence-and-tests.md](evidence-and-tests.md) | Deciding what proves a requirement, how many tests to write, which tests to keep and which to delete |
+| [evidence-and-tests.md](evidence-and-tests.md) | Deciding what proves a requirement, what example tests are for, what not to write |
+| [test-suite-care.md](test-suite-care.md) | A suite that is too large, which tests to keep and which to delete, reviewing tests |
 | [change-loop.md](change-loop.md) | The steps of one change in detail, working with agents and reviewers, the report |
 | [delegation.md](delegation.md) | Splitting work between agents, writing a brief, receiving a result, reading long output, review rounds that end |
 

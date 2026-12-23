@@ -89,7 +89,9 @@ await expect.element(screen.getByRole("button", { name: "Rename" })).toHaveFocus
    for an element without a role (a backdrop).
 3. **Assert the link role** of anything that navigates, so a refactor to
    `render={<a />}` on a button fails a test.
-4. The patterns are the templates' tests:
+4. **axe once per state of the component**, with `document.body` for a
+   popup: `references/accessibility/automated-checks.md`.
+5. The patterns are the templates' tests:
    `templates/shadcn-base-ui/button/Button.browser.test.tsx`,
    `templates/shadcn-base-ui/dialog/Dialog.browser.test.tsx` and
    `templates/shadcn-base-ui/field/Field.browser.test.tsx`.

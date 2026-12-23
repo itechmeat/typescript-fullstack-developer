@@ -74,7 +74,7 @@ Points that are easy to get wrong:
    does not know its configuration.
 
 The layers and the direction of imports are in `apps/api/layers.json`, held by
-the layer check ([../quality-gates/boundaries.md](../quality-gates/boundaries.md)).
+the layer check ([../quality-gates/boundary-check.md](../quality-gates/boundary-check.md)).
 
 ## The client slice
 

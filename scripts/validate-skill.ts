@@ -22,6 +22,8 @@ const DESCRIPTION_MAX = 1024;
 const COMPATIBILITY_MAX = 500;
 const SKILL_BODY_MAX_LINES = 500;
 const RESERVED_WORDS = ["anthropic", "claude"];
+/** An agent ignores any other field, or gives it a meaning that only this agent knows. */
+const FIELDS = ["name", "description", "license", "compatibility", "metadata", "allowed-tools"];
 /** A reference longer than this starts with a table of contents. */
 const CONTENTS_REQUIRED_ABOVE_LINES = 100;
 /** The table of contents must appear within this many lines from the top. */
@@ -30,8 +32,14 @@ const CONTENTS_WITHIN_LINES = 30;
 const MIN_SCENARIOS = 3;
 
 // Conventions of this skill.
-/** The hub stays short. Above this many body lines a warning asks to move text into references. */
-const HUB_WARN_LINES = 150;
+/** Every agent carries the description in every session, so it is shorter than the format allows. */
+const DESCRIPTION_OWN_MAX = 500;
+/** The hub is a list of links that stays in the context for the whole session. */
+const HUB_MAX_BYTES = 6000;
+/** Some agents read only about the first 220 lines of a file, and take them for the whole. */
+const REFERENCE_MAX_LINES = 220;
+/** Two references fit into the 30,000 characters of command output that an agent sees at once. */
+const REFERENCE_MAX_BYTES = 15_000;
 /** Every topic starts with this file. */
 const TOPIC_ENTRY = "overview.md";
 /** Folders that hold one sub-folder per topic. */
@@ -91,6 +99,11 @@ function parseFrontMatter(text: string): { fields: Map<string, string>; body: st
 }
 
 function checkFrontMatter(root: string, fields: Map<string, string>): void {
+  for (const field of fields.keys()) {
+    if (!field.includes(".") && !FIELDS.includes(field)) {
+      errors.push(`SKILL.md: "${field}" is no field of the format`);
+    }
+  }
   const name = fields.get("name") ?? "";
   if (name === "") errors.push("SKILL.md: front matter has no name");
   else {
@@ -112,7 +125,11 @@ function checkFrontMatter(root: string, fields: Map<string, string>): void {
   else {
     if (description.length > DESCRIPTION_MAX) {
       errors.push(
-        `SKILL.md: description has ${description.length} characters, the limit is ${DESCRIPTION_MAX}`,
+        `SKILL.md: description has ${description.length} characters, the limit of the format is ${DESCRIPTION_MAX}`,
+      );
+    } else if (description.length > DESCRIPTION_OWN_MAX) {
+      errors.push(
+        `SKILL.md: description has ${description.length} characters, the limit of this skill is ${DESCRIPTION_OWN_MAX}`,
       );
     }
     if (/<[^>]+>/.test(description)) errors.push("SKILL.md: description holds an XML tag");
@@ -127,14 +144,14 @@ function checkFrontMatter(root: string, fields: Map<string, string>): void {
   if (compatibility !== undefined && compatibility.length > COMPATIBILITY_MAX) {
     errors.push(`SKILL.md: compatibility is longer than ${COMPATIBILITY_MAX} characters`);
   }
-  if (!fields.has("metadata.version")) warnings.push("SKILL.md: metadata has no version");
+  if (!fields.has("metadata.version")) errors.push("SKILL.md: metadata has no version");
 }
 
-/** Markdown link targets and code spans of a file, without fenced code blocks. */
+/** Link targets that a reader sees, and code spans, of a Markdown file without its fenced blocks and comments. */
 function linksAndSpans(text: string): { links: string[]; spans: string[] } {
-  const prose = text.replace(/^```[\s\S]*?^```/gm, "");
-  const links = [...prose.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].flatMap((match) =>
-    match[1] === undefined ? [] : [match[1]],
+  const prose = text.replace(/^```[\s\S]*?^```/gm, "").replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  const links = [...prose.replace(/`[^`\n]+`/g, "``").matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].flatMap(
+    (match) => (match[1] === undefined ? [] : [match[1]]),
   );
   const spans = [...prose.matchAll(/`([^`\n]+)`/g)].flatMap((match) =>
     match[1] === undefined ? [] : [match[1]],
@@ -146,11 +163,11 @@ function isExternal(target: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#");
 }
 
-/** Checks the links of one Markdown file. Returns the skill-relative paths it names. */
-function checkMarkdown(root: string, file: string): Set<string> {
+/** Checks the links of one Markdown file. Returns the skill-relative paths it links, and all that it names. */
+function checkMarkdown(root: string, file: string): { linked: Set<string>; named: Set<string> } {
   const shown = relative(root, file);
   const text = readFileSync(file, "utf8");
-  const named = new Set<string>();
+  const linked = new Set<string>();
   const { links, spans } = linksAndSpans(text);
 
   for (const link of links) {
@@ -164,9 +181,10 @@ function checkMarkdown(root: string, file: string): Set<string> {
     }
     const path = resolve(dirname(file), target);
     if (!existsSync(path)) errors.push(`${shown}: link "${link}" points at a missing file`);
-    else named.add(relative(root, path));
+    else linked.add(relative(root, path));
   }
 
+  const named = new Set(linked);
   // A code span that starts with a bundled folder is a path from the skill root.
   for (const span of spans) {
     if (!TOPIC_DIRS.some((dir) => span.startsWith(`${dir}/`))) continue;
@@ -175,7 +193,7 @@ function checkMarkdown(root: string, file: string): Set<string> {
     if (!existsSync(path)) errors.push(`${shown}: path \`${span}\` does not exist in the skill`);
     else named.add(relative(root, path));
   }
-  return named;
+  return { linked, named };
 }
 
 function checkScenarios(root: string, topic: string): void {
@@ -245,9 +263,11 @@ function main(): number {
     const bodyLines = parsed.body.trimEnd().split("\n").length;
     if (bodyLines > SKILL_BODY_MAX_LINES) {
       errors.push(`SKILL.md: body has ${bodyLines} lines, the limit is ${SKILL_BODY_MAX_LINES}`);
-    } else if (bodyLines > HUB_WARN_LINES) {
-      warnings.push(
-        `SKILL.md: body has ${bodyLines} lines. It is a hub: move text into references`,
+    }
+    const bytes = Buffer.byteLength(skillText);
+    if (bytes > HUB_MAX_BYTES) {
+      errors.push(
+        `SKILL.md: has ${bytes} bytes, the limit is ${HUB_MAX_BYTES}. It is a hub: move text into an overview`,
       );
     }
   }
@@ -276,12 +296,18 @@ function main(): number {
   }
 
   // 3. Links and paths in the hub and in every reference.
-  const namedInHub = checkMarkdown(root, skillFile);
+  const hub = checkMarkdown(root, skillFile);
+  for (const path of hub.named) {
+    if (path.startsWith("references/") && basename(path) !== TOPIC_ENTRY)
+      errors.push(`SKILL.md: links ${path}. The hub links the ${TOPIC_ENTRY} of a topic only`);
+  }
   const namedInTopic = new Map<string, Set<string>>();
   for (const topic of topics) {
     const topicDir = join(root, "references", topic);
     if (!existsSync(join(topicDir, TOPIC_ENTRY)))
       errors.push(`references/${topic}: has no ${TOPIC_ENTRY}`);
+    let linkedInEntry = new Set<string>();
+    const inTopic: string[] = [];
     const named = new Set<string>();
     for (const file of listFiles(topicDir)) {
       const shown = relative(root, file);
@@ -291,16 +317,34 @@ function main(): number {
       }
       if (dirname(file) !== topicDir)
         errors.push(`${shown}: references are not nested inside a topic`);
-      // One level deep: the hub links every reference directly.
-      if (!namedInHub.has(shown)) errors.push(`${shown}: is not linked from SKILL.md`);
-      for (const path of checkMarkdown(root, file)) named.add(path);
-      const lines = readFileSync(file, "utf8").split("\n");
+      inTopic.push(shown);
+      const here = checkMarkdown(root, file);
+      if (basename(file) === TOPIC_ENTRY) linkedInEntry = here.linked;
+      for (const path of here.named) named.add(path);
+      const text = readFileSync(file, "utf8");
+      const lines = text.trimEnd().split("\n");
+      if (lines.length > REFERENCE_MAX_LINES) {
+        errors.push(
+          `${shown}: has ${lines.length} lines, the limit is ${REFERENCE_MAX_LINES}. Move whole sections into a file of their own`,
+        );
+      }
+      const bytes = Buffer.byteLength(text);
+      if (bytes > REFERENCE_MAX_BYTES) {
+        errors.push(`${shown}: has ${bytes} bytes, the limit is ${REFERENCE_MAX_BYTES}`);
+      }
       if (
         lines.length > CONTENTS_REQUIRED_ABOVE_LINES &&
         !lines.slice(0, CONTENTS_WITHIN_LINES).some((line) => /^##\s+Contents\s*$/.test(line))
       ) {
         errors.push(`${shown}: has ${lines.length} lines and no "## Contents" near the top`);
       }
+    }
+    // Two steps and no more: the hub links the entry, the entry links the rest.
+    const entry = `references/${topic}/${TOPIC_ENTRY}`;
+    for (const shown of inTopic) {
+      if (shown === entry) {
+        if (!hub.linked.has(shown)) errors.push(`${shown}: is not linked from SKILL.md`);
+      } else if (!linkedInEntry.has(shown)) errors.push(`${shown}: is not linked from ${entry}`);
     }
     namedInTopic.set(topic, named);
     checkScenarios(root, topic);
@@ -311,7 +355,7 @@ function main(): number {
     for (const topic of subfolders(join(root, dir))) {
       for (const file of listFiles(join(root, dir, topic))) {
         const shown = relative(root, file);
-        if (!namedInHub.has(shown) && !(namedInTopic.get(topic)?.has(shown) ?? false)) {
+        if (!hub.named.has(shown) && !(namedInTopic.get(topic)?.has(shown) ?? false)) {
           errors.push(`${shown}: is named neither in SKILL.md nor in a reference of ${topic}`);
         }
       }

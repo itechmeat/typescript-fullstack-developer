@@ -1,7 +1,7 @@
 /**
  * Template: environment variables, read and checked once at startup.
  *
- * Bun loads `.env` files by itself (references/bun/runtime.md), so no
+ * Bun loads `.env` files by itself (references/bun/environment.md), so no
  * package is needed to read them. What is needed is one place that turns
  * strings into typed values and fails at startup, listing every problem,
  * instead of deep inside a request.
@@ -9,7 +9,7 @@
  * How to adapt: edit the SUBJECT block. Keep `readEnv` pure (it takes the
  * source as an argument) so tests pass their own values.
  *
- * Reading: references/bun/runtime.md
+ * Reading: references/bun/environment.md
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error";

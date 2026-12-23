@@ -5,7 +5,7 @@
  *
  *   bun env-files.ts [--root <dir>] [--node-env <value> | --test] [--json]
  *
- * The rules it applies (Bun 1.5, references/bun/runtime.md): files are read
+ * The rules it applies (Bun 1.5, references/bun/environment.md): files are read
  * from the working directory only, in increasing precedence `.env`,
  * `.env.<mode>`, `.env.local` (skipped under `bun test`), `.env.<mode>.local`,
  * where the mode is "production", "test", or "development" for any other

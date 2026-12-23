@@ -114,7 +114,7 @@ What each call undoes, observed in 1.5:
    ones. **Never combine `-u` with `-t` or a file filter that runs only
    part of a file**: Bun keeps only the entries of the tests that ran and
    deletes the others from that `.snap` file, and the next full run fails.
-3. Under `CI` a new snapshot fails the test ([testing.md](testing.md)).
+3. Under `CI` a new snapshot fails the test ([testing-in-ci.md](testing-in-ci.md)).
    An empty `.snap` file is still created: do not commit it alone.
 4. Review a snapshot diff like code. An update accepted without reading it
    turns a regression into the expected value.

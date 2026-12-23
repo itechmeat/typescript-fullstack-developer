@@ -24,7 +24,8 @@ Report a security problem privately: see [`SECURITY.md`](SECURITY.md).
 4. Raise `metadata.version` in `SKILL.md` and add the change to
    [`CHANGELOG.md`](CHANGELOG.md) under the same version.
 5. Run `bun maintenance/check.ts` until it prints `ok`.
-6. Open a pull request. Say what was run to show that a new fact, template
+6. Go through "Before a commit and a push" of `AGENTS.md`.
+7. Open a pull request. Say what was run to show that a new fact, template
    or check is right, and how the check was seen failing.
 
 Contributions are accepted under the [MIT License](LICENSE).
@@ -32,7 +33,7 @@ Contributions are accepted under the [MIT License](LICENSE).
 ## Layout
 
 ```
-SKILL.md                      the router: front matter, how to use, one section per topic
+SKILL.md                      the router: front matter, how to use, one table row per topic
 AGENTS.md                     the conditions every change of the skill must meet
 references/<topic>/           the rules of a topic, starting with overview.md
 templates/<topic>/            files to copy into a project and adapt; code templates pass as copied
@@ -44,6 +45,10 @@ tests/                        laws and controls for the scripts of the skill its
 maintenance/check.ts          runs every check of the repository
 maintenance/tools.json        every tool the skill speaks about, with the version it was checked against
 maintenance/check-versions.ts compares that list with the newest releases and with the skill
+maintenance/moved-text.ts     shows that a split of references lost no line
+maintenance/check-powers.ts   compares assets/security/script-powers.json with the code of the scripts
+maintenance/check-docs.ts     compares README.md, CHANGELOG.md and the other documents with the repository
+maintenance/checksums.ts      prints the checksums of a release and compares a copy with them
 ```
 
 `tests/` and `maintenance/` are for maintainers. `SKILL.md` links neither,
@@ -67,31 +72,33 @@ from assets that are used unchanged, and `evals/` for scenarios.
 
 1. Choose a short lowercase name with hyphens, for example `react`.
 2. Create `references/<topic>/overview.md`. It says when the topic applies,
-   gives the rules that always hold, and points at the other files of the
-   folder.
+   gives the rules that always hold, and links every other file of the
+   folder with the case it is for.
 3. Add more reference files, one subject each. A file above 100 lines
-   starts with a `## Contents` list.
+   starts with a `## Contents` list. 220 lines and 15,000 bytes are the
+   limit.
 4. Add templates, assets and scripts in the folders of the same topic name
    where they save work. Every code template must pass as copied. Every script
    prints its usage with `--help`, names its exit codes and handles its
    own errors.
-5. Add an entry for the topic to `SKILL.md` under `## Topics`: a heading,
-   one line of intent, "Use it when", and "Read first" with the overview,
-   followed by a link to every other reference. No blank lines inside an
-   entry.
-   The overview of the topic names every template, script and asset in a
-   table "Tools of this topic". The hub holds no such tables: it stays
-   under 150 lines.
-6. Extend the description in the front matter when the topic brings new
-   trigger words. It has a limit of 1024 characters.
+5. Add one row for the topic to the table in `SKILL.md`: a link to the
+   overview and a short phrase that says when to open it. Nothing else goes
+   there. The overview of the topic names every template, script and asset
+   in a table "Tools of this topic".
+6. Change the description in the front matter only when the topic brings a
+   main tool or a kind of work that nothing there covers yet. The section
+   "The hub is compact" of `AGENTS.md` has the limits and the reasons.
 7. Add at least three scenarios to `evals/<topic>/scenarios.json`.
-8. Run the validator until it prints `ok`.
+8. Add the row of the topic to `README.md`, its tools to
+   `maintenance/tools.json`, and each script that does more than read and print
+   to `assets/security/script-powers.json`.
+9. Run `bun maintenance/check.ts` until it prints `ok`.
 
 ## Conventions
 
 - The hub stays short. Rules go into references, never into `SKILL.md`.
-- Every reference is linked from `SKILL.md` directly. References may link
-  to each other, but none is reachable only through another one.
+- `SKILL.md` links the overview of every topic and no other reference. The
+  overview links every other reference of its topic.
 - In a reference, link a neighbour as `[name.md](name.md)` and name a
   bundled file by its path from the skill root in a code span, such as
   `templates/<topic>/file.ts`.
@@ -116,14 +123,16 @@ bun maintenance/check.ts
 
 It creates a temporary project with the versions of `maintenance/tools.json`
 and runs these parts at the same time: the structure of the skill, the
-stated tool versions, the formatter and the linter with the configuration
+stated tool versions, the powers of the scripts, signs of hidden code, the
+documents against the repository, the formatter and the linter with the configuration
 the skill ships, the type check, and the laws of the scripts. Exit code 0
 means every part passed.
 
 The structure alone is quick to check with `bun scripts/validate-skill.ts`.
 It checks the front matter limits, that the name equals the folder name, the
-length of the hub, that every reference sits in a topic folder and is linked
-from the hub, that every link and path resolves, that long references have a
+length of the description and the size of the hub, that the hub links every
+overview and every overview the other references of its topic, that every link
+and path resolves, the size of every reference, that long references have a
 contents list, that no bundled file is unnamed, and that each topic has
 scenarios. Exit code 0 means no error.
 
@@ -183,7 +192,33 @@ When a tool has a newer release:
 A new tool that a topic starts to speak about gets its entry in the same
 change. A package that a template or a reference installs or imports,
 and an action that a workflow uses, is a finding while the list does not
-have it.
+have it, and so is a topic that uses a tool whose entry does not name it.
+
+## What the scripts can do
+
+`assets/security/script-powers.json` names every script that writes, starts
+programs, uses the network, loads code of the project or reads the
+environment, with the reason. A user reads it before the first run, so it must
+be true: `maintenance/check-powers.ts` compares it with the code. A script gets
+the fewest powers that do the work. `scripts/security/skill-audit.ts` runs over
+the skill itself: a sign in it is removed, not explained.
+
+## Making a release
+
+1. The steps of "Before a commit and a push" in `AGENTS.md` are done, and the
+   change is on `main` with green checks.
+2. `commit=$(git rev-parse HEAD)`. It is the commit whose checks are green
+   (`gh run list --commit "$commit"`), and after `git fetch` it is on
+   `origin/main`.
+3. `bun maintenance/checksums.ts > ../SHA256SUMS` in the clean tree of it.
+4. `gh release create v<version> ../SHA256SUMS --target "$commit" --notes-file <notes>`
+   with the entry of `CHANGELOG.md`. The full commit and not `main`: a push in
+   between would give the release other files than the list. Attach the file in
+   this command: releases are immutable, and nothing can be added afterwards.
+5. Download the release and compare it: `git clone` at the tag,
+   `gh release download`, `checksums.ts --verify`.
+
+History on `main` and the tags `v*` cannot be rewritten or deleted.
 
 ## The skill checks itself by its own method
 

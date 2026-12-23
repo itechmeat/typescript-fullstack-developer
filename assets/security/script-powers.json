@@ -1,0 +1,112 @@
+{
+  "about": "Every program under scripts/ that does more than read files and print. maintenance/check-powers.ts compares this list with the code.",
+  "powers": {
+    "writes": "creates, changes or deletes files",
+    "starts": "starts other programs",
+    "network": "sends requests",
+    "loads": "imports code of the project, which runs",
+    "environment": "reads environment variables"
+  },
+  "scripts": {
+    "accessibility/page-audit.ts": {
+      "powers": ["network", "loads"],
+      "why": "Opens the pages you name in a browser, with the Playwright of the project."
+    },
+    "architecture/decision-check.ts": {
+      "powers": ["starts"],
+      "why": "Starts git to read the base branch."
+    },
+    "architecture/scaffold.ts": {
+      "powers": ["writes"],
+      "why": "Writes the new workspace into the folder of --out."
+    },
+    "auth/auth-probe.ts": {
+      "powers": ["loads"],
+      "why": "Loads the app you name and sends it requests in the same process."
+    },
+    "bun/env-files.ts": {
+      "powers": ["environment"],
+      "why": "Reads NODE_ENV to say which .env files Bun would load."
+    },
+    "css/module-types.ts": {
+      "powers": ["writes"],
+      "why": "Writes declaration files next to the CSS modules, with --write."
+    },
+    "database/migration-audit.ts": {
+      "powers": ["starts"],
+      "why": "Starts git to read the base branch."
+    },
+    "database/schema-drift.ts": {
+      "powers": ["writes", "starts", "loads", "environment"],
+      "why": "Loads the Drizzle configuration and starts the project's drizzle-kit on a copy in a temporary folder; the kit gets the environment."
+    },
+    "formal-verification/drift-lock.ts": {
+      "powers": ["writes", "starts"],
+      "why": "Starts git and, with --confirm, the command of the registry; then writes the new digest into the registry."
+    },
+    "formal-verification/verify-models.ts": {
+      "powers": ["writes", "starts"],
+      "why": "Starts java and the project's quint; writes traces of violations and a temporary folder."
+    },
+    "formal-verification/weakening-scan.ts": {
+      "powers": ["starts"],
+      "why": "Starts git to read the base branch."
+    },
+    "hono/app-probe.ts": {
+      "powers": ["loads"],
+      "why": "Loads the app you name and sends it requests in the same process."
+    },
+    "lint-format/format-changed.ts": {
+      "powers": ["starts"],
+      "why": "Starts git and the project's oxfmt and oxlint, which rewrite files with --write."
+    },
+    "lint-format/lint-setup-audit.ts": {
+      "powers": ["starts"],
+      "why": "Starts the project's oxlint to print its configuration."
+    },
+    "lint-format/rule-adoption.ts": {
+      "powers": ["starts"],
+      "why": "Starts the project's oxlint to count findings."
+    },
+    "lint-format/suppression-scan.ts": {
+      "powers": ["starts"],
+      "why": "Starts git to read the base branch."
+    },
+    "methodology/mutation-sample.ts": {
+      "powers": ["writes", "starts"],
+      "why": "Edits the file of --file and restores it after each run of the command of --test."
+    },
+    "pwa/placeholder-images.ts": {
+      "powers": ["writes", "loads"],
+      "why": "Loads the manifest module; writes missing images, with --write."
+    },
+    "react/compiler-report.ts": {
+      "powers": ["loads"],
+      "why": "Loads the Babel and the React Compiler of the project."
+    },
+    "routing/fallback-check.ts": {
+      "powers": ["network"],
+      "why": "Sends GET requests to the server you name."
+    },
+    "shadcn-base-ui/upgrade-check.ts": {
+      "powers": ["network"],
+      "why": "Reads the npm registry and the release notes of the library."
+    },
+    "typescript/escape-hatch-scan.ts": {
+      "powers": ["writes"],
+      "why": "Writes the baseline file: with --update, and when a count went down."
+    },
+    "typescript/tsconfig-audit.ts": {
+      "powers": ["starts"],
+      "why": "Starts the project's tsc to print the effective configuration."
+    },
+    "vite/bundle-leak-scan.ts": {
+      "powers": ["environment"],
+      "why": "Reads the values of the variables whose leak it looks for; it prints names, not values."
+    },
+    "zod/contract-diff.ts": {
+      "powers": ["writes", "loads"],
+      "why": "Loads the module you name and the project's Zod; writes the file of --out."
+    }
+  }
+}

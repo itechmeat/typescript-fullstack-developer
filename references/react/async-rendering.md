@@ -163,10 +163,7 @@ effects. Stable since 19.2.
 
 ## View transitions
 
-`<ViewTransition>` (stable since 19.3, DOM only) animates its children
-with the browser's View Transition API when they enter, exit or change
-in an update that is a transition, a Suspense reveal or a deferred value.
-Urgent updates do not animate. `addTransitionType("next")` inside
-`startTransition` lets CSS pick a different animation per cause. Keep
-animations short, respect `prefers-reduced-motion` in the CSS, and never
-use one to cover a slow render.
+`<ViewTransition>` (stable since 19.3, DOM only) animates its children when
+they enter, exit or change in a transition. Never use one to cover a slow
+render. Placement, shared elements, the router and the cost for the user:
+[view-transitions.md](view-transitions.md).

@@ -153,6 +153,7 @@ covers how to write the CSS itself.
 | Transitions, `@starting-style`, view transitions, scroll-driven animations, reduced motion | [motion.md](motion.md) |
 | `<dialog>`, popover, invokers, `<details>`, select, form controls, anchor positioning | [native-elements.md](native-elements.md) |
 | Baseline, `@supports`, fallbacks, checking support | [progressive-enhancement.md](progressive-enhancement.md) |
+| Overlays that scroll, gestures, fields and edges on a phone | [touch-and-scroll.md](touch-and-scroll.md) |
 | Containment, `content-visibility`, layout cost, critical and unused CSS, print | [performance.md](performance.md) |
 | Focus, contrast, target size, motion, zoom and reflow, forced colours | [accessibility.md](accessibility.md) |
 | Vite target and lowering, Oxfmt, the audit, typed CSS Modules, reviewing a stylesheet | [tooling.md](tooling.md) |

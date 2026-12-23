@@ -21,6 +21,8 @@
  *   unlisted      a template or a reference installs, pins or imports a
  *                 package, or a workflow uses an action, that the list
  *                 does not have: nobody would see its next release
+ *   untold        a topic installs, pins or imports a tool whose entry does not
+ *                 name the topic: the next upgrade would pass it by
  *   unknown       the source could not be asked for this tool
  *   broken        the list itself is wrong: a topic that does not exist,
  *                 a version that is not a version, an entry of
@@ -37,8 +39,8 @@
  * Exit codes:
  *   0  every tool is at its newest release and the skill states no other
  *      version
- *   1  at least one finding of the kinds newer, inconsistent, unlisted or
- *      broken
+ *   1  at least one finding of the kinds newer, inconsistent, unlisted,
+ *      untold or broken
  *   2  input error, or the registry could not be reached for some tool
  *
  * Needs Bun and, without --offline, network access. GITHUB_TOKEN is used
@@ -81,7 +83,7 @@ interface Tool {
 type Source = "npm" | "node-lts" | "github";
 
 interface Finding {
-  readonly kind: "newer" | "inconsistent" | "unlisted" | "unknown" | "broken";
+  readonly kind: "newer" | "inconsistent" | "unlisted" | "untold" | "unknown" | "broken";
   readonly tool: string;
   readonly detail: string;
   readonly topics?: readonly string[];
@@ -251,12 +253,14 @@ function dependenciesOf(value: unknown): string[] {
   return found;
 }
 
-/** Everything the skill makes a project install or use, with one place for each. */
-function usedPackages(files: readonly string[]): Map<string, string> {
-  const used = new Map<string, string>();
+/** Everything the skill makes a project install or use, with the places. */
+function usedPackages(files: readonly string[]): Map<string, string[]> {
+  const used = new Map<string, string[]>();
   const add = (name: string, file: string) => {
-    if (BUILT_IN.has(name) || name.startsWith(LOCAL_SCOPE) || used.has(name)) return;
-    used.set(name, relative(ROOT, file));
+    if (BUILT_IN.has(name) || name.startsWith(LOCAL_SCOPE)) return;
+    const places = used.get(name) ?? [];
+    if (places.length === 0) used.set(name, places);
+    places.push(relative(ROOT, file));
   };
   for (const file of files) {
     const text = readFileSync(file, "utf8");
@@ -383,12 +387,24 @@ async function main(): Promise<number> {
     const listed = new Set(tools.flatMap((tool) => [tool.package, ...tool.companions]));
     const used = usedPackages(files);
     if (used.size === 0) throw new InputError("no template installs or imports a package");
-    for (const [name, place] of used) {
+    for (const [name, places] of used) {
+      const owner = tools.find((tool) => [tool.package, ...tool.companions].includes(name));
+      const told = new Set(owner?.topics);
+      for (const place of owner === undefined ? [] : places) {
+        const topic = /^(?:references|templates)\/([^/]+)\//.exec(place)?.[1];
+        if (topic === undefined || told.has(topic)) continue;
+        told.add(topic);
+        findings.push({
+          kind: "untold",
+          tool: name,
+          detail: `${place} uses it, its topics do not name ${topic}`,
+        });
+      }
       if (!listed.has(name))
         findings.push({
           kind: "unlisted",
           tool: name,
-          detail: `${place} uses it, maintenance/tools.json does not have it`,
+          detail: `${places[0]} uses it, maintenance/tools.json does not have it`,
         });
     }
   }

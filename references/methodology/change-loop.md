@@ -88,7 +88,7 @@ its bug.
 - A rewrite of a whole component is compared with the old version on
   generated input. What is compared, every published state or only the
   last one, is decided first:
-  [../formal-verification/stateful-and-races.md](../formal-verification/stateful-and-races.md).
+  [../formal-verification/rewrites.md](../formal-verification/rewrites.md).
 - Refactoring is also where the types get better: after the behaviour
   works, ask which of the example tests could become a type or a law, and
   replace them.

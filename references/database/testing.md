@@ -78,10 +78,11 @@ afterAll(() => client.close());
 2. It is one connection. Tests of locks between sessions, pool limits or
    `lock_timeout` need a real server; say that they were not run.
 3. To test through the production driver (`Bun.SQL`),
-   `@electric-sql/pglite-socket` 0.3.4 serves the instance on a local port
-   (run). It is one session shared by every client: pass `prepare: false`
-   to `new SQL(...)`, or a second client fails with "prepared statement
-   ... already exists" (run).
+   `@electric-sql/pglite-socket` 0.3.5 serves the instance on a local port
+   (run). It takes one client at a time: a second one that connects while the
+   first is open fails, unless `maxConnections` is raised (run). It is one
+   session shared by every client: pass `prepare: false` to `new SQL(...)`, or
+   a second client fails with "prepared statement ... already exists" (run).
 4. Errors carry the SQLSTATE in `cause.code` on PGlite and in
    `cause.errno` on `Bun.SQL` ([postgres.md](postgres.md)): test error
    mapping on the driver of production.

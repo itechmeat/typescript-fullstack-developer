@@ -11,6 +11,8 @@ Templates that run as copied:
 When the statement is about several actors, crashes or retries, a model is
 owed: read [protocol-models.md](protocol-models.md).
 
+Comparing a rewrite with the old version is in [rewrites.md](rewrites.md).
+
 ## Contents
 
 - Model-based testing in one paragraph
@@ -22,7 +24,6 @@ owed: read [protocol-models.md](protocol-models.md).
 - What to wrap, what to await
 - Reading a failure
 - React components and hooks
-- Comparing a rewrite with the old version
 - Limits
 
 ## Model-based testing in one paragraph
@@ -188,43 +189,6 @@ The same two tools apply, with the component as the subject:
 
 Keep the logic in plain functions where possible. A law over a reducer is
 cheaper and stronger than the same law through a rendered tree.
-
-## Comparing a rewrite with the old version
-
-When a component is rewritten and must behave as before, the old version is
-the model: run both on the same generated operations and compare. Decide
-first **what** is compared, and write it into the statement:
-
-| Compared | Choose it when | What it does not see |
-| --- | --- | --- |
-| Every published state, in order | Someone sees or reacts to each one: a rendered value, a store with subscribers, a stream of events | Nothing between two publications |
-| Only the final state | The states on the way are not observable, or the contract lets them differ (batching, fewer updates) | A flash of a wrong value on the way |
-
-The two give different answers. A cart that publishes a total of 0 before
-each new total agrees with the old cart in the final state and differs in
-the published ones:
-
-```ts
-function framesOf(create: () => Cart, prices: readonly number[]): number[] {
-  const cart = create();
-  const frames: number[] = [];
-  cart.subscribe((total) => frames.push(total));
-  for (const price of prices) cart.add(price);
-  return frames;
-}
-
-const sameFrames = (before: () => Cart, after: () => Cart) =>
-  fc.property(fc.array(fc.integer({ min: 1, max: 9 })), (prices) => {
-    expect(framesOf(after, prices)).toEqual(framesOf(before, prices));
-  });
-```
-
-- Start with every published state. Going down to the final state is a
-  decision about the contract, with its reason, not a way to get a pass.
-- The old version is a source only for "as before". A bug it has is copied
-  by this law: put known bugs into the statement as exceptions.
-- Remove the comparison together with the old version. What must keep
-  holding stays as laws of its own.
 
 ## Limits
 

@@ -125,6 +125,8 @@ no "before" state to transition from. `@starting-style` gives it one, and
 ## View transitions
 
 A view transition animates from a snapshot of the old view to the new one.
+In React it is started by React or by the router:
+`references/react/view-transitions.md`.
 
 1. **Within a page**: `document.startViewTransition(() => update())`, where
    `update` changes the DOM synchronously or returns a promise. It is a

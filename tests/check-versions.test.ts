@@ -98,6 +98,17 @@ test("a companion counts as listed, and its stated version must be the one of th
   expect(other.code).toBe(1);
 });
 
+test("a topic that uses a tool stands in its entry", () => {
+  const files = {
+    "references/other/overview.md": "# Other\n",
+    "templates/other/main.ts": 'import { z } from "zod";\n',
+  };
+  const lacking = run(files, [zod]);
+  expect(lacking.output).toContain("its topics do not name other");
+  expect(lacking.code).toBe(1);
+  expect(run(files, [{ ...zod, topics: ["demo", "other"] }]).code).toBe(0);
+});
+
 test("text that is no use of a package is not reported", () => {
   const files = {
     "references/demo/prose.md": "Run `bun add something` when needed.\nbun add <package>\n",

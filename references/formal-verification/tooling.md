@@ -120,7 +120,7 @@ the files the checker wrote (Oxfmt 0.84.0).
 | A control is PASS | The rule under test is not what protects the statement | Rethink the rule or the statement |
 | A scripted run fails at random | The run uses steps that pick arguments with `nondet` | Name the arguments in the run |
 | A law fails only sometimes | A real counterexample that is rare | Replay it with the printed seed and path |
-| A seeded fault is not caught | The generator or the sequences are too weak | See [property-testing.md](property-testing.md) |
+| A seeded fault is not caught | The generator or the sequences are too weak | See [generators.md](generators.md) |
 | A property test passes instantly whatever the code | `fc.assert` is not awaited | Add `await` |
 
 ## Other tools

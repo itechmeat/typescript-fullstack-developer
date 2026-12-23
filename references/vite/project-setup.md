@@ -18,7 +18,7 @@ are checked. Checked against Vite 8.4.5, `create-vite` 9.4.2, Vitest 5.1.2,
 ## Creating the project
 
 ```bash
-bun create vite@latest web --template react-ts --no-interactive
+bunx create-vite@9.4.2 web --template react-ts --no-interactive
 cd web && bun install
 ```
 

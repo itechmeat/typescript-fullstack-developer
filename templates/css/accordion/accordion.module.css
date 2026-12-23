@@ -66,6 +66,9 @@
       border-inline-end: 2px solid currentColor;
       border-block-end: 2px solid currentColor;
       rotate: 45deg;
+      /* A turned square is wider than its box; without room for the corner
+         the page scrolls sideways in a narrow window. */
+      margin-inline: 0.125em;
       transition: rotate var(--duration-normal) var(--ease-out);
     }
 

@@ -11,6 +11,7 @@ of one level each.
 - Choosing the level
 - The workflow
 - Rules that always apply
+- Which file to read
 - Vocabulary
 - Default layout in a project
 - Limits to state honestly
@@ -119,6 +120,25 @@ unchanged is a defect of the task.
    [change-control.md](change-control.md).
 8. **Bounds are stated.** A model check is a proof up to its bounds. The
    report names them.
+
+## Which file to read
+
+| Task | File |
+| --- | --- |
+| A flow that must never break or run twice: sign-up, payment | [critical-paths.md](critical-paths.md) |
+| A proof must notice that its code changed; run only what a change touches | [drift-lock.md](drift-lock.md) |
+| Write down what must hold, with a seeded fault for each statement | [invariants.md](invariants.md) |
+| Make the wrong program fail to compile | [type-level.md](type-level.md) |
+| A statement "for every input" | [property-testing.md](property-testing.md) |
+| Build the inputs of a law; a seeded fault survives | [generators.md](generators.md) |
+| A sequence of operations, answers that arrive in another order | [stateful-and-races.md](stateful-and-races.md) |
+| Rewritten code must behave as before | [rewrites.md](rewrites.md) |
+| Several actors, retries, crashes, duplicates: a model in Quint | [protocol-models.md](protocol-models.md) |
+| Write or change a `.qnt` file | [model-file.md](model-file.md) |
+| Tie the code to its model | [conformance.md](conformance.md) |
+| Show that a feature works as a whole | [end-to-end-proof.md](end-to-end-proof.md) |
+| A check fails, or a change touches a statement or a test | [change-control.md](change-control.md) |
+| Install the tools, run them, find out why one fails | [tooling.md](tooling.md) |
 
 ## Vocabulary
 

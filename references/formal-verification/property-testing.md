@@ -7,16 +7,16 @@ Template that runs as copied: `templates/formal-verification/property.test.ts`.
 For stateful components and async interleavings, read
 [stateful-and-races.md](stateful-and-races.md).
 
+How to build the inputs is in [generators.md](generators.md).
+
 ## Contents
 
 - Setup
 - The shape of a property test
 - Which law to write
-- Generators
 - The seeded fault
 - Reading a failure and replaying it
 - Run counts and seeds
-- Preconditions
 - Mistakes that make a property worthless
 - Version notes
 
@@ -92,51 +92,6 @@ A single law rarely pins a function down. Sorting is idempotent, and so is
 a function that returns an empty list. Combine an invariant of the output
 (sorted) with conservation (same elements).
 
-## Generators
-
-The generator decides what the law covers. An input it never builds is not
-covered.
-
-- **Cover the domain that the contract names.** `fc.string()` builds
-  printable ASCII, including the empty string and characters that need
-  escaping. When the contract says "any text", ask for full Unicode with
-  `fc.string({ unit: "grapheme" })`.
-- **Make the interesting collisions likely.** Random strings almost never
-  repeat or differ only by case. When the contract is about duplicates,
-  mix a small alphabet into the generator:
-
-  ```ts
-  const tag = fc.oneof(
-    fc.string(),
-    fc.constantFrom("a", "A", " a", "b "),
-  );
-  ```
-
-  A small key space (`fc.constantFrom("a", "b", "c")`) does the same for
-  keys of a cache or a map.
-- **Build valid structured input, do not filter for it.** Compose with
-  `fc.record`, `fc.tuple`, `.map` and `.chain`. A `.filter` that rejects
-  most values slows the run and may hide a whole region.
-- **Build invalid input on purpose** for "no crash" laws: `fc.anything()`,
-  or a valid value with one field replaced.
-- **Check what the generator builds.** Sample it and count the inputs the
-  statement is about:
-
-  ```ts
-  const lists = await fc.sample(tags, { numRuns: 1000, seed: 1 });
-  const withDuplicates = lists.filter((list) => new Set(list).size < list.length);
-  expect(withDuplicates.length).toBeGreaterThan(100);
-  ```
-
-Useful building blocks: `fc.integer({ min, max })`, `fc.nat()`,
-`fc.bigInt()`, `fc.double({ noNaN: true })`, `fc.boolean()`, `fc.string()`,
-`fc.stringMatching(/regex/)`, `fc.constantFrom(...)`, `fc.option(arb)`,
-`fc.array(arb, { minLength, maxLength })`,
-`fc.uniqueArray(arb, { selector })`, `fc.record({ ... })`,
-`fc.tuple(...)`, `fc.oneof(...)`, `fc.shuffledSubarray(list)`,
-`fc.subarray(list)`, `fc.date()`, `fc.uuid()`, `fc.jsonValue()`,
-`fc.anything()`.
-
 ## The seeded fault
 
 Next to each law, keep a copy of the subject with the smallest plausible
@@ -206,16 +161,6 @@ Known cases can also ride along with every run of the property:
 - Do not pin the seed of a law to make an occasional failure go away. An
   occasional failure is a real counterexample: replay it and read it.
 - Lowering `numRuns` is a weakening.
-
-## Preconditions
-
-`fc.pre(condition)` skips a run whose input does not fit. Each use shrinks
-what the law covers.
-
-- Prefer a generator that builds only fitting inputs.
-- Use `fc.pre` only for conditions that depend on several generated values
-  and are cheap to state.
-- Adding `fc.pre` to make a failing law pass is a weakening.
 
 ## Mistakes that make a property worthless
 

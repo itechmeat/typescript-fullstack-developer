@@ -5,7 +5,7 @@
 
 An agent skill for full-stack development in TypeScript. It gives a coding
 agent rules with their reasons, templates that pass their own checks and
-scripts that find what a review misses, for 19 sides of the work: from the
+scripts that find what a review misses, for 21 sides of the work: from the
 compiler options to authentication, migrations and offline use.
 
 It follows the [Agent Skills format](https://agentskills.io/specification),
@@ -36,6 +36,11 @@ npx skills add itechmeat/typescript-fullstack-developer
 The [skills.sh](https://skills.sh) installer finds your agents and puts the
 skill where they read it. The scripts of the skill need [Bun](https://bun.sh).
 
+Nothing has to be run after the install. A copy that asks for it is not this
+skill: `SECURITY.md` says how to compare a copy with the release. What each
+script can do is listed in
+[`assets/security/script-powers.json`](assets/security/script-powers.json).
+
 ## Use
 
 The agent opens the skill by itself when a task fits. You can also name it:
@@ -54,18 +59,20 @@ order, with the migration and the page.
 | `methodology` | Spec-driven, domain-driven and test-driven development, and how much to test |
 | `quality-gates` | Check scripts that fail closed, module boundaries, exceptions and ratchets, the pipeline of checks |
 | `bun` | The runtime, package manager, bundler and test runner |
-| `lint-format` | Oxlint and Oxfmt |
+| `lint-format` | Oxlint and Oxfmt, Git hooks, the move from ESLint and Prettier |
 | `zod` | Schemas and validation at the borders |
-| `hono` | HTTP APIs |
-| `vite` | Front-end tooling |
-| `vitest` | Testing |
-| `react` | User interfaces |
+| `hono` | HTTP APIs: routes, middleware, errors, streaming, the typed client |
+| `vite` | Front-end tooling: dev server, build, plugins, environment variables |
+| `vitest` | Unit and browser tests, mocks, coverage, the size of a suite |
+| `react` | User interfaces: components, state, forms, server data, loading speed, view transitions, dates and numbers for people |
 | `shadcn-base-ui` | Components the shadcn way on Base UI with plain CSS |
 | `pwa` | Progressive web apps: manifest, service worker, offline, push, device capabilities |
-| `css` | Modern CSS: layers, tokens, intrinsic layout, state without scripts, motion, CSS Modules |
+| `css` | Modern CSS: layers, tokens, intrinsic layout, state without scripts, motion, touch, CSS Modules |
+| `accessibility` | WCAG 2.2 AA: patterns that keep the focus, axe in tests, the audit of a running page |
 | `database` | Relational data: schema, queries, migrations, SQLite and Postgres |
 | `routing` | Routes of a client-rendered React application, typed search params, guards |
 | `auth` | Authentication, sessions and authorization across the front end, the API and a PWA |
+| `security` | Input near commands and files, requests to given addresses, secrets, skills from outside |
 | `observability` | Logs, errors, traces and metrics on the server and in the browser |
 | `architecture` | The shape of a system: slices, packages, contracts, decision records, evolution |
 
@@ -80,8 +87,9 @@ project win over the rules of the skill when they disagree.
 
 This is an early version. The scripts and templates are checked by running
 them. The scenarios in `evals/` have not yet been run through an automated
-harness, and real push services, external login providers and browsers other
-than Chromium were not part of the checks.
+harness. Browser checks ran in Chromium, and some of the topic `css` in Firefox
+too. Safari, phones, screen readers, real push services and external login
+providers were not part of the checks.
 
 ## Project
 

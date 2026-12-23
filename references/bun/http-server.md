@@ -1,11 +1,13 @@
 # HTTP server: `Bun.serve`
 
 Read this when writing an HTTP server or API with `Bun.serve`, adding
-routes, handling errors, streaming, serving files, using cookies or CSRF
-tokens, configuring TLS, or shutting a server down cleanly. WebSockets and
+routes, handling errors, configuring TLS, or shutting a server down cleanly. WebSockets and
 `fetch` are in [websockets-and-fetch.md](websockets-and-fetch.md); HTML
 imports and the front end in [fullstack.md](fullstack.md). Facts checked
 on Bun 1.5.0.
+
+Streaming, files, cookies and CSRF tokens are in
+[http-responses.md](http-responses.md).
 
 ## Contents
 
@@ -14,9 +16,6 @@ on Bun 1.5.0.
 - Routes
 - Errors and return values
 - Shutdown
-- Streaming and Server-Sent Events
-- Files and static folders
-- Cookies and CSRF
 - TLS
 - What a framework adds
 - Errors and fixes
@@ -72,7 +71,7 @@ switch development on, and the `development` option wins over both.
 2. Read the mode from `server.development`; `NODE_ENV` is not set by
    `--hot`.
 3. Still set `NODE_ENV=production` when deploying: it picks the `.env`
-   files ([runtime.md](runtime.md)).
+   files ([environment.md](environment.md)).
 
 ## Routes
 
@@ -147,49 +146,6 @@ Bun.serve({
    `server.stop(true)` cuts everything at once (WebSockets close with
    1001): use it in tests.
 4. In a container also run with `--init` ([delivery.md](delivery.md)).
-
-## Streaming and Server-Sent Events
-
-1. A `Response` body may be a `ReadableStream`, an async generator
-   function or any async iterable. Set `Content-Type` yourself: streamed
-   bodies get none.
-2. On client disconnect the generator's `finally` and the stream's
-   `cancel()` run: put cleanup (`clearInterval`, unsubscribe) there.
-3. **Server-Sent Events**: `Content-Type: text/event-stream`,
-   `Cache-Control: no-cache`, frames `data: ...\n\n`, and
-   `server.timeout(req, 0)`, or the stream is cut after about 10 quiet
-   seconds. Send a comment line (`: ping\n\n`) periodically if a proxy
-   also cuts idle streams.
-
-## Files and static folders
-
-1. `new Response(Bun.file(path))` sets the type from the extension, uses
-   `sendfile` and answers range requests (206) by itself.
-2. A `Bun.file()` as a route value adds `Last-Modified` and answers 304. A
-   missing file there falls through to `fetch` or a `/*` route; it is 404
-   only when nothing else matches.
-3. **A directory route serves dotfiles**: `"/static/*": { dir: "./public" }`
-   returned `.env` with status 200. Point `dir` only at a folder that holds
-   public files and nothing else.
-4. A hand-written static handler that joins a request path to a folder
-   allows `../` traversal unless it checks the resolved path starts with
-   the folder.
-5. Uploads: `await req.formData()`, then `await Bun.write(dest, file)`.
-
-## Cookies and CSRF
-
-1. **In `routes` handlers `req.cookies` is a `CookieMap`**; `set` and
-   `delete` are written back as `Set-Cookie` headers automatically. **In
-   `fetch` it is `undefined`**: there use `new Bun.CookieMap(req.headers.get(
-   "cookie") ?? "")` and send `map.toSetCookieHeaders()`.
-2. Cookie defaults: `Path=/; SameSite=Lax`, **not** `HttpOnly` and not
-   `Secure`. Set `httpOnly: true, secure: true` for session cookies.
-3. `Bun.CSRF.generate(secret, { sessionId })` and `Bun.CSRF.verify(token,
-   { secret, sessionId })` (default lifetime 24 hours). **Always pass a
-   shared secret** (the default secret differs per process and dies on
-   restart) **and the session id** (without it a token issued to one user
-   works for every user). `verify` returns `false` for garbage, it does not
-   throw.
 
 ## TLS
 

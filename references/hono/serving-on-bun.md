@@ -1,10 +1,12 @@
-# Serving on Bun: configuration, time budgets, shutdown, static files
+# Serving on Bun: configuration, time budgets, shutdown
 
 Read this when starting the server, reading configuration, giving requests
-a time budget, stopping the server, serving files, reading the client
+a time budget, stopping the server, reading the client
 address, or moving an app between runtimes. Facts checked on Hono 5.0.5,
 `@hono/bun` 1.0.3 and Bun 1.5.0. `Bun.serve` itself is the topic `bun`;
 this file covers how a Hono app meets it.
+
+Static files are in [static-files.md](static-files.md).
 
 ## Contents
 
@@ -14,7 +16,6 @@ this file covers how a Hono app meets it.
 - Time budgets and cancellation
 - Bun's own limits
 - Graceful shutdown
-- Static files
 - Client address
 - Differences between runtimes that bite
 - Errors and fixes
@@ -148,41 +149,6 @@ handed over) is not an open request: wait for it too, within the same
 deadline, before the database is closed (`main.ts` of the topic
 `observability`). Keep the grace period below the time
 the process manager waits before it kills (often 10 to 30 s).
-
-## Static files
-
-`serveStatic` from `@hono/bun` (it moved out of `hono` in version 5).
-
-```ts
-app.use("/assets/*", serveStatic({ root: "./public", rewriteRequestPath: (p) => p.replace(/^\/assets/, "") }));
-```
-
-1. **`root` is resolved against the working directory of the process,**
-   not against the source file (checked: the same app served the file
-   from one folder and answered 404 from another). Start the server from
-   the project folder, or pass an absolute root built from
-   `import.meta.dir`.
-2. **A missing file calls `next()`** (checked), so the request goes on to
-   later routes and to `notFound`. Register a single-page fallback last:
-   `app.get("*", serveStatic({ path: "./public/index.html" }))`.
-3. Encoded traversal (`/assets/%2e%2e/secret.txt`) is refused with 404
-   (checked).
-4. **Protected files do not belong under the served root.** The
-   documentation warns that a case-insensitive file system (macOS,
-   Windows) serves `/ADMIN/x` for `/admin/x`, while `app.use("/admin/*",
-   auth)` does not match it. Linux was not affected in our check because
-   its file system is case-sensitive; the rule holds for every platform
-   the code may run on.
-5. Options, read in the type definitions of Hono 5.0.5: `root`, `path`,
-   `rewriteRequestPath`, `mimes`, `onFound` (set cache headers there),
-   `onNotFound`, `precompressed` (per the documentation it serves a
-   `.br`, `.zst` or `.gz` file next to the original by `Accept-Encoding`).
-6. `secureHeaders()` sets `Cross-Origin-Resource-Policy: same-origin`,
-   which stops another origin from embedding the files. Set another value
-   on the static route when that is wanted ([security.md](security.md)).
-
-A front end built by Vite and served by the same process is the topic
-`bun` (HTML imports and `routes` of `Bun.serve`) and the topic `vite`.
 
 ## Client address
 

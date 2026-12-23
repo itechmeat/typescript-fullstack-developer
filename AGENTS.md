@@ -10,8 +10,9 @@ must meet.
 
 1. A composite skill: one topic per side of development (the language,
    the runtime, the frameworks, verification), each in its own folders.
-2. `SKILL.md` is a router. It holds the front matter, how to use the
-   skill and one section per topic with links. It holds no rules.
+2. `SKILL.md` is a router, called the hub here. It holds the front matter,
+   how to use the skill and one table row per topic with a link. It holds
+   no rules of a topic. "The hub is compact" below has its conditions.
 3. The rules of a topic live in `references/<topic>/`, starting with
    `overview.md`. Files to copy live in `templates/<topic>/`, static data
    in `assets/<topic>/`, programs in `scripts/<topic>/`, scenarios in
@@ -50,11 +51,20 @@ must meet.
 8. **Scripts are tools.** A script runs under Bun with no install step,
    never prompts, prints usage with `--help`, writes results to stdout and
    diagnostics to stderr, documents its exit codes in its header, and
-   changes nothing unless a flag asks for it.
-9. **Progressive loading.** The hub stays under 150 lines. A reference
-   covers one subject, sits directly in its topic folder, is linked from
-   the hub, and starts with `## Contents` when it is longer than 100
-   lines. No reference is reachable only through another reference.
+   changes nothing unless a flag asks for it. What it can do beyond reading
+   and printing stands in `assets/security/script-powers.json`. Nothing in the
+   skill asks to be run at the install.
+9. **Progressive loading.** An agent pays for a text only when the task
+   needs it: the description in every session, the hub in every task that
+   uses the skill, an overview in a task of its topic, any other reference
+   when the overview sends the agent there. A reference covers one subject,
+   sits directly in its topic folder, is linked from the overview of its
+   topic with the case it is for, and starts with `## Contents` when it is
+   longer than 100 lines. No reference is further than hub, overview, file.
+   It has at most 220 lines and 15,000 bytes, because some agents read only
+   the start of a file and all of them cut a long output. A longer one is
+   split by subject, whole sections at a time, and
+   `bun maintenance/moved-text.ts` shows that no line was lost.
 10. **Topics do not repeat each other.** A subject has one home. Another
     topic links to it instead of restating it.
 11. **Topics meet in one project.** A decision that several topics share
@@ -68,6 +78,40 @@ must meet.
 12. **Plain English.** Short sentences, one word per concept, no
     exclamation marks, a plain hyphen instead of a long dash. Every
     artifact of the repository is in English.
+
+## The hub is compact
+
+`SKILL.md` stays in the context for the rest of the session, and its
+description is in the context of sessions that never use the skill. Every
+sentence there must earn its place.
+
+1. **The description is short and balanced.** At most 500 characters, while
+   the format allows 1024. It says what the skill gives and when to use it,
+   in the words a user would type, with the main case first: agents cut a
+   long description at the end, and some show only its start. It names the
+   main tools and the kinds of work, not every topic and feature.
+2. **The rest of the hub is mostly links.** At most 6000 bytes in the whole
+   file. A topic is one table row: a link to its `overview.md` and a short
+   phrase that says when to open it. The hub links no other reference: the
+   overview has the table that says which file to read for what.
+3. **A link says when, not only what.** "A check about to be weakened"
+   sends an agent to the right file. "Information about gates" does not.
+4. **No filler.** No introduction, no praise, no reasons, no summary of what
+   a topic teaches, no advice an agent follows without being told. A
+   sentence stays only if an agent would do the work worse without it.
+5. **What always holds comes first.** A few steps for using the skill stand
+   above the topics, because an agent may keep only the start of the file
+   when a long session is compacted.
+6. **A new topic costs one row.** When a limit is reached, shorten the text
+   or move it into an overview. The limits are not raised to let a change
+   through.
+7. **A change of wording is tried, not argued.** After a change of the
+   description or of the rows, give a fresh agent a few requests that need
+   the skill without naming it and a few that do not, and look at which
+   files it opened. Compare with the text before the change.
+
+`scripts/validate-skill.ts` checks the limits and the links, and the laws in
+`tests/validate-skill.test.ts` check the script. The rest is judgement.
 
 ## The skill is verified by its own method
 
@@ -126,13 +170,40 @@ rule, wherever a statement can be checked by a program.
    puts the agent under pressure to break a rule of the topic.
 5. `metadata.version` in `SKILL.md` is raised: patch for corrections,
    minor for a new topic, reference, template or script. That field is the
-   only place of the version. `CHANGELOG.md` gets an entry under the same
-   version in the same change.
-6. `README.md` and `CONTRIBUTING.md` still tell the truth: the table of
-   topics, the layout and the commands.
-7. The audits and scans of the other topics were run over the changed
+   only place of the version.
+6. The audits and scans of the other topics were run over the changed
    templates, and one project that merges the changed templates with
    those of the neighbouring topics still passes its checks.
+
+## Before a commit and a push
+
+These steps are mandatory for every commit that changes the skill, and they
+are repeated when a fix comes after them. The texts about the skill go stale
+silently: nobody sees it in the diff of the file that changed.
+
+1. Read the whole difference to the last release
+   (`git diff v<last>` and `git status --short -uall`), not only the last edit.
+   The next steps compare the documents with that list.
+2. `README.md` describes the skill as it is now: the number of topics, what
+   each row of the table covers, the default tools, the install, what was not
+   checked. A topic that learned a new subject gets it into its row.
+3. `CHANGELOG.md` has one entry for the version in `SKILL.md`, dated with the
+   day of the release. It names every new topic, script, template and rule a
+   user will meet, every changed default and every repaired fault, in the
+   group it belongs to. It says what changed for the user, not how the work
+   went, and has nothing that is not in the difference.
+4. The other documents follow the change: `CONTRIBUTING.md` (layout, steps,
+   commands), `SECURITY.md` (scope, how to compare a copy), `AGENTS.md` (the
+   conditions), `MAINTAINERS.md`, the templates in `.github/`, and
+   `assets/security/script-powers.json`.
+5. `bun maintenance/check.ts`, `bun maintenance/check-versions.ts` and
+   `bun maintenance/check-docs.ts --since v<last>` print `ok`. The last one
+   finds a topic, a count, a version, a path or a new program that the
+   documents do not agree with. It cannot tell whether a sentence is true, so
+   it does not replace steps 1 to 4.
+6. The list of files to commit holds nothing private, generated or foreign.
+7. After the push the pipeline is green, and the description of the repository
+   on its hosting page still fits the skill.
 
 ## Keeping the skill true
 

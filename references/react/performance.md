@@ -53,7 +53,7 @@ loops over thousands of objects.
 | One component's own render is long | A heavy calculation or a long list | Fixes 3 and 4 |
 | "Cascading update" entries | An effect that sets state after render | [effects.md](effects.md) |
 | Long tasks in layout or style, not in React | CSS, large DOM, forced layout from reading sizes | Fewer nodes; CSS containment |
-| Time spent waiting on network | Request waterfalls, missing prefetch | [data-fetching.md](data-fetching.md) |
+| Time spent waiting on network | Request waterfalls, missing prefetch | [loading-speed.md](loading-speed.md), [data-fetching.md](data-fetching.md) |
 | Typing lags while results render | Expensive render tied to an urgent update | Fix 5 |
 
 ## Fixes in order
@@ -78,8 +78,8 @@ Try them in this order; stop when the profile is good.
    [async-rendering.md](async-rendering.md)). The input stays responsive
    and the old result stays visible meanwhile.
 6. **Split code** that the first screen does not need with `lazy`, by
-   route or heavy panel; the bundle is the first cost a user pays (the
-   topic `vite` covers chunks).
+   route or heavy panel; the bundle is the first cost a user pays (see
+   [loading-speed.md](loading-speed.md)).
 
 ## What not to do
 

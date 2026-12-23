@@ -48,7 +48,8 @@
         "routing",
         "auth",
         "observability",
-        "architecture"
+        "architecture",
+        "security"
       ],
       "docs": "https://bun.com/docs",
       "otherVersions": [
@@ -84,7 +85,8 @@
         "routing",
         "auth",
         "observability",
-        "architecture"
+        "architecture",
+        "security"
       ],
       "docs": "https://fast-check.dev"
     },
@@ -167,7 +169,8 @@
         "routing",
         "auth",
         "observability",
-        "architecture"
+        "architecture",
+        "vite"
       ],
       "docs": "https://zod.dev",
       "otherVersions": [
@@ -183,7 +186,7 @@
       "package": "hono",
       "version": "5.0.5",
       "names": ["Hono"],
-      "topics": ["hono", "pwa", "routing", "auth", "observability", "architecture"],
+      "topics": ["hono", "pwa", "routing", "auth", "observability", "architecture", "security"],
       "docs": "https://hono.dev/docs"
     },
     {
@@ -266,7 +269,7 @@
       "package": "@vitejs/plugin-react",
       "version": "6.4.0",
       "names": ["`@vitejs/plugin-react`"],
-      "topics": ["vite", "react", "routing", "architecture"],
+      "topics": ["vite", "react", "routing", "architecture", "pwa", "vitest"],
       "docs": "https://github.com/vitejs/vite-plugin-react"
     },
     {
@@ -283,7 +286,9 @@
         "routing",
         "auth",
         "observability",
-        "architecture"
+        "architecture",
+        "accessibility",
+        "css"
       ],
       "docs": "https://vitest.dev",
       "companions": ["@vitest/browser-playwright", "@vitest/coverage-v8", "@vitest/ui"]
@@ -300,16 +305,35 @@
         "routing",
         "auth",
         "observability",
-        "architecture"
+        "architecture",
+        "accessibility"
       ],
       "docs": "https://playwright.dev"
+    },
+    {
+      "name": "axe-core",
+      "package": "axe-core",
+      "version": "4.14.1",
+      "names": ["axe-core"],
+      "topics": ["accessibility"],
+      "docs": "https://github.com/dequelabs/axe-core"
     },
     {
       "name": "vitest-browser-react",
       "package": "vitest-browser-react",
       "version": "2.3.0",
       "names": ["`vitest-browser-react`"],
-      "topics": ["vitest", "react", "routing", "auth", "architecture"],
+      "topics": [
+        "vitest",
+        "react",
+        "routing",
+        "auth",
+        "architecture",
+        "pwa",
+        "accessibility",
+        "css",
+        "shadcn-base-ui"
+      ],
       "docs": "https://vitest.dev/guide/browser"
     },
     {
@@ -326,7 +350,9 @@
         "routing",
         "auth",
         "observability",
-        "architecture"
+        "architecture",
+        "accessibility",
+        "css"
       ],
       "docs": "https://react.dev",
       "otherVersions": [
@@ -343,7 +369,7 @@
       "package": "@types/react",
       "version": "19.3.4",
       "names": ["`@types/react`"],
-      "topics": ["react", "auth", "architecture"],
+      "topics": ["react", "auth", "architecture", "pwa", "shadcn-base-ui"],
       "docs": "https://react.dev/learn/typescript"
     },
     {
@@ -407,8 +433,16 @@
       "package": "@base-ui/react",
       "version": "1.10.0",
       "names": ["`@base-ui/react`", "Base UI"],
-      "topics": ["shadcn-base-ui"],
+      "topics": ["shadcn-base-ui", "vitest"],
       "docs": "https://base-ui.com/react/overview/quick-start"
+    },
+    {
+      "name": "create-vite",
+      "package": "create-vite",
+      "version": "9.4.2",
+      "names": ["create-vite"],
+      "topics": ["vite"],
+      "docs": "https://vite.dev/guide/"
     },
     {
       "name": "shadcn CLI",
@@ -574,7 +608,7 @@
     {
       "name": "PGlite socket",
       "package": "@electric-sql/pglite-socket",
-      "version": "0.3.4",
+      "version": "0.3.5",
       "names": ["`@electric-sql/pglite-socket`"],
       "topics": ["database"],
       "docs": "https://pglite.dev/docs/pglite-socket"
@@ -732,6 +766,23 @@
       "docs": "https://knip.dev"
     },
     {
+      "name": "gitleaks",
+      "package": "gitleaks/gitleaks",
+      "version": "8.30.1",
+      "source": "github",
+      "names": ["gitleaks"],
+      "topics": ["security"],
+      "docs": "https://github.com/gitleaks/gitleaks/releases"
+    },
+    {
+      "name": "DOMPurify",
+      "package": "dompurify",
+      "version": "3.5.2",
+      "names": ["DOMPurify"],
+      "topics": ["security"],
+      "docs": "https://github.com/cure53/DOMPurify/releases"
+    },
+    {
       "name": "Node.js",
       "package": "node",
       "version": "26.15.1",
@@ -778,7 +829,7 @@
       "version": "7.0.1",
       "source": "github",
       "names": ["`actions/checkout`"],
-      "topics": ["bun", "vitest"],
+      "topics": ["bun", "vitest", "lint-format"],
       "docs": "https://github.com/actions/checkout/releases"
     },
     {
@@ -823,7 +874,7 @@
       "version": "2.2.0",
       "source": "github",
       "names": ["`oven-sh/setup-bun`"],
-      "topics": ["bun", "vitest"],
+      "topics": ["bun", "vitest", "lint-format"],
       "docs": "https://github.com/oven-sh/setup-bun/releases"
     }
   ],

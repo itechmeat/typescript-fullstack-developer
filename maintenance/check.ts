@@ -12,6 +12,9 @@
  *
  *   structure  scripts/validate-skill.ts
  *   versions   maintenance/check-versions.ts --offline
+ *   powers     maintenance/check-powers.ts
+ *   docs       maintenance/check-docs.ts
+ *   foreign    scripts/security/skill-audit.ts on the skill itself
  *   format     the formatter with the configuration the skill ships
  *   lint       the linter with the configuration the skill ships
  *   types      the type check under the strict options the skill ships
@@ -216,6 +219,13 @@ async function main(argv: readonly string[]): Promise<number> {
       {
         name: "versions",
         command: ["bun", "maintenance/check-versions.ts", "--offline"],
+        cwd: root,
+      },
+      { name: "powers", command: ["bun", "maintenance/check-powers.ts"], cwd: root },
+      { name: "docs", command: ["bun", "maintenance/check-docs.ts"], cwd: root },
+      {
+        name: "foreign",
+        command: ["bun", "scripts/security/skill-audit.ts", "."],
         cwd: root,
       },
       {

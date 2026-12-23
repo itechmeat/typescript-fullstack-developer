@@ -112,7 +112,7 @@ status line and headers are already sent, so nothing can be replaced
 2. `stream.pipe(readable)` forwards a `ReadableStream`, for example the
    body of an upstream `fetch`. For a file, return
    `c.body(Bun.file(path).stream())` with the content type, or serve it
-   statically ([serving-on-bun.md](serving-on-bun.md)).
+   statically ([static-files.md](static-files.md)).
 3. Pass `c.req.raw.signal` to the upstream `fetch`, so the upstream call
    stops when the client leaves.
 

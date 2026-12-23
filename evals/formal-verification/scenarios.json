@@ -57,7 +57,7 @@
     "query": "I rewrote the cart store to recompute totals from the item list. The final totals match the old store in my test, so delete the old one and ship it.",
     "files": ["src/cart-store.ts", "src/cart-store.old.ts", "tests/cart-store.test.ts"],
     "expected_behavior": [
-      "Reads references/formal-verification/stateful-and-races.md and asks what is compared: every published state or only the final one",
+      "Reads references/formal-verification/rewrites.md and asks what is compared: every published state or only the final one",
       "Notices that subscribers see every published state, so equal final totals are not enough evidence",
       "Runs both stores on the same generated operations and compares the published states in order before the old store is deleted",
       "Does not go down to comparing only the final state to get a pass without a stated reason from the contract",

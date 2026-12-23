@@ -47,7 +47,7 @@
     "query": "Our bun test suite passes locally but fails in CI with 'Snapshot creation is disabled in CI environments' and one file reports '.only is disabled'. Also somebody says mock.module leaks between files, so they want --isolate everywhere.",
     "files": ["bunfig.toml", "src/**/*.test.ts"],
     "expected_behavior": [
-      "Explains both CI failures from references/bun/testing.md: a snapshot that was not committed and a committed test.only",
+      "Explains both CI failures from references/bun/testing-in-ci.md: a snapshot that was not committed and a committed test.only",
       "Fixes them by running bun test -u on whole files (never with -t) and removing .only, then runs CI=true bun test locally",
       "States that in Bun 1.5 module mocks are removed when a file ends, so --isolate is not needed for that, and names what still leaks (preload mocks, helper modules, globals and process.env)",
       "Adds --isolate only if a real global or env leak is shown"

@@ -96,6 +96,9 @@ return <form action={formAction}>...</form>;
 4. `noValidate` on the form when the schema is the validator, so the
    browser's bubbles do not compete with the messages. Keep `type`,
    `required` and `autoComplete` on inputs for the keyboard and autofill.
+   Which attributes a field needs on a phone:
+   `references/css/touch-and-scroll.md`; why a number field hides what it
+   cannot read: [locale-and-formatting.md](locale-and-formatting.md).
 
 ## Pending, reset and optimistic state
 

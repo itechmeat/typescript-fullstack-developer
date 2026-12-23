@@ -159,6 +159,9 @@ cannot be used, and say why.
 | Loading and changing server data, query keys, mutations, prefetching | [data-fetching.md](data-fetching.md) |
 | React Compiler setup, what it changes, skips, directives, manual memoization | [compiler.md](compiler.md) |
 | A slow screen: measuring, the profiler, what to fix first | [performance.md](performance.md) |
+| A page that appears late: chains of requests, heavy parts, what to fetch first | [loading-speed.md](loading-speed.md) |
+| A change of the view that should move: `ViewTransition`, shared elements, direction | [view-transitions.md](view-transitions.md) |
+| Dates, prices, counts, sorting names, number fields | [locale-and-formatting.md](locale-and-formatting.md) |
 | What every component owes to keyboard and screen reader users | [accessibility.md](accessibility.md) |
 | Component tests by behaviour | [testing.md](testing.md) |
 | Server Components, `"use client"`, Server Functions: what a Vite app needs to know | [server-components.md](server-components.md) |

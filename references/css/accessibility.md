@@ -163,6 +163,9 @@ in it.
 
 ## A check before a style is done
 
+`scripts/accessibility/page-audit.ts` (topic `accessibility`) checks the
+first, second and fifth line on a running page; the rest is done by hand.
+
 ```
 - [ ] Tab through: every control shows the ring, nothing focused is hidden
 - [ ] Contrast of every new pair, light and dark

@@ -62,7 +62,7 @@ This folder covers Bun's own behaviour only.
 6. **`.env` files are read from the working directory only**, in the order
    `.env`, `.env.<NODE_ENV>`, `.env.local`, `.env.<NODE_ENV>.local`, and
    `.env.local` is skipped under `bun test`. Start Bun from the project
-   root or pass `--env-file`. See [runtime.md](runtime.md).
+   root or pass `--env-file`. See [environment.md](environment.md).
 7. **Pin the Bun version** in CI, in the container image and in the
    developer setup, and upgrade on purpose. Bun ignores `packageManager`
    and `engines.bun` itself; only CI actions and hosts read them. See
@@ -73,7 +73,7 @@ This folder covers Bun's own behaviour only.
 9. **A test run must be the same locally and in CI.** `bun test` behaves
    differently when `CI` is set (`.only` fails the file, new snapshots fail
    the test). Commit snapshots and remove `.only` before pushing. See
-   [testing.md](testing.md).
+   [testing-in-ci.md](testing-in-ci.md).
 10. **Read a sharp edge before working around it.** Most surprises in Bun
     have a documented cause listed in the "Errors and fixes" table of the
     matching file. A workaround that hides the cause comes back later.
@@ -134,16 +134,20 @@ Use these words with these meanings only.
 
 | Read | When |
 | --- | --- |
-| [runtime.md](runtime.md) | Running files and scripts, flags, watch and hot modes, auto-install, `.env` files, `bunfig.toml`, debugging |
+| [runtime.md](runtime.md) | Running files and scripts, flags, watch and hot modes, auto-install, debugging |
+| [environment.md](environment.md) | `.env` files, `bunfig.toml`, the variables Bun itself reads |
 | [types-and-modules.md](types-and-modules.md) | `bun check`, tsconfig and `@types/bun` for Bun, what the transpiler does, module resolution, import attributes |
 | [node-compat.md](node-compat.md) | Node.js modules and their gaps, Web APIs, migrating from Node, npm or Jest |
-| [packages.md](packages.md) | install, add, update, the lockfile, CI installs, linkers, workspaces, catalogs, overrides, patch, link, publish, registries |
+| [packages.md](packages.md) | install, add, update, the lockfile, CI installs, linkers, workspaces, catalogs, overrides, patch, link |
+| [registries-and-publishing.md](registries-and-publishing.md) | publish, private registries, `.npmrc`, the package cache |
 | [supply-chain.md](supply-chain.md) | Lifecycle scripts and trust, minimum release age, security scanner, `bun audit`, `bunx` and template risks |
-| [testing.md](testing.md) | `bun test`: discovery, configuration, isolation, parallel runs, retries, timeouts, CI behaviour, coverage, reporters |
+| [testing.md](testing.md) | `bun test`: discovery, configuration, isolation, parallel runs, retries, timeouts |
+| [testing-in-ci.md](testing-in-ci.md) | `bun test` under `CI`, coverage, reporters, exit codes |
 | [test-doubles.md](test-doubles.md) | Mocks, spies, module mocks, fake timers and dates, snapshots, DOM tests |
 | [bundler.md](bundler.md) | `bun build` and `Bun.build`, targets, formats, defines and env inlining, loaders, CSS, macros, plugins |
 | [executables.md](executables.md) | `bun build --compile`, `bun compile`, cross-compiling, embedded files, bytecode, config autoloading |
-| [http-server.md](http-server.md) | `Bun.serve`, routes, errors, shutdown, streaming, files, cookies, CSRF, TLS |
+| [http-server.md](http-server.md) | `Bun.serve`, routes, errors, shutdown, TLS |
+| [http-responses.md](http-responses.md) | Streaming, Server-Sent Events, files, cookies, CSRF tokens in `Bun.serve` |
 | [websockets-and-fetch.md](websockets-and-fetch.md) | WebSocket server and client, `fetch` extensions, DNS, TCP and UDP sockets |
 | [files-and-processes.md](files-and-processes.md) | `Bun.file`, `Bun.write`, the shell `Bun.$`, `Bun.spawn`, command-line arguments, signals |
 | [data-and-storage.md](data-and-storage.md) | `bun:sqlite`, `Bun.SQL` for Postgres, MySQL and SQLite, Redis, S3 |

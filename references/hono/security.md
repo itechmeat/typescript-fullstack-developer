@@ -191,6 +191,10 @@ single addresses, CIDR ranges and `*`.
    `app.use("/admin/*", auth)` does not match it. Keep protected files out
    of the served folder.
 
+4. **A guard for requests that the server sends** to an address from a user:
+   `references/security/requests-to-given-addresses.md`. File names from a
+   parameter: `references/security/files.md`.
+
 ## Errors and fixes
 
 | Symptom | Cause | Fix |

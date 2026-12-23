@@ -222,6 +222,13 @@ const ROWS: readonly Row[] = [
     files: { "src/routes/.keep": "", "src/routeTree.gen.ts": "export const routeTree = {};\n" },
   },
   { script: "routing/fallback-check.ts", input: "no origin named", args: [] },
+  { script: "security/skill-audit.ts", input: "empty folder", args: ["."] },
+  {
+    script: "security/skill-audit.ts",
+    input: "folder without a SKILL.md",
+    args: ["."],
+    files: { "readme.md": "x\n" },
+  },
   { script: "shadcn-base-ui/component-audit.ts", input: "empty folder", args: ["."] },
   {
     script: "shadcn-base-ui/component-audit.ts",
@@ -277,9 +284,12 @@ const ROWS: readonly Row[] = [
 
 /** Scripts that read no file, or only explain what they read: no row. */
 const NO_FILE_INPUT: Readonly<Record<string, string>> = {
+  "accessibility/page-audit.ts":
+    "loads pages over HTTP; one that does not load or stays empty exits 2 (run by hand)",
   "architecture/scaffold.ts": "creates a workspace from templates; it scans no input",
   "architecture/source.ts": "a module the architecture scripts import, not a tool",
   "css/css-source.ts": "a module the css scripts import, not a tool",
+  "security/capabilities.ts": "a module the security scripts import, not a tool",
   "css/fluid-scale.ts": "prints a scale from numbers; it reads no file",
   "bun/env-files.ts": "explains which .env files Bun loads; none is a true answer, not a pass",
 };

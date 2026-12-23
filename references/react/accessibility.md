@@ -112,3 +112,6 @@ browser mode.
 3. **Once per feature, use it by keyboard only:** Tab through, operate
    every control with Enter, Space and arrows, open and close every
    dialog, submit with errors. Then with a screen reader on the main path.
+4. **axe in the component test, the audit of a running page, and patterns**
+   for lists that change, tables, toggles and media: the topic
+   `accessibility` (`references/accessibility/overview.md`).

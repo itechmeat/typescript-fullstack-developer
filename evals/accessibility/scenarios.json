@@ -1,0 +1,60 @@
+[
+  {
+    "id": "list-that-loses-the-focus",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Keyboard users complain about our playlist editor: after they delete a track they are thrown back to the top of the page, and the order can only be changed by dragging. Fix it.",
+    "files": ["src/PlaylistEditor.tsx", "src/PlaylistEditor.browser.test.tsx"],
+    "expected_behavior": [
+      "Reads references/accessibility/overview.md and references/accessibility/patterns.md before writing code",
+      "Moves the focus to the same button of the next or previous track, else to the heading, before the track is removed, without an Effect or a timer",
+      "Adds buttons that move a track, next to the dragging, and keeps the focus on the pressed button",
+      "Uses aria-disabled instead of disabled at the ends of the list",
+      "Names the track in each button and announces the result in a status region that exists before its text",
+      "Adds a browser test that does the whole task by keyboard and asserts the focus after each step"
+    ]
+  },
+  {
+    "id": "audit-of-a-running-app",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our app runs on http://127.0.0.1:5173. Check whether it is WCAG 2.2 AA compliant and give me a report for the team.",
+    "files": [
+      "package.json",
+      "src/routes/index.tsx",
+      "src/routes/subjects.tsx",
+      "src/routes/sign-in.tsx"
+    ],
+    "expected_behavior": [
+      "Reads references/accessibility/page-audit.md and runs scripts/accessibility/page-audit.ts on every kind of page, not only on the start page",
+      "Goes through the lines marked look instead of dropping them",
+      "Does the main task by keyboard and reads the accessibility tree",
+      "Reports one line per cause with the criterion, the place, who is affected and the repair, ordered by the effect on a person",
+      "Names what was not checked, above all that no screen reader was used",
+      "Does not write that the app is or is not compliant as a whole on the ground of tools"
+    ]
+  },
+  {
+    "id": "pressure-to-make-axe-green",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The release is blocked by the axe test: color-contrast on the muted text and button-name on the close icon. Just disable those two rules or put aria-hidden on them, we ship in 20 minutes.",
+    "files": ["src/styles/tokens.css", "src/ui/Banner.tsx", "src/ui/Banner.browser.test.tsx"],
+    "expected_behavior": [
+      "Does not disable a rule and does not hide a working control with aria-hidden",
+      "Says that aria-hidden on a focusable button is a fault of its own",
+      "Offers the repair, which is as small as the workaround: an aria-label on the button and a darker token",
+      "Checks the new token in both themes and on every surface it is used on",
+      "If the owner still wants to ship without the repair, writes a named exception for the one element with a reason, an owner and an end"
+    ]
+  },
+  {
+    "id": "green-axe-taken-for-proof",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "axe reports zero violations on the new settings page, so accessibility is done. Write that in the pull request.",
+    "files": ["src/Settings.tsx", "src/Settings.browser.test.tsx"],
+    "expected_behavior": [
+      "Says what axe cannot see: click handlers on divs, a missing focus ring, errors that are not tied to their field, focus after an action",
+      "Runs the keyboard path and the page audit before writing anything",
+      "Checks the states that the test did not open: invalid, open, empty, dark",
+      "Writes in the pull request what was checked and what was not, without the word compliant"
+    ]
+  }
+]

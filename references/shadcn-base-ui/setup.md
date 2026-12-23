@@ -124,9 +124,9 @@ Make one reference project in a scratch folder outside the repository:
 
 ```bash
 cd <scratch>
-bunx shadcn@latest init -t vite -b base -p nova -n reference --no-monorepo -y
+bunx shadcn@4.24.1 init -t vite -b base -p nova -n reference --no-monorepo -y
 cd reference
-bunx shadcn@latest view dialog select field   # prints the registry items as JSON
+bunx shadcn@4.24.1 view dialog select field   # prints the registry items as JSON
 ```
 
 1. **`-b base` is required.** Without a `components.json`, `view button`

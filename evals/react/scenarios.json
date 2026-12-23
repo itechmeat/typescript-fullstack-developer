@@ -77,5 +77,17 @@
       "Implements the save as a mutation called from a form action against the API instead",
       "Names moving to a Server Components setup as an architecture decision for the owner, not part of the task"
     ]
+  },
+  {
+    "id": "animated-detail-page",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "When I click a card in the gallery it should grow into the detail page. We use TanStack Router. I wrapped both in ViewTransition with the same name but nothing happens.",
+    "files": ["src/routes/gallery.tsx", "src/routes/photo.$id.tsx"],
+    "expected_behavior": [
+      "Reads references/react/view-transitions.md",
+      "Says that a navigation of the router does not start ViewTransition and uses viewTransition or defaultViewTransition with view-transition-name in the CSS",
+      "Gives each photo a name that is unique on the page",
+      "Keeps the animation short and stops it for reduced motion"
+    ]
   }
 ]

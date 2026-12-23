@@ -73,7 +73,7 @@ what cannot be checked stays prose.
 | Shapes, states, units, exhaustive handling | Types | The topic typescript |
 | A pattern in one file: a forbidden call, a floating promise | A lint rule | The topic lint-format |
 | Behaviour | Types, a law, a model, an example test | The topics methodology and formal-verification |
-| Which module may import which, cycles, the entry of a module | `scripts/quality-gates/layer-check.ts` | [boundaries.md](boundaries.md) |
+| Which module may import which, cycles, the entry of a module | `scripts/quality-gates/layer-check.ts` | [boundary-check.md](boundary-check.md) |
 | Anything across files that the tools above cannot see: the manifest and the tree agree, every package has its scripts, generated files are current, versions are pinned | A check script of the project | [writing-checks.md](writing-checks.md) |
 | A pattern in source text that no lint rule covers | A scanner | [source-scanners.md](source-scanners.md) |
 | A number that must not get worse: escapes, bundle size, findings of a new rule | A ratchet with a saved baseline | [exceptions-and-ratchets.md](exceptions-and-ratchets.md) |
@@ -101,7 +101,8 @@ code that must itself be right.
 | --- | --- |
 | [writing-checks.md](writing-checks.md) | Writing or reviewing a check script: failing closed, counts, per-item verdicts, canonical comparison, the output contract |
 | [source-scanners.md](source-scanners.md) | A check that reads source code as text: comments and strings, the shapes of an import, false positives |
-| [boundaries.md](boundaries.md) | Layers, ports and adapters, the entry of a module, cycles, the public surface, running the layer check |
+| [boundaries.md](boundaries.md) | Layers, ports and adapters, the entry of a module, cycles, the public surface |
+| [boundary-check.md](boundary-check.md) | Setting up the layer check, reading its result, adopting it in existing code |
 | [exceptions-and-ratchets.md](exceptions-and-ratchets.md) | Adopting a rule in a codebase that breaks it, allow lists, baselines, proving that a gate can fail |
 | [pipeline.md](pipeline.md) | The order of the checks, tiers, the same commands locally and in the build, permissions, speed |
 

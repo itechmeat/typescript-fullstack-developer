@@ -145,6 +145,7 @@ answer is per package: the web app on Vitest, the API on Bun.
 | Pools, isolation, parallel files, concurrent tests, a slow suite | [isolation-and-speed.md](isolation-and-speed.md) |
 | CI runs, reporters, sharding, retries, finding a flaky test | [ci-and-flaky.md](ci-and-flaky.md) |
 | How many tests to write, which to delete, what a good suite looks like | [suite-size.md](suite-size.md) |
+| Redundant, tautological and implementation-coupled tests, and how to find them | [tests-to-remove.md](tests-to-remove.md) |
 
 ## Tools of this topic
 
