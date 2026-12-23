@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-23
+
+### Added
+
+- `methodology`: `existing-project.md` says how to bring the skill into a project that
+  has its own tools, habits and older versions. The README links it.
+
+### Changed
+
+- `SKILL.md`: the versions of the project win too. The agent writes for the installed
+  version and offers an upgrade as a change of its own.
+
 ## [0.3.1] - 2026-12-23
 
 ### Security
@@ -207,6 +219,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.3.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.1.1...v0.2.0

@@ -53,6 +53,18 @@ Use the typescript-fullstack-developer skill. Add an endpoint that cancels an
 order, with the migration and the page.
 ```
 
+## In an existing project
+
+The project wins. Its rules, tools and versions go before the skill, its templates are
+for new parts, and the findings of its scripts are questions. On an older version of a
+tool the agent writes for that version and can help with the upgrade as a separate
+change. To set this up, ask the agent:
+
+```text
+Bring the typescript-fullstack-developer skill into this project: read its
+references/methodology/existing-project.md and propose the lines for our AGENTS.md.
+```
+
 ## Topics
 
 | Topic | Covers |

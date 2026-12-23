@@ -4,16 +4,16 @@ description: 'Working order and traps for full-stack TypeScript (tfd). Use when 
 license: MIT
 compatibility: Scripts need Bun and git. Model checking needs Quint (npm) and Java 17 or newer.
 metadata:
-  version: "0.3.1"
+  version: "0.3.2"
 ---
 
 # TypeScript full-stack developer (tfd)
 
 1. **Look.** Read the code the task names, its callers, and what states its
-   rules: comments, README, tests, configuration. The project's own tools
-   and rules win over this skill.
+   rules: comments, README, tests, configuration. The project's tools,
+   rules and versions win over this skill; offer help with an upgrade separately.
 2. **Check the traps** below. They settle most tasks. Open a topic, one file at a
-   time and to its end, only for a decision or an API they do not settle.
+   time and to its end, only for what they do not settle.
 3. **See it fail.** Reproduce a fault and find its cause before the first edit.
    Measure speed; read the installed declarations of a library.
 4. **Make the smallest change that is right.**
@@ -71,8 +71,7 @@ Read a script's header before you run it. Copy only needed lines of a template.
   `!` and `as` hide the fault.
 - **Tests.** Expect what the rule says, not what the code does: if they differ, tell
   the owner. Test the failed write and the edge of each limit. Break the code once: a
-  test must fail. A check with nothing to check fails; no dummy script. Keep what a
-  property found.
+  test must fail. A check with nothing to check fails; no dummy script.
 - **Dev server.** `allowedHosts: true` or an open origin gives any page the source and
   the proxied API. Name the one host, even if asked for `true`.
 

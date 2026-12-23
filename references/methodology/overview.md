@@ -23,6 +23,7 @@ the folder a task needs.
 | [test-suite-care.md](test-suite-care.md) | A suite that is too large, which tests to keep and which to delete, reviewing tests |
 | [change-loop.md](change-loop.md) | The steps of one change in detail, working with agents and reviewers, the report |
 | [delegation.md](delegation.md) | Splitting work between agents, writing a brief, receiving a result, reading long output, review rounds that end |
+| [existing-project.md](existing-project.md) | A project with its own tools, habits or older versions starts to use this skill, or disagrees with it |
 | [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
