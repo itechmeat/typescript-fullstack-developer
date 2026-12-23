@@ -116,8 +116,11 @@ cleanup returned from the first `beforeEach`, and `onTestFinished`:
 
 ```
 beforeEach 1, beforeEach 2, test, afterEach 2, afterEach 1,
-cleanup of beforeEach 1, onTestFinished, fixture cleanups
+cleanup of beforeEach 1, cleanup of test fixtures, onTestFinished
 ```
+
+Fixtures with the scope `file` or `worker` are cleaned up later, after the tests that
+use them.
 
 1. `afterEach` hooks run in reverse order of declaration
    (`sequence.hooks: "stack"`, the default).

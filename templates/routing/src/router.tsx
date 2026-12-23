@@ -22,7 +22,7 @@
  *
  * SUBJECT: the context, when loaders need more than the query client.
  * Reading: references/routing/setup-and-files.md
- * Checked against @tanstack/react-router 1.171.0.
+ * Checked against @tanstack/react-router 1.172.1.
  */
 
 import type { QueryClient } from "@tanstack/react-query";

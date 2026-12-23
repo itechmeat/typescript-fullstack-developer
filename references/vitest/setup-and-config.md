@@ -88,7 +88,7 @@ bun add -d @vitest/browser-playwright playwright vitest-browser-react  # compone
    | --- | --- |
    | `restoreMocks: true` | A `vi.spyOn` spy is otherwise still active in the next test |
    | `unstubEnvs: true`, `unstubGlobals: true` | `vi.stubEnv` and `vi.stubGlobal` otherwise last until the file ends |
-   | `expect: { requireAssertions: true }` | A test without an assertion fails instead of passing. Config only: the CLI flag `--expect.requireAssertions` had no effect in 5.1.2. Only `expect` counts: a fast-check property with a boolean predicate fails with "expected any number of assertion, but got none"; write the predicate with `expect` inside |
+   | `expect: { requireAssertions: true }` | A test without an assertion fails instead of passing. The CLI flag `--expect.requireAssertions` works as well (5.1.2); the config holds for every run. Only `expect` counts: a fast-check property with a boolean predicate fails with "expected any number of assertion, but got none"; write the predicate with `expect` inside |
    | `process.env.TZ = "UTC"` at the top | Dates format the same on every machine |
    | `coverage.include` | Untested files count in the total |
 

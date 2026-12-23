@@ -3,8 +3,14 @@
 Read this when writing or reviewing a program that verifies a rule of the
 repository and returns a verdict.
 
-Start from `templates/quality-gates/check.ts`. Its `run` function carries
-the first section of this file, so a check built on it cannot pass empty.
+**Size first.** A rule of one project ("every package has a test script") is
+one file of about fifty lines, one entry in `scripts` and one step in the
+pipeline: start from `templates/quality-gates/small-check.ts`. Only when a
+program reads the findings, or several rules share one run, start from
+`templates/quality-gates/check.ts`, which has reasons, `--json` and tests. The
+sections "The output contract" and "A check is code: test it" are for that one;
+the small one is proven by breaking the rule once and seeing it red. Neither may
+pass empty.
 
 ## Contents
 

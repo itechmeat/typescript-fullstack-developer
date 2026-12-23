@@ -100,13 +100,22 @@ Rules:
 
 1. Never `z.coerce.boolean()` on text. Use `z.stringbool()`: it accepts
    `true/false, 1/0, yes/no, on/off, y/n, enabled/disabled` in any case
-   and refuses everything else, including `""`.
+   and refuses everything else, including `""` and a missing key.
+   `z.coerce.boolean()` reads `""`, and `undefined` given under the key, as
+   `false` (run), so a plain exchange of the two stops a deployment that has
+   `DEBUG=` or a schema fed with `{ DEBUG: process.env.DEBUG }`.
+   Write `z.stringbool().default(false)` there. A repair of one variable
+   leaves the schemas of the others as they are.
 2. `z.coerce.number()` is acceptable only when the input is never empty
    and hex or exponent forms are acceptable. Prefer the parse below.
 3. Never `z.coerce.date()` on input from outside. Use `z.iso.datetime()`
    or `z.iso.date()` and, if a `Date` is needed, a codec
    ([refinements-transforms-codecs.md](refinements-transforms-codecs.md)).
 4. `z.compile` does not compile `z.coerce` schemas.
+5. An environment variable written as `NAME=` is `""` and not missing:
+   `z.stringbool().default(false)` refuses it, and `z.coerce.number()` makes it 0
+   (run). Drop the empty ones before the parse, as `templates/zod/env.ts` does,
+   so that a deployment with `DEBUG=` still starts.
 
 ## Text to a type without coercion
 

@@ -14,43 +14,31 @@ that day were Chrome and Edge 159, Firefox 162 and Safari 27.3.
 
 ## Contents
 
-- What "CSS" means here
-- When this topic applies
-- Rules that always apply
-- The workflow
-- Vocabulary
-- Mistakes agents make
 - Which file to read
+- Rules that always apply
+- Mistakes agents make
+- What "CSS" means here
 - Tools of this topic
 
-## What "CSS" means here
+## Which file to read
 
-1. **Plain CSS and CSS Modules over custom properties.** Global stylesheets
-   hold the layer order, the reset, the tokens and the layout primitives.
-   Each component has one CSS Module next to it. No utility-class framework,
-   no CSS-in-JS runtime, no pre-processor.
-2. **The platform first.** A selector, a container query or a native
-   element replaces a script, a breakpoint ladder or a wrapper element.
-   A script only sets state (an attribute, a custom property); CSS draws it.
-3. **Baseline decides what is safe.** A feature is used freely only when it
-   is Baseline widely available; anything newer is an enhancement with a
-   fallback that still looks finished. See
-   [progressive-enhancement.md](progressive-enhancement.md).
-
-## When this topic applies
-
-1. A task writes, changes or reviews a `.css` file, a `.module.css` file, a
-   `style` attribute or a script that sets a style.
-2. A page or component is built or restyled, a theme or dark mode is added,
-   or a layout breaks at some width.
-3. A review finds styles that fight each other, flash, overflow or ignore
-   the reader's settings.
-
-What Vite does with CSS files (modules, the pipeline, the build target) is
-the topic `vite`. The components on Base UI, their state attributes, the
-theme switch and the shadcn token names are the topic `shadcn-base-ui`.
-Component tests in a real browser are the topic `vitest`. This folder
-covers how to write the CSS itself.
+| Task | File |
+| --- | --- |
+| Layers, the reset, where styles live, CSS Modules, `@scope`, nesting, naming | [architecture.md](architecture.md) |
+| Tokens, theming and dark mode, `light-dark()`, registered properties | [tokens.md](tokens.md) |
+| Grid, flex, `gap`, subgrid, logical properties, right-to-left, viewport units | [layout.md](layout.md) |
+| Container queries and units, fluid type and space, the media queries that remain | [responsive.md](responsive.md) |
+| `:has()`, `:is()`, `:where()`, focus and form states, style queries, data and ARIA hooks | [selectors-and-state.md](selectors-and-state.md) |
+| `oklch()`, relative colours, `color-mix()`, wide gamut, contrast, fonts, `text-wrap` | [color-and-type.md](color-and-type.md) |
+| Transitions, `@starting-style`, view transitions, scroll-driven animations, reduced motion | [motion.md](motion.md) |
+| `<dialog>`, popover, invokers, `<details>`, select, form controls, anchor positioning | [native-elements.md](native-elements.md) |
+| Baseline, `@supports`, fallbacks, checking support | [progressive-enhancement.md](progressive-enhancement.md) |
+| Overlays that scroll, gestures, fields and edges on a phone | [touch-and-scroll.md](touch-and-scroll.md) |
+| Containment, `content-visibility`, layout cost, critical and unused CSS, print | [performance.md](performance.md) |
+| Focus, contrast, target size, motion, zoom and reflow, forced colours | [accessibility.md](accessibility.md) |
+| Vite target and lowering, Oxfmt, the audit, typed CSS Modules, reviewing a stylesheet | [tooling.md](tooling.md) |
+| The mistakes above, each with the rewrite | [mistakes.md](mistakes.md) |
+| A whole feature or review, step by step; the meaning of a word | [workflow.md](workflow.md) |
 
 ## Rules that always apply
 
@@ -80,48 +68,15 @@ covers how to write the CSS itself.
    no-preference)` because a zero duration does not stop them. See
    [motion.md](motion.md).
 9. **Native elements before rebuilt ones.** `<dialog>`, `popover`,
-   `<details name>` give focus, keyboard and dismissal for free. See
+   `<details name>` give focus, keyboard and dismissal for free. A popover does
+   not open at its button by itself: it needs `position-area`, and a reset of
+   `inset` or `margin` alone sends it to a corner. See
    [native-elements.md](native-elements.md).
 10. **No `!important`, no large `z-index`, no fixed heights, no font sizes
     in px.** Each has a better tool. See [mistakes.md](mistakes.md).
 11. **Check in a real browser.** A style is done when it was seen to work at
     two widths, in light and dark, by keyboard, with reduced motion and with
     forced colours. A test that computes styles needs a real browser.
-
-## The workflow
-
-```
-- [ ] 1. Read the tokens and the layout primitives the project has; reuse before adding
-- [ ] 2. Copy the nearest template (tokens, reset, layouts, card, accordion); edit the SUBJECT blocks
-- [ ] 3. Write the browser test of what must hold (layout at two widths, focus, theme); see it fail
-- [ ] 4. Write the module: one order statement, @layer components, tokens only, logical properties
-- [ ] 5. bun <skill>/scripts/css/module-types.ts --write      (exact class names for TypeScript)
-- [ ] 6. bun <skill>/scripts/css/css-audit.ts ; bun <skill>/scripts/css/baseline-check.ts
-- [ ] 7. bun run typecheck ; bun run test ; bun run build
-- [ ] 8. Look at it: narrow and wide, light and dark, keyboard only, reduced motion, forced colours, 200% zoom
-- [ ] 9. Report: tokens added, features below Baseline widely available and their fallbacks, what the scripts said
-```
-
-## Vocabulary
-
-- **Token**: a custom property that names a design decision. **Primitive**:
-  a raw value only the token file reads (`--gray-200`). **Semantic token**:
-  a role every component may read (`--border`). **Component token**: a
-  custom property a component defines from semantic tokens
-  (`--card-padding`).
-- **Layer**: a cascade layer. **Order statement**: the one `@layer` line
-  that names all layers.
-- **Intrinsic layout**: a layout that follows its content and the room it
-  gets, with no breakpoint.
-- **Container**: an element with `container-type`, which its descendants can
-  query and measure with container units.
-- **Hook**: a data or ARIA attribute, or a custom property, that a script or
-  a library sets and CSS selects or reads.
-- **Baseline widely available / newly available / limited**: the status of
-  a feature in web-features: in every core browser for 30 months, in every
-  core browser for less, or not yet in all of them.
-- **Enhancement**: a feature whose absence leaves a finished page.
-- **Lowering**: the build rewriting new syntax for older targets.
 
 ## Mistakes agents make
 
@@ -140,24 +95,19 @@ covers how to write the CSS itself.
 | `z-index: 9999` | Fights other stacking contexts; the top layer and `isolation` solve it | [mistakes.md](mistakes.md) |
 | A new feature used bare | Older browsers drop it and the page breaks | [progressive-enhancement.md](progressive-enhancement.md) |
 
-## Which file to read
+## What "CSS" means here
 
-| Task | File |
-| --- | --- |
-| Layers, the reset, where styles live, CSS Modules, `@scope`, nesting, naming | [architecture.md](architecture.md) |
-| Tokens, theming and dark mode, `light-dark()`, registered properties | [tokens.md](tokens.md) |
-| Grid, flex, `gap`, subgrid, logical properties, right-to-left, viewport units | [layout.md](layout.md) |
-| Container queries and units, fluid type and space, the media queries that remain | [responsive.md](responsive.md) |
-| `:has()`, `:is()`, `:where()`, focus and form states, style queries, data and ARIA hooks | [selectors-and-state.md](selectors-and-state.md) |
-| `oklch()`, relative colours, `color-mix()`, wide gamut, contrast, fonts, `text-wrap` | [color-and-type.md](color-and-type.md) |
-| Transitions, `@starting-style`, view transitions, scroll-driven animations, reduced motion | [motion.md](motion.md) |
-| `<dialog>`, popover, invokers, `<details>`, select, form controls, anchor positioning | [native-elements.md](native-elements.md) |
-| Baseline, `@supports`, fallbacks, checking support | [progressive-enhancement.md](progressive-enhancement.md) |
-| Overlays that scroll, gestures, fields and edges on a phone | [touch-and-scroll.md](touch-and-scroll.md) |
-| Containment, `content-visibility`, layout cost, critical and unused CSS, print | [performance.md](performance.md) |
-| Focus, contrast, target size, motion, zoom and reflow, forced colours | [accessibility.md](accessibility.md) |
-| Vite target and lowering, Oxfmt, the audit, typed CSS Modules, reviewing a stylesheet | [tooling.md](tooling.md) |
-| The mistakes above, each with the rewrite | [mistakes.md](mistakes.md) |
+1. **Plain CSS and CSS Modules over custom properties.** Global stylesheets
+   hold the layer order, the reset, the tokens and the layout primitives.
+   Each component has one CSS Module next to it. No utility-class framework,
+   no CSS-in-JS runtime, no pre-processor.
+2. **The platform first.** A selector, a container query or a native
+   element replaces a script, a breakpoint ladder or a wrapper element.
+   A script only sets state (an attribute, a custom property); CSS draws it.
+3. **Baseline decides what is safe.** A feature is used freely only when it
+   is Baseline widely available; anything newer is an enhancement with a
+   fallback that still looks finished. See
+   [progressive-enhancement.md](progressive-enhancement.md).
 
 ## Tools of this topic
 

@@ -30,6 +30,8 @@ import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 
+import { enterWal } from "./db.ts";
+
 // SUBJECT: where the migrations live, relative to this file.
 export const MIGRATIONS_FOLDER = join(import.meta.dir, "../../drizzle");
 
@@ -55,8 +57,7 @@ export function runMigrations(
   const client = new Database(path, { create: true, strict: true });
   try {
     if (backup !== undefined) client.run("VACUUM INTO ?", [backup]);
-    client.run("PRAGMA journal_mode = WAL");
-    client.run("PRAGMA busy_timeout = 5000");
+    enterWal(client);
     client.run("PRAGMA foreign_keys = OFF");
 
     migrate(drizzle({ client }), { migrationsFolder: folder });

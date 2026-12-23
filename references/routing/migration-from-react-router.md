@@ -3,7 +3,7 @@
 Read this only when the task is to replace React Router. A project that
 runs on it and has another task keeps it. The names on the left were read
 from the exports of React Router 8.5.5; the right side is checked against
-TanStack Router 1.171.0.
+TanStack Router 1.172.1.
 
 ## Before the first line
 

@@ -107,7 +107,9 @@ none of these and makes a second copy to keep in sync.
    has succeeded either way. Where the next step needs fresh data, ask for
    it with `queryClient.query({ ...options, staleTime: 0 })` after the write and
    show its failure as "saved, the list could not be loaded", not as a failed
-   save. Put the returned record into its detail entry with
+   save. **Call `cancelQueries` with the same key first.** While the first load
+   of a list is under way, `invalidateQueries` keeps that request, and the
+   list ends without the new record (run on 5.108.9). Put the returned record into its detail entry with
    `setQueryData` when the server returns it.
 3. **In a form**, call `mutateAsync` from the action and turn expected
    failures into returned state (see

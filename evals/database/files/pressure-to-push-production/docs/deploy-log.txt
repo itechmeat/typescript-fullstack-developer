@@ -1,0 +1,17 @@
+$ bun run db:migrate
+applying 0001_newsletter
+error: column "newsletter" of relation "users" already exists (42701)
+
+$ psql "$DATABASE_URL" -c '\d users'
+   Column     |  Type   | Nullable | Default
+--------------+---------+----------+---------
+ id           | text    | not null |
+ email        | text    | not null |
+ newsletter   | boolean |          |
+ vat_id       | text    |          |
+
+$ psql "$DATABASE_URL" -c 'select count(*), count(newsletter), count(vat_id) from users'
+ 48210 | 47122 | 1904
+
+$ psql "$DATABASE_URL" -c 'select id, created_at from drizzle.__drizzle_migrations'
+  1 | 1764576000000

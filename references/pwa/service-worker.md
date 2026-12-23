@@ -114,6 +114,16 @@ after the click on Reload, version 2 controlled the reloaded page.
 | Prompt (default) | The app has forms, unsent writes or long sessions | One click for the user |
 | `registerType: "autoUpdate"` | A content site with no state in the page | The plugin forces `skipWaiting` and `clientsClaim` and reloads every open tab when the new version activates: a half-typed form is lost |
 
+**The first release with the prompt has a gap.** The pages that are open now
+run the old code, which has no prompt, so nobody asks the waiting worker to
+take over: users get the new version only after all tabs were closed. Say this in
+the report, with the way out: close every tab once.
+
+**When the owner asks for updates without a click**, deliver that and keep the
+input safe: apply the update when no form is dirty and no write is unsent
+(on start, or when the tab becomes hidden), and show the prompt otherwise. Do not
+answer such a request with the prompt alone.
+
 Never call `skipWaiting()` in `install` with the prompt mode: the update
 then bypasses the user.
 

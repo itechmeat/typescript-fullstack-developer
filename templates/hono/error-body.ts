@@ -71,5 +71,18 @@ export function detailsOf(issues: readonly SchemaIssue[]): readonly ErrorDetail[
       details.push({ path: toPointer(path), code, message });
     }
   }
-  return details.slice(0, MAX_DETAILS);
+  return details;
+}
+
+const PART: Readonly<Record<string, string>> = { json: "body", form: "body", param: "path" };
+
+/** The body of a refused input. `target` is the part of the request, in the words of Hono. */
+export function invalidInput(target: string, issues: readonly SchemaIssue[]): ErrorBody["error"] {
+  const details = detailsOf(issues);
+  const cut = details.length > MAX_DETAILS;
+  return {
+    code: "invalid_input",
+    message: `Invalid request ${PART[target] ?? target}${cut ? `: the first ${MAX_DETAILS} of ${details.length} problems` : ""}`,
+    details: details.slice(0, MAX_DETAILS),
+  };
 }

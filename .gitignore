@@ -19,3 +19,7 @@ _apalache-out/
 .claude/worktrees/
 .apb/
 .zvec-grep/
+
+# A starting file of a scenario, with a made-up value.
+!evals/**/.env.development
+!evals/**/.env.production

@@ -1,0 +1,13 @@
+.button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.button[data-variant="destructive"] {
+  border-color: transparent;
+  background: var(--color-danger);
+  color: var(--color-on-danger);
+}

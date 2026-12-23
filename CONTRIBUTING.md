@@ -33,14 +33,15 @@ Contributions are accepted under the [MIT License](LICENSE).
 ## Layout
 
 ```
-SKILL.md                      the router: front matter, how to use, one table row per topic
+SKILL.md                      the digest: front matter, working order, traps, one link per topic
 AGENTS.md                     the conditions every change of the skill must meet
 references/<topic>/           the rules of a topic, starting with overview.md
 templates/<topic>/            files to copy into a project and adapt; code templates pass as copied
 assets/<topic>/               static files used as they are (schemas, rule lists)
-scripts/<topic>/              programs an agent runs instead of reading
+scripts/<topic>/              programs an agent runs; it reads the header, not the code
 scripts/validate-skill.ts     checks the structure of the skill itself
 evals/<topic>/scenarios.json  evaluation scenarios of a topic
+evals/<topic>/files/<id>/     the starting files of a scenario
 tests/                        laws and controls for the scripts of the skill itself
 maintenance/check.ts          runs every check of the repository
 maintenance/tools.json        every tool the skill speaks about, with the version it was checked against
@@ -48,6 +49,8 @@ maintenance/check-versions.ts compares that list with the newest releases and wi
 maintenance/moved-text.ts     shows that a split of references lost no line
 maintenance/check-powers.ts   compares assets/security/script-powers.json with the code of the scripts
 maintenance/check-docs.ts     compares README.md, CHANGELOG.md and the other documents with the repository
+maintenance/run-evals.ts      runs scenarios with and without the skill and compares the results
+maintenance/evaluation.md     how the effect of the skill is measured: criteria, judges, models, latest result
 maintenance/checksums.ts      prints the checksums of a release and compares a copy with them
 ```
 
@@ -64,7 +67,7 @@ from assets that are used unchanged, and `evals/` for scenarios.
 | --- | --- | --- |
 | Reference | Rules with their reasons, one subject per file | Reads the one the task needs |
 | Template | A file agents would otherwise write from scratch: a configuration, a module with its test | Copies it and edits the block marked `SUBJECT` |
-| Script | A procedure with sharp edges: an audit, a scan, a runner | Runs it and reads the output, never the source |
+| Script | A procedure with sharp edges: an audit, a scan, a runner | Reads its header or `--help`, runs it and reads the output |
 | Asset | Data a script or a tool reads: a JSON Schema, a rule list | Passes it on unchanged |
 | Scenario | A task with the behaviour the skill should cause | Does not load it; maintainers evaluate with it |
 
@@ -81,13 +84,13 @@ from assets that are used unchanged, and `evals/` for scenarios.
    where they save work. Every code template must pass as copied. Every script
    prints its usage with `--help`, names its exit codes and handles its
    own errors.
-5. Add one row for the topic to the table in `SKILL.md`: a link to the
-   overview and a short phrase that says when to open it. Nothing else goes
-   there. The overview of the topic names every template, script and asset
-   in a table "Tools of this topic".
+5. Add one link to the overview under `## Topics` in `SKILL.md`. Nothing else
+   goes there. The overview of the topic, or a reference it links, names every template,
+   script and asset with what it is for, and `workflow.md` holds the order of a whole
+   feature and the vocabulary.
 6. Change the description in the front matter only when the topic brings a
    main tool or a kind of work that nothing there covers yet. The section
-   "The hub is compact" of `AGENTS.md` has the limits and the reasons.
+   "Two layers" of `AGENTS.md` has the limits and the reasons.
 7. Add at least three scenarios to `evals/<topic>/scenarios.json`.
 8. Add the row of the topic to `README.md`, its tools to
    `maintenance/tools.json`, and each script that does more than read and print
@@ -96,7 +99,8 @@ from assets that are used unchanged, and `evals/` for scenarios.
 
 ## Conventions
 
-- The hub stays short. Rules go into references, never into `SKILL.md`.
+- `SKILL.md` stays one page. Rules go into references; a trap enters `SKILL.md`
+  only by the conditions in "Two layers" of `AGENTS.md`.
 - `SKILL.md` links the overview of every topic and no other reference. The
   overview links every other reference of its topic.
 - In a reference, link a neighbour as `[name.md](name.md)` and name a
@@ -106,7 +110,7 @@ from assets that are used unchanged, and `evals/` for scenarios.
   it.
 - One default per decision. Alternatives are named only when the default
   cannot be used.
-- One word per concept, defined once in the overview of the topic.
+- One word per concept, defined once in the `workflow.md` of the topic.
 - Nothing that depends on one project, one machine or one person.
 - Facts about tools are checked against the installed newest version
   before they are written down. A version-specific fact is marked as such.
@@ -130,7 +134,7 @@ means every part passed.
 
 The structure alone is quick to check with `bun scripts/validate-skill.ts`.
 It checks the front matter limits, that the name equals the folder name, the
-length of the description and the size of the hub, that the hub links every
+length of the description, the size and the parts of the hub, that the hub links every
 overview and every overview the other references of its topic, that every link
 and path resolves, the size of every reference, that long references have a
 contents list, that no bundled file is unnamed, and that each topic has
@@ -246,8 +250,35 @@ that has never been red proves nothing.
 
 ## Evaluation scenarios
 
+The method, the criteria and the latest result are in
+[maintenance/evaluation.md](maintenance/evaluation.md).
+
 `evals/<topic>/scenarios.json` is a list of `{ id, skills, query, files,
-expected_behavior }`. Run each query with and without the skill and compare
-the behaviour with the list. Every topic has at least one scenario that
-puts the agent under pressure to break a rule. The scenarios of this
-repository have not been run through an automated harness.
+expected_behavior }`. Every topic has at least one scenario that puts the
+agent under pressure to break a rule.
+
+A scenario can be run when its starting files are in
+`evals/<topic>/files/<id>/`: a small project that installs, passes its type
+check and really has the problem of the query. `files` names the ones that the
+query is about. Every topic has at least one with them; the others describe a
+case and wait for theirs.
+
+`maintenance/run-evals.ts` runs such scenarios with and without the skill:
+
+```bash
+bun maintenance/run-evals.ts run --out ../evals-out -- <agent command>
+bun maintenance/run-evals.ts judge --out ../evals-out -- <agent command>
+bun maintenance/run-evals.ts report --out ../evals-out
+```
+
+1. The agent command brings the sandbox. An agent that can read this repository
+   or the skills of the user makes the side without the skill worthless.
+2. The judge does not know which side had the skill, and is asked twice with the
+   places exchanged.
+3. Read the results before a change: `changes.diff` and `answer.md` of a lost
+   scenario say what the skill caused. Change a rule only for a cause that is
+   seen there, and run the scenario again.
+4. Never write the text of a scenario into a reference. A reference is changed
+   for the kind of mistake, not for the case.
+5. A change made after reading some scenarios is measured on others. The ones
+   it was made for only show that it did what it was meant to do.

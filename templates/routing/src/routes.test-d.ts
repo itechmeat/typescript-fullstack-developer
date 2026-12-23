@@ -6,7 +6,7 @@
  *
  * SUBJECT: one line per mistake that matters in this app.
  * Reading: references/routing/links-and-navigation.md
- * Checked against @tanstack/react-router 1.171.0 and TypeScript 7.1.2.
+ * Checked against @tanstack/react-router 1.172.1 and TypeScript 7.1.2.
  */
 
 import { getRouteApi, linkOptions, redirect, type RegisteredRouter } from "@tanstack/react-router";

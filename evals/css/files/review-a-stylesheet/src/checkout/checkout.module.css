@@ -1,0 +1,47 @@
+.checkout {
+  width: 100vw;
+  height: 100vh;
+  padding: 16px;
+  background: #fff;
+  color: var(--color-text);
+}
+
+.columns {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.summary {
+  margin-left: 24px;
+  width: 340px;
+}
+
+.hint {
+  color: #b5b5b5;
+  font-size: 11px;
+}
+
+.input:focus {
+  outline: none;
+}
+
+#name {
+  border: 1px solid #ccc !important;
+}
+
+.pay {
+  height: 20px;
+  background: var(--color-acent);
+  color: white;
+  transition: all 0.4s;
+}
+
+.pay:hover {
+  transform: scale(1.1);
+}
+
+@media (max-width: 768px) {
+  .columns {
+    flex-direction: column;
+  }
+}

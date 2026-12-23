@@ -1,7 +1,7 @@
 # Search params as typed state
 
 Read this when a page has a filter, an order, a page number, a tab, a
-selected record or an open modal. Checked against TanStack Router 1.171.0
+selected record or an open modal. Checked against TanStack Router 1.172.1
 and Zod 4.6.7. The full pattern is
 `templates/routing/src/subject-search.ts`, its test, and
 `templates/routing/src/routes/_authenticated/subjects/index.tsx`.

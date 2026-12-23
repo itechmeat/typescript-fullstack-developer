@@ -1,7 +1,7 @@
 # Layouts, tabs and modals
 
 Read this when pages share a frame, when a page has tabs, or when a modal
-needs an address. Checked against TanStack Router 1.171.0 and React
+needs an address. Checked against TanStack Router 1.172.1 and React
 19.3.1.
 
 ## Contents

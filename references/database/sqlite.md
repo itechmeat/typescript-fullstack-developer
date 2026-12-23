@@ -43,10 +43,16 @@ the file.
 1. Check the result of `PRAGMA journal_mode = WAL`: it returns the mode
    in effect, not the one asked for (`:memory:` stays `memory`, run). The
    template refuses to open a file that is not in WAL mode afterwards.
-2. Keep `synchronous = FULL` where losing the last commits on a power loss
+2. **The first change to WAL ignores `busy_timeout`.** Eight processes that
+   started together on a file in the mode `delete` got `SQLITE_BUSY` in 75 of
+   200 starts, with the timeout set before (run); one writer in a
+   transaction is enough (`templates/database/db.test.ts`). Change the mode in the
+   deploy step, before the processes start, or try again as `enterWal` of
+   `templates/database/db.ts` does.
+3. Keep `synchronous = FULL` where losing the last commits on a power loss
    is not acceptable (a ledger on a machine without a battery-backed
    disk); every commit then waits for the disk.
-3. `scripts/database/db-scan.ts` warns when a project opens SQLite and
+4. `scripts/database/db-scan.ts` warns when a project opens SQLite and
    sets none of `foreign_keys`, `busy_timeout` and `journal_mode`.
 
 ## WAL and its files

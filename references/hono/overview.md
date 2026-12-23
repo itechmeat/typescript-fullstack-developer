@@ -14,25 +14,27 @@ project pins another version, check a fact before relying on it: read
 
 ## Contents
 
-- When this topic applies
-- Rules that always apply
-- The workflow
-- Vocabulary
 - Which file to read
+- Rules that always apply
 - Tools of this topic
 - Limits to state honestly
 
-## When this topic applies
+## Which file to read
 
-1. The project depends on `hono` or imports from `hono/*` or `@hono/*`.
-2. The task adds or changes a route, a middleware, validation, error
-   handling, authentication, a typed client, streaming, WebSockets,
-   OpenAPI or the way the app is served.
-3. The task moves an app from Hono 4 to Hono 5.
-
-The runtime itself (`Bun.serve` options, `bun test`, `.env` files) is the
-topic `bun`. Schemas are the topic `zod`. Types and compiler options are the
-topic `typescript`. This folder covers what Hono adds on top of them.
+| Read | When |
+| --- | --- |
+| [app-structure.md](app-structure.md) | Laying out an app, route modules, `app.route`, `basePath`, factories, routing rules, Hono 5 routing changes |
+| [context-and-middleware.md](context-and-middleware.md) | Typed variables, bindings, writing middleware, the order of middleware, built-in middleware |
+| [validation.md](validation.md) | Validating param, query, header, cookie, JSON and form input; the `validate()` helper; `defineHandler` |
+| [errors.md](errors.md) | `onError`, `HTTPException`, not found, 405, logging, errors in streams |
+| [rpc.md](rpc.md) | The typed client, `AppType`, status codes in types, keeping inference fast |
+| [testing.md](testing.md) | `app.request`, `testClient`, testing middleware and errors, real-server tests, the Hono CLI |
+| [security.md](security.md) | Secure headers, CORS, CSRF, body limits, bearer and JWT auth, cookies, IP rules |
+| [streaming-and-websockets.md](streaming-and-websockets.md) | `stream`, `streamSSE`, aborts, WebSockets on Bun |
+| [openapi.md](openapi.md) | An OpenAPI document from the schemas, the reference page |
+| [serving-on-bun.md](serving-on-bun.md) | `Bun.serve`, configuration, time budgets and cancellation, shutdown, client IP, other runtimes |
+| [static-files.md](static-files.md) | Serving files or a built front end from the app |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -79,60 +81,6 @@ topic `typescript`. This folder covers what Hono adds on top of them.
     to `@hono/<runtime>` packages and removed several v4 APIs. Run
     `scripts/hono/hono-audit.ts` on the project, and read the installed
     `.d.ts` when a call does not compile, instead of casting.
-
-## The workflow
-
-Copy this list into the working notes for a change to a Hono API.
-
-```
-- [ ] 1. Read the versions: hono and every @hono/* package in package.json
-- [ ] 2. Run scripts/hono/hono-audit.ts and read every finding
-- [ ] 3. Write the contract of the route: method, path, inputs with their schemas, statuses and bodies
-- [ ] 4. Write the test first (templates/hono/subject-routes.test.ts): each rule with the request that must pass and the near miss that must fail
-- [ ] 5. Write the route in its module (templates/hono/subject-routes.ts), validators before the handler
-- [ ] 6. Type check with bun run typecheck (the script holds bun check) and run bun run test
-- [ ] 7. Run scripts/hono/app-probe.ts against the app: error shape, 404, 405, headers
-- [ ] 8. Report the versions, the commands and their results
-```
-
-## Vocabulary
-
-Use these words with these meanings only.
-
-- **App**: an instance of `Hono`. The **top-level app** is the one whose
-  `fetch` the server calls.
-- **Route module**: a function that returns an app with chained routes for
-  one resource, mounted with `app.route(prefix, module)`.
-- **Handler**: the last function of a route; it returns a `Response`.
-- **Middleware**: a function `(c, next)` that runs before and after the
-  handlers registered after it.
-- **Context** (`c`): the per-request object: `c.req`, `c.var`, `c.env`,
-  the response helpers.
-- **Variables**: typed per-request values set with `c.set()` and read
-  with `c.var` or `c.get()`.
-- **Bindings**: the type of `c.env`. On Bun it is the Bun server, not
-  configuration.
-- **Target**: what a validator reads: `param`, `query`, `header`,
-  `cookie`, `json`, `form`.
-- **Error shape**: the one body of every non-2xx response.
-- **RPC client**: the typed client `hc<AppType>()` from `hono/client`.
-- **Adapter**: the package of one runtime, `@hono/bun` for Bun.
-
-## Which file to read
-
-| Read | When |
-| --- | --- |
-| [app-structure.md](app-structure.md) | Laying out an app, route modules, `app.route`, `basePath`, factories, routing rules, Hono 5 routing changes |
-| [context-and-middleware.md](context-and-middleware.md) | Typed variables, bindings, writing middleware, the order of middleware, built-in middleware |
-| [validation.md](validation.md) | Validating param, query, header, cookie, JSON and form input; the `validate()` helper; `defineHandler` |
-| [errors.md](errors.md) | `onError`, `HTTPException`, not found, 405, logging, errors in streams |
-| [rpc.md](rpc.md) | The typed client, `AppType`, status codes in types, keeping inference fast |
-| [testing.md](testing.md) | `app.request`, `testClient`, testing middleware and errors, real-server tests, the Hono CLI |
-| [security.md](security.md) | Secure headers, CORS, CSRF, body limits, bearer and JWT auth, cookies, IP rules |
-| [streaming-and-websockets.md](streaming-and-websockets.md) | `stream`, `streamSSE`, aborts, WebSockets on Bun |
-| [openapi.md](openapi.md) | An OpenAPI document from the schemas, the reference page |
-| [serving-on-bun.md](serving-on-bun.md) | `Bun.serve`, configuration, time budgets and cancellation, shutdown, client IP, other runtimes |
-| [static-files.md](static-files.md) | Serving files or a built front end from the app |
 
 ## Tools of this topic
 

@@ -13,42 +13,30 @@ only read in documentation says so.
 
 ## Contents
 
-- When this topic applies
-- Defaults
-- Rules that always hold
-- Workflow
-- Vocabulary
 - Which file to read
-- Tools of this topic
+- Rules that always hold
+- Defaults
 - Mistakes agents make
+- Tools of this topic
 - Limits
 
-## When this topic applies
+## Which file to read
 
-It applies to a system that runs somewhere else than in front of you: an API
-with Hono on Bun, its background work, and a front end in the browsers of
-visitors. It is sized for a small team: a few processes, one log store,
-nobody whose only job is monitoring.
-
-The shape of an error (codes, causes, results) belongs to the topic
-`typescript`. The error response of the API belongs to `hono`. Which events
-of sign-in to record belongs to `auth`. This topic says how all of them get
-out of the process and stay harmless.
-
-## Defaults
-
-| Decision | Default | Instead only when |
-| --- | --- | --- |
-| Unit of the log | One wide event per request, per job run, per crash | A stream or a long job: one more event at its end |
-| Logger | Pino behind the small `Log` port of `logger.ts` | Never `console` in the code of the application |
-| Output | JSON lines on standard output, written synchronously | Never a file, a network call or a worker thread of the logger |
-| Collection | The platform reads standard output | Never the application |
-| Redaction | One recursive function for every line, with laws | Never a list of paths |
-| Errors | In full on the event of the work that failed; the same value to the `ErrorReporter` port | A vendor for error tracking: one more adapter of the port |
-| Traces and metrics | Off until an endpoint is set; then OpenTelemetry over OTLP/HTTP, started by hand | One process and a good event answer the questions: leave it off |
-| Instrumentation | Small functions around the request, the query and `fetch` | Never packages that patch modules |
-| Browser | Own small reporter to a route of the own API | A vendor needs its own SDK: behind the same three functions |
-| Source maps | `hidden`, kept with the release, never deployed | Never public |
+| Task | File |
+| --- | --- |
+| The logger, levels, names of events, fields, output on Bun | [logging.md](logging.md) |
+| What the event of a request holds, order of the middleware, ids | [request-event.md](request-event.md) |
+| Where to log an error, crashes, the port to an error tracker | [errors.md](errors.md) |
+| Secrets, personal data, the redaction and its laws | [redaction-and-privacy.md](redaction-and-privacy.md) |
+| OpenTelemetry on Bun, spans, trace context across the network | [tracing.md](tracing.md) |
+| The first metrics, attributes, alarms | [metrics.md](metrics.md) |
+| `/health`, `/ready`, start and stop | [health.md](health.md) |
+| Timers, queues, commands | [background-work.md](background-work.md) |
+| Errors and web vitals from the browser, source maps | [browser.md](browser.md) |
+| Cost, sampling, what a small team should not build yet | [volume-and-scope.md](volume-and-scope.md) |
+| Finding a cause from the log | [debugging.md](debugging.md) |
+| Tests that a failure leaves its event | [testing.md](testing.md) |
+| A whole feature or review, step by step; the meaning of a word | [workflow.md](workflow.md) |
 
 ## Rules that always hold
 
@@ -76,54 +64,40 @@ out of the process and stay harmless.
 10. **A failure path has a test that reads its event.** Otherwise the line
     is missing on the one day somebody needs it.
 
-## Workflow
+## Defaults
 
-```text
-- [ ] 1. Copy templates/observability/server/src; edit SUBJECT in redact.ts and request-event.ts
-- [ ] 2. Merge observed-app.ts into the app; delete logUnexpected from errors.ts of the topic hono
-- [ ] 3. Start the process as main.ts does: settings, telemetry, logger, crash handlers, app
-      and take the lines of the start block of the topic hono (server.ts) out: they use console
-- [ ] 4. Replace console calls; add facts to the event instead of lines
-- [ ] 5. Wrap jobs, timers and queue handlers in runJob
-- [ ] 6. Run log-scan.ts, exit 0
-- [ ] 7. Run the program, send a good, a refused and a failing request, run log-lines-check.ts on its output
-- [ ] 8. Copy templates/observability/web/src; wire the reporter before the app renders
-- [ ] 9. Keep the source maps of the release; try symbolicate.ts once
-- [ ] 10. Set two alarms: failed requests, and a job that did not run
-- [ ] 11. Traces and metrics only when the event cannot answer a real question
-```
+| Decision | Default | Instead only when |
+| --- | --- | --- |
+| Unit of the log | One wide event per request, per job run, per crash | A stream or a long job: one more event at its end |
+| Logger | Pino behind the small `Log` port of `logger.ts` | Never `console` in the code of the application |
+| Output | JSON lines on standard output, written synchronously | Never a file, a network call or a worker thread of the logger |
+| Collection | The platform reads standard output | Never the application |
+| Redaction | One recursive function for every line, with laws | Never a list of paths |
+| Errors | In full on the event of the work that failed; the same value to the `ErrorReporter` port | A vendor for error tracking: one more adapter of the port |
+| Traces and metrics | Off until an endpoint is set; then OpenTelemetry over OTLP/HTTP, started by hand | One process and a good event answer the questions: leave it off |
+| Instrumentation | Small functions around the request, the query and `fetch` | Never packages that patch modules |
+| Browser | Own small reporter to a route of the own API | A vendor needs its own SDK: behind the same three functions |
+| Source maps | `hidden`, kept with the release, never deployed | Never public |
 
-## Vocabulary
+## Mistakes agents make
 
-| Word | Meaning here |
-| --- | --- |
-| Event | One JSON line about one finished unit of work |
-| Wide | Many fields in one event instead of many events |
-| Fact | A field that a handler adds to the event of its request |
-| Outcome | `ok`, `refused` (the caller's fault), `failed` (ours), `aborted` (the client left) |
-| Request id | The id in `X-Request-Id`, on every line of one request |
-| Trace, span | The path of one request through several calls; one timed step of it |
-| Cardinality | How many different values an attribute can have |
-| Release | The version or commit that runs; on every line |
-| Redaction | Replacing a secret in what is about to be printed |
-| Port, adapter | The interface the code sees; the one file that knows a vendor |
-
-## Which file to read
-
-| Task | File |
-| --- | --- |
-| The logger, levels, names of events, fields, output on Bun | [logging.md](logging.md) |
-| What the event of a request holds, order of the middleware, ids | [request-event.md](request-event.md) |
-| Where to log an error, crashes, the port to an error tracker | [errors.md](errors.md) |
-| Secrets, personal data, the redaction and its laws | [redaction-and-privacy.md](redaction-and-privacy.md) |
-| OpenTelemetry on Bun, spans, trace context across the network | [tracing.md](tracing.md) |
-| The first metrics, attributes, alarms | [metrics.md](metrics.md) |
-| `/health`, `/ready`, start and stop | [health.md](health.md) |
-| Timers, queues, commands | [background-work.md](background-work.md) |
-| Errors and web vitals from the browser, source maps | [browser.md](browser.md) |
-| Cost, sampling, what a small team should not build yet | [volume-and-scope.md](volume-and-scope.md) |
-| Finding a cause from the log | [debugging.md](debugging.md) |
-| Tests that a failure leaves its event | [testing.md](testing.md) |
+1. `console.log` "for now" to find a bug, left in the commit. Read the event
+   first; add a fact if one is missing. See [debugging.md](debugging.md).
+2. `log.info("starting ...")`, `log.info("done")` around every step.
+3. `catch (error) { log.error(...); throw error; }` at every level.
+4. `log.error("...", { error: error.message })`. The code, the stack and the
+   cause are gone.
+5. Logging `c.req.raw`, all headers or the body "to have everything".
+6. Trusting a list of paths for redaction. `password` two levels deeper was
+   printed (checked).
+7. Using `routePath(c)` in a middleware for the route. It returned `/*` for
+   every request (checked).
+8. `error` for a wrong password or a missing page. When everything is an
+   error, the alarm is switched off.
+9. Setting up an SDK with every instrumentation and a dashboard before there
+   is one event worth reading.
+10. An error handler in the browser that sends on every error without a
+    limit. A render loop then attacks the own API.
 
 ## Tools of this topic
 
@@ -167,26 +141,6 @@ file of the server, copied next to them.
 | `scripts/observability/log-scan.ts` | Reads the sources: console calls, errors that disappear or are logged twice, whole requests and secrets in log calls, metric attributes without a limit; the rules are in `assets/observability/scan-rules.json` | 0 none, 1 errors, 2 input |
 | `scripts/observability/log-lines-check.ts` | Reads the output of a running program: JSON on every line, required fields, no secret, one event per request, a code on every failure | 0 good, 1 findings, 2 input |
 | `scripts/observability/symbolicate.ts` | Turns a stack of minified code into positions in the source, with the maps of the release | 0 all frames, 1 some without a map, 2 input |
-
-## Mistakes agents make
-
-1. `console.log` "for now" to find a bug, left in the commit. Read the event
-   first; add a fact if one is missing. See [debugging.md](debugging.md).
-2. `log.info("starting ...")`, `log.info("done")` around every step.
-3. `catch (error) { log.error(...); throw error; }` at every level.
-4. `log.error("...", { error: error.message })`. The code, the stack and the
-   cause are gone.
-5. Logging `c.req.raw`, all headers or the body "to have everything".
-6. Trusting a list of paths for redaction. `password` two levels deeper was
-   printed (checked).
-7. Using `routePath(c)` in a middleware for the route. It returned `/*` for
-   every request (checked).
-8. `error` for a wrong password or a missing page. When everything is an
-   error, the alarm is switched off.
-9. Setting up an SDK with every instrumentation and a dashboard before there
-   is one event worth reading.
-10. An error handler in the browser that sends on every error without a
-    limit. A render loop then attacks the own API.
 
 ## Limits
 

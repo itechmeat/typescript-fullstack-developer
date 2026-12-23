@@ -14,7 +14,7 @@
  *    refuses it. The type argument keeps the input typed for links.
  *
  * SUBJECT: the fields. Reading: references/routing/search-params.md
- * Checked against @tanstack/react-router 1.171.0 and Zod 4.6.7.
+ * Checked against @tanstack/react-router 1.172.1 and Zod 4.6.7.
  */
 
 import { z } from "zod";

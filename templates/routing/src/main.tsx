@@ -16,7 +16,7 @@
  * callbacks of `createRoot` from the root of the topic `react`.
  *
  * Reading: references/routing/setup-and-files.md
- * Checked against @tanstack/react-router 1.171.0, React 19.3.1.
+ * Checked against @tanstack/react-router 1.172.1, React 19.3.1.
  */
 
 import { QueryClientProvider } from "@tanstack/react-query";

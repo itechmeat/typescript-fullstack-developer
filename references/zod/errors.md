@@ -47,7 +47,7 @@ Facts checked on Zod 4.6.7:
 
 The topic `hono` owns the error shape of the API and its codes:
 [../hono/errors.md](../hono/errors.md), "One error shape".
-`detailsOf(error.issues)` of `templates/hono/error-body.ts` is the only
+`invalidInput(target, error.issues)` of `templates/hono/error-body.ts` is the only
 mapping from issues to that shape; it imports neither Zod nor Hono. What it
 needs to know about issues:
 
@@ -58,9 +58,9 @@ needs to know about issues:
 3. A parse reports every bad item of an array, so the number of issues grows
    with the input.
 
-A `ZodError` that reaches the global error handler did not come from a
-border (borders use `safeParse`). It came from parsing data the program
-produced itself, so it is a bug: answer 500 and log it, never 400.
+A `ZodError` that reaches the global error handler did not come from an
+input border (those use `safeParse`). It came from parsing data the program
+produced itself with `parse`, so it is a bug: answer 500 and log it, never 400.
 
 ## Customizing messages
 
@@ -136,7 +136,7 @@ the border name; never add the input.
 
 | Mistake | What happens | Instead |
 | --- | --- | --- |
-| `res.status(400).json(error)` or `error.message` to the client | The client gets a JSON string of internals, a different shape per endpoint | `detailsOf(error.issues)` in the error shape of the API |
+| `res.status(400).json(error)` or `error.message` to the client | The client gets a JSON string of internals, a different shape per endpoint | `invalidInput(target, error.issues)` in the error shape of the API |
 | `reportInput: true` left in production code | Passwords and tokens in logs and responses | Remove it; `scripts/zod/border-scan.ts` finds it |
 | `z.config(locale)` per request | Requests get each other's language | Translate at render time by issue code |
 | `error.errors`, `error.format()`, `error.flatten()` | `undefined`, or deprecated API | `error.issues`, `z.treeifyError`, `z.flattenError` |

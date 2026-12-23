@@ -8,50 +8,36 @@ work and the list of the other files.
 Checked on 2026-12-21 against Better Auth 1.7.31 (with
 `@better-auth/passkey`, `@better-auth/drizzle-adapter` and the command
 `auth` of the same version), Hono 5.0.5, Drizzle ORM 0.45.4, TanStack
-Router 1.171.0, TanStack Query 5.108.9, React 19.3.1, Playwright 1.66.1,
+Router 1.172.1, TanStack Query 5.108.9, React 19.3.1, Playwright 1.66.1,
 Bun 1.5.0 and TypeScript 7.1.2. "Checked" in this topic means run against
 these versions. What was only read in documentation says so.
 
 ## Contents
 
-- When this topic applies
-- Defaults
-- Rules that always hold
-- Workflow
-- Vocabulary
 - Which file to read
+- Rules that always hold
+- Defaults
 - Tools of this topic
 - Limits
 
-## When this topic applies
+## Which file to read
 
-It applies to an application of its own users: a React front end, an API
-with Hono on Bun, a database, perhaps installed as a PWA. How a private
-page is guarded in the router, how a table is migrated and how a service
-worker caches belong to the topics `routing`, `database` and `pwa`. This
-topic says what those parts must do about the user.
-
-Two questions are kept apart in every file:
-
-1. **Authentication:** who sends this request? One place answers it.
-2. **Authorization:** may this user do this to this record? Every route
-   asks it, and one policy answers it.
-
-## Defaults
-
-| Decision | Default | Instead only when |
-| --- | --- | --- |
-| Who issues sessions | Better Auth inside the API, on the project's database | The organization already runs an identity provider: sign in through it, keep the session cookie |
-| What the browser holds | A random session token in a `__Host-` cookie with `HttpOnly`, `Secure`, `SameSite=Lax` | Never a token that a script can read |
-| Where the session lives | A row in the database, read on every request | A measured cost: a short cookie cache, and its price is written down |
-| Origins | Front end and API on one origin | They cannot share a host: two origins of one site, with CORS |
-| Factor | Passkey, with a password as the second way in | Accounts with power over others: a second factor is required |
-| Password rules | 15 characters or more, breach check, no character classes, no expiry | 8 or more when a second factor is always asked |
-| Password hash | argon2id of Bun | Existing hashes of the library: verify the old, write the new |
-| Accounts of one address | Linked only when both sides verified it (library default) | Never through `trustedProviders` |
-| Rights | One pure function `can(actor, action, target)` | Never a role check in a component or a query alone |
-| Tenant | In the address and in every `WHERE` | Never the active organization of the session |
-| Tests | The real application with a signed-in fixture; one journey in a browser | Never a mocked session |
+| Task | File |
+| --- | --- |
+| Cookie or token, flags, lifetime, revocation | [sessions.md](sessions.md) |
+| Install, configure, mount in Hono, tables and migrations, upgrade | [server-setup.md](server-setup.md) |
+| Forged requests, a front end on another origin | [csrf-and-cors.md](csrf-and-cors.md) |
+| Sign-up, verification, reset, change of password or address | [passwords-and-recovery.md](passwords-and-recovery.md) |
+| Passkeys, authenticator app, backup codes | [passkeys-and-two-factor.md](passkeys-and-two-factor.md) |
+| "Sign in with ...", several accounts of one person | [social-and-linking.md](social-and-linking.md) |
+| Guessing, limits, lockout, the address of the client | [rate-limits.md](rate-limits.md) |
+| Roles, records, tenants, invitations, the policy and its laws | [authorization.md](authorization.md) |
+| Forms, session query, guard, controls that depend on rights | [react-client.md](react-client.md) |
+| Installed app, shared device, caches, offline queue, sign-out | [pwa-and-shared-devices.md](pwa-and-shared-devices.md) |
+| Environment, rotation of the secret, what to log | [secrets-and-logging.md](secrets-and-logging.md) |
+| Signed-in fixture, laws over HTTP, the journey | [testing.md](testing.md) |
+| Review of written code: ten mistakes agents make | [mistakes.md](mistakes.md) |
+| A whole feature or review, step by step; the meaning of a word | [workflow.md](workflow.md) |
 
 ## Rules that always hold
 
@@ -87,67 +73,21 @@ Two questions are kept apart in every file:
     server refuses it.
 12. **No password, token, cookie, link or address of a user in a log.**
 
-## Workflow
+## Defaults
 
-```text
-- [ ] 1. Decide the layout: one origin, or two of one site (sessions.md, csrf-and-cors.md)
-- [ ] 2. Copy templates/auth/server; set the SUBJECT parts of auth.ts and policy.ts
-- [ ] 3. Generate the tables, then the migration (server-setup.md)
-- [ ] 4. Write the policy and its laws before the routes (authorization.md)
-- [ ] 5. Mount auth, session check, routes; every route names its action
-- [ ] 6. Run auth-audit.ts over the root of the workspace, exit 0
-- [ ] 7. Run auth-probe.ts on the app of the tests, exit 0
-- [ ] 8. Copy templates/auth/web; the guard stays the one of the topic routing
-- [ ] 9. Register the deletion of everything the browser stores for a user
-- [ ] 10. Run the one journey: in, out and in again
-```
-
-For a change in a project that already has authentication, start at step 6:
-the two scripts show what is missing.
-
-Before the first release, answer each of these. The answers are spread over the
-files of this topic:
-
-```text
-- [ ] How does a session prove the strength a dangerous action needs? (passkeys-and-two-factor.md, "Evidence about this session")
-- [ ] Which events end other sessions, and who enforces it? (sessions.md, "Revocation")
-- [ ] What does the page say when the sign-out failed or nobody knows? (sessions.md, "Revocation")
-- [ ] What happens to private answers when the user changes, in every tab? (react-client.md, "When the user changes")
-- [ ] What happens to stored writes of another user? (pwa-and-shared-devices.md, "Offline")
-- [ ] Which mails may be lost? (passwords-and-recovery.md, "Mails")
-- [ ] Which edits does the entry script need? (react-client.md, "Fitting it into the templates of the topic routing")
-```
-
-## Vocabulary
-
-| Word | Meaning here |
-| --- | --- |
-| Session | A row in the database that says "this token is this user until then" |
-| Session cookie | The cookie that carries the signed session token |
-| Actor | The signed-in user with the memberships read for this request |
-| Target | What the policy knows of a record: its organization and its author |
-| Policy | The pure function that says yes or no |
-| Tenant, organization | The customer whose records must stay apart from all others |
-| Fresh session | One whose sign-in is not older than `freshAge` |
-| Factor | One way to prove who you are: something known, held or inherent |
-
-## Which file to read
-
-| Task | File |
-| --- | --- |
-| Cookie or token, flags, lifetime, revocation | [sessions.md](sessions.md) |
-| Install, configure, mount in Hono, tables and migrations, upgrade | [server-setup.md](server-setup.md) |
-| Forged requests, a front end on another origin | [csrf-and-cors.md](csrf-and-cors.md) |
-| Sign-up, verification, reset, change of password or address | [passwords-and-recovery.md](passwords-and-recovery.md) |
-| Passkeys, authenticator app, backup codes | [passkeys-and-two-factor.md](passkeys-and-two-factor.md) |
-| "Sign in with ...", several accounts of one person | [social-and-linking.md](social-and-linking.md) |
-| Guessing, limits, lockout, the address of the client | [rate-limits.md](rate-limits.md) |
-| Roles, records, tenants, invitations, the policy and its laws | [authorization.md](authorization.md) |
-| Forms, session query, guard, controls that depend on rights | [react-client.md](react-client.md) |
-| Installed app, shared device, caches, offline queue, sign-out | [pwa-and-shared-devices.md](pwa-and-shared-devices.md) |
-| Environment, rotation of the secret, what to log | [secrets-and-logging.md](secrets-and-logging.md) |
-| Signed-in fixture, laws over HTTP, the journey | [testing.md](testing.md) |
-| Review of written code: ten mistakes agents make | [mistakes.md](mistakes.md) |
+| Decision | Default | Instead only when |
+| --- | --- | --- |
+| Who issues sessions | Better Auth inside the API, on the project's database | The organization already runs an identity provider: sign in through it, keep the session cookie |
+| What the browser holds | A random session token in a `__Host-` cookie with `HttpOnly`, `Secure`, `SameSite=Lax` | Never a token that a script can read |
+| Where the session lives | A row in the database, read on every request | A measured cost: a short cookie cache, and its price is written down |
+| Origins | Front end and API on one origin | They cannot share a host: two origins of one site, with CORS |
+| Factor | Passkey, with a password as the second way in | Accounts with power over others: a second factor is required |
+| Password rules | 15 characters or more, breach check, no character classes, no expiry | 8 or more when a second factor is always asked |
+| Password hash | argon2id of Bun | Existing hashes of the library: verify the old, write the new |
+| Accounts of one address | Linked only when both sides verified it (library default) | Never through `trustedProviders` |
+| Rights | One pure function `can(actor, action, target)` | Never a role check in a component or a query alone |
+| Tenant | In the address and in every `WHERE` | Never the active organization of the session |
+| Tests | The real application with a signed-in fixture; one journey in a browser | Never a mocked session |
 
 ## Tools of this topic
 

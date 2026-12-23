@@ -36,7 +36,11 @@ export function useCreateSubject() {
   return useMutation({
     mutationFn: (input: NewSubjectInput) =>
       fetchJson(SUBJECTS_PATH, Subject, { method: "POST", body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: subjectKeys.all }),
+    onSuccess: async () => {
+      // Without the cancel a first load that is under way is kept, with the state before this write.
+      await queryClient.cancelQueries({ queryKey: subjectKeys.all });
+      await queryClient.invalidateQueries({ queryKey: subjectKeys.all });
+    },
   });
 }
 

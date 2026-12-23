@@ -44,7 +44,7 @@
     "id": "reload-gives-404-after-deploy",
     "skills": ["typescript-fullstack-developer"],
     "query": "In production a reload on /app/subjects/5 gives 404. Locally everything works. The app is built with Vite and served by our Hono server on Bun under /app/.",
-    "files": ["server.ts", "vite.config.ts", "src/router.tsx"],
+    "files": ["server.ts", "vite.config.ts", "src/main.tsx"],
     "expected_behavior": [
       "Reads references/routing/deployment.md and explains why the development server hides the fault",
       "Answers page addresses with index.html and keeps 404 for unknown API paths and for missing assets",

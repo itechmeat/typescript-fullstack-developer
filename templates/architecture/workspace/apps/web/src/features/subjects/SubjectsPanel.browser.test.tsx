@@ -46,4 +46,5 @@ test("a new subject appears in the list, and a taken name is explained", async (
   await expect
     .element(screen.getByRole("alert"))
     .toHaveTextContent("Another subject has this name.");
+  await expect.element(screen.getByRole("textbox", { name: "Name" })).toHaveValue("First");
 });

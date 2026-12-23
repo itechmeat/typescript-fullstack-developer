@@ -30,27 +30,41 @@ function NewSubjectForm() {
   const inputId = useId();
   const errorId = useId();
   const { mutateAsync } = useCreateSubject();
-  const [failure, submit, pending] = useActionState(
-    async (_previous: string, form: FormData): Promise<string> => {
-      const name = form.get("name");
+  // React resets the field after every action, so a refused name comes back as its default.
+  const [state, submit, pending] = useActionState(
+    async (_previous: { name: string; failure: string }, form: FormData) => {
+      const entry = form.get("name");
+      const name = typeof entry === "string" ? entry : "";
       try {
-        await mutateAsync({ name: typeof name === "string" ? name : "" });
-        return "";
+        await mutateAsync({ name });
+        return { name: "", failure: "" };
       } catch (error) {
-        return createFailureText(error);
+        return { name, failure: createFailureText(error) };
       }
     },
-    "",
+    { name: "", failure: "" },
   );
   return (
     <form action={submit}>
       <label htmlFor={inputId}>Name</label>
-      <input id={inputId} name="name" required maxLength={80} aria-describedby={errorId} />
-      <button type="submit" disabled={pending}>
+      <input
+        id={inputId}
+        name="name"
+        required
+        maxLength={80}
+        defaultValue={state.name}
+        readOnly={pending}
+        aria-describedby={errorId}
+      />
+      <button
+        type="submit"
+        aria-disabled={pending}
+        onClick={(event) => pending && event.preventDefault()}
+      >
         Add
       </button>
       <p id={errorId} role="alert">
-        {failure}
+        {state.failure}
       </p>
     </form>
   );

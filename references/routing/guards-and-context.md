@@ -2,7 +2,7 @@
 
 Read this when a page is only for signed-in users or for a role, when
 building the sign-in page, or when a loader needs something from outside.
-Checked against TanStack Router 1.171.0 and TanStack Query 5.108.9. The
+Checked against TanStack Router 1.172.1 and TanStack Query 5.108.9. The
 session itself, sign-in, sign-out and forged requests belong to the topic
 `auth` ([../auth/overview.md](../auth/overview.md)); its files replace the
 session and the sign-in page of this topic
@@ -150,6 +150,9 @@ exists. Hide the link to it by the same field of the user.
 4. No server data in it. It is computed on navigation, and a mutation does
    not change it.
 5. Components read `Route.useRouteContext({ select: ({ user }) => user })`.
+   With `defaultStructuralSharing: true` a `select` that returns something with
+   methods, such as the query client, does not compile. Add
+   `structuralSharing: false` to that call, or read the whole context (run).
 
 ## Mistakes agents make
 

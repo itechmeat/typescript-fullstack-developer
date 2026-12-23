@@ -124,7 +124,9 @@ Bun.serve({
 4. A `Bun.file()` that does not exist, returned from a handler, gives 404;
    an unreadable one gives 403.
 5. Validate input at the route: parse the body, check it, return 400 with
-   a message. Bun's router does no validation.
+   a message. Bun's router does no validation. A bare `await req.json()`
+   turns a malformed body into a 500 (run on 1.5.0): catch its `SyntaxError`
+   and answer 400, as `readJson` in `templates/bun/errors.ts` does.
 
 ## Shutdown
 

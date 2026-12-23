@@ -8,6 +8,7 @@ command, work that goes on after the answer. Checked on Bun 1.5.0.
 - Why it needs its own event
 - One run, one event
 - The job that did not run
+- One job in a small service
 - From the request to the job
 - Retries
 - Long runs
@@ -57,6 +58,25 @@ when it does not come.
 
 A run that starts and never ends looks the same, so the same alarm finds it.
 Give the work a limit with `AbortSignal.timeout()` as well.
+
+## One job in a small service
+
+A service with one timer and no logger does not need the templates of this
+topic. Copied for one job, they are more code than the job, and the owner has
+to maintain them. These four close the gap in a few lines each:
+
+1. **The `catch` writes one line** with the name of the job and the error.
+2. **A step that failed throws.** `fetch` resolves on a 500: check
+   `response.ok`. Give each call `AbortSignal.timeout()`.
+3. **The start of the process looks at the last success,** kept in a file or a
+   table, and runs the job when it is overdue. A timer of 24 hours starts again
+   with every deployment, and with one deployment a day it never fires.
+4. **A route of its own, such as `/jobs`, answers 503** when the last success
+   is older than the limit, and also when there was none. A monitor reads the
+   status, so `{"ok":false}` with 200 is a green check. Not on `/health`: there
+   the platform would restart the process.
+
+Then tell the owner what only they can do: point a monitor at that route.
 
 ## From the request to the job
 

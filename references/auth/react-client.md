@@ -2,7 +2,7 @@
 
 Read this when building sign-in pages, the session of a React application,
 a guard, or a control that depends on rights. The templates were run with
-better-auth 1.7.31, TanStack Query 5.108.9, TanStack Router 1.171.0 and
+better-auth 1.7.31, TanStack Query 5.108.9, TanStack Router 1.172.1 and
 React 19.3.1 in a browser.
 
 ## Contents

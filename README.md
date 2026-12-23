@@ -24,8 +24,9 @@ writes twenty tests that repeat the code. This skill works against that:
   nothing. The skill holds its own scripts to the same rule.
 - **Current versions.** Each topic was checked against a named release of
   its tool. The list is in [`maintenance/tools.json`](maintenance/tools.json).
-- **Small context.** `SKILL.md` is only a router. The agent loads the
-  overview of one topic, then the one or two files the task needs.
+- **Small context.** `SKILL.md` is one page: a working order and the traps that
+  agents fall into. It settles most tasks. The 21 topics behind it are a reference
+  book that the agent opens only when the page is not enough.
 
 ## Install
 
@@ -86,8 +87,9 @@ project win over the rules of the skill when they disagree.
 ## State
 
 This is an early version. The scripts and templates are checked by running
-them. The scenarios in `evals/` have not yet been run through an automated
-harness. Browser checks ran in Chromium, and some of the topic `css` in Firefox
+them. Whether agents do better work with the skill than without it is measured
+separately: [How the skill is evaluated](maintenance/evaluation.md) has the
+method, the criteria, the models and the latest result. Browser checks ran in Chromium, and some of the topic `css` in Firefox
 too. Safari, phones, screen readers, real push services and external login
 providers were not part of the checks.
 

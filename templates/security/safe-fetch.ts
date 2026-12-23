@@ -8,8 +8,10 @@
  *
  *   1. accepts only `https:` on the usual port, without credentials in it;
  *   2. resolves the name once and refuses it when any address is not public;
- *   3. connects to the address it has checked, so that a second answer of the
- *      name server cannot lead elsewhere;
+ *   3. connects to an address it has checked, so that a second answer of the
+ *      name server cannot lead elsewhere, and takes the next one when it
+ *      cannot be reached. That is safe for a GET; a request that changes
+ *      something can have arrived before the failure;
  *   4. does the same for every redirect, the list of allowed hosts included;
  *   5. stops after a time, the lookup of the name included, and after a number of bytes.
  *
@@ -120,19 +122,37 @@ async function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   }
 }
 
-async function checkedAddress(
+async function checkedAddresses(
   url: URL,
   resolve: Network["resolve"],
   signal: AbortSignal,
-): Promise<string> {
+): Promise<readonly string[]> {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) === 0 ? await inTime(resolve(host), signal) : [host];
-  const [first] = addresses;
   // One private address among public ones is enough to refuse the name.
-  if (first === undefined || !addresses.every(isPublicAddress)) {
+  if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
     throw new RefusedAddress("not a public address");
   }
-  return first;
+  return addresses;
+}
+
+/** The next address when one cannot be reached: a server without IPv6 gets IPv6 addresses too. */
+async function connectToOne(
+  url: URL,
+  addresses: readonly string[],
+  connect: Network["connect"],
+  signal: AbortSignal,
+): Promise<Response> {
+  let failure: unknown;
+  for (const address of addresses) {
+    try {
+      return await connect(url, address, signal);
+    } catch (error) {
+      failure = error;
+      if (signal.aborted) break;
+    }
+  }
+  throw failure;
 }
 
 async function readUpTo(response: Response, limit: number): Promise<Uint8Array> {
@@ -167,7 +187,8 @@ export async function safeFetch(
   let url = parse(text);
   for (let hop = 0; hop <= limits.redirects; hop += 1) {
     if (limits.hosts?.includes(url.hostname) === false) throw new RefusedAddress("not a partner");
-    const response = await connect(url, await checkedAddress(url, resolve, signal), signal);
+    const addresses = await checkedAddresses(url, resolve, signal);
+    const response = await connectToOne(url, addresses, connect, signal);
     const target = response.headers.get("location");
     if (response.status < 300 || response.status > 399 || target === null) {
       return {

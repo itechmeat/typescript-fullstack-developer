@@ -10,7 +10,7 @@
  * SUBJECT: the API prefix, the port of the backend, the base path.
  * Reading: references/routing/setup-and-files.md,
  * references/routing/deployment.md
- * Checked against Vite 8.4.5, @tanstack/router-plugin 1.170.1,
+ * Checked against Vite 8.4.5, @tanstack/router-plugin 1.170.3,
  * @vitejs/plugin-react 6.4.0, TypeScript 7.1.2.
  */
 

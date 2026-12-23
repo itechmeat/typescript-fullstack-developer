@@ -120,7 +120,7 @@ await build({ mode: "production", logLevel: "warn" });
 | Task | Command |
 | --- | --- |
 | New project | `bunx create-vite@9.4.2 web --template react-ts --no-interactive` |
-| Add Vite | `bun add -d vite @vitejs/plugin-react` |
+| Add Vite | `bun add -d vite@~8.4.5 @vitejs/plugin-react` |
 | Dev server | `bun run dev` |
 | Type check | `bun run typecheck` (`references/typescript/compiler-config.md`) |
 | Tests | `bun run test` (Vitest on Node; bare `bun test` is Bun's runner) |

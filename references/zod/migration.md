@@ -113,6 +113,8 @@ Checked on the versions named.
    (`bun pm view zod version`) and read the release notes of every minor
    version in between: Zod changes accepted input in minor releases.
 2. Run the type check of the project. Removed forms are compile errors.
+   Replace the refused and deprecated forms one by one and leave the structure
+   of the schemas as it is: a reader compares old and new line by line.
 3. Run `bun scripts/zod/legacy-scan.ts src` and fix the `removed` and
    `deprecated` findings.
 4. Run the tests. A test that fails after the upgrade is a change in

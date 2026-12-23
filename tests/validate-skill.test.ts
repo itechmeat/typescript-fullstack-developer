@@ -15,6 +15,10 @@
  *       skill passes exactly when the hub links every overview and nothing
  *       else, and every overview links the other references of its topic.
  *
+ *   V10 Starting files of a scenario belong to one and hold what it names.
+ *   V11 A trap is accepted up to 400 bytes and refused above, wherever it stands
+ *       in the list. A hub without traps, or without one of its parts, is refused.
+ *
  * Run from a scratch project that has fast-check installed:
  *   cp -r <skill>/tests . && SKILL_ROOT=<skill> bun test tests
  */
@@ -37,7 +41,8 @@ afterAll(() => {
 const SCENARIOS = JSON.stringify(
   ["a", "b", "c"].map((query) => ({ query, expected_behavior: ["x"] })),
 );
-const HUB_ROW = "[one](references/one/overview.md)\n";
+const PARTS = "## Traps\n\n- **A.** Do b.\n\n## Topics\n\n";
+const HUB_ROW = `${PARTS}[one](references/one/overview.md)\n`;
 
 function description(length: number): string {
   return "Use when testing. ".padEnd(length, "x");
@@ -96,7 +101,7 @@ test("V3: the hub is refused exactly above 6000 bytes", async () => {
 });
 
 test("V4: an overview the hub does not link is reported", () => {
-  const { status, out } = validate({ "SKILL.md": hub(description(100), "Text.\n") });
+  const { status, out } = validate({ "SKILL.md": hub(description(100), `${PARTS}Text.\n`) });
   expect(status).toBe(1);
   expect(out).toContain("references/one/overview.md: is not linked from SKILL.md");
 });
@@ -110,7 +115,7 @@ test("V4: only a link that a reader sees leads to a file", () => {
     "`references/one/overview.md`",
     `\`\`\`\n${link}\n\`\`\``,
   ]) {
-    const { status, out } = validate({ "SKILL.md": hub(description(100), `${row}\n`) });
+    const { status, out } = validate({ "SKILL.md": hub(description(100), `${PARTS}${row}\n`) });
     expect({ row, status }).toEqual({ row, status: 1 });
     expect(out).toContain("references/one/overview.md: is not linked from SKILL.md");
   }
@@ -196,7 +201,10 @@ test("V8: a skill passes exactly when each reference is two steps from the hub",
         if (!complete && extra !== "none") hubTargets.push(extra);
         const written: Record<string, string> = {
           "references/one/detail.md": "",
-          "SKILL.md": hub(description(100), hubTargets.map((path) => `[x](${path})\n`).join("")),
+          "SKILL.md": hub(
+            description(100),
+            PARTS + hubTargets.map((path) => `[x](${path})\n`).join(""),
+          ),
           "evals/two/scenarios.json": SCENARIOS,
         };
         for (const [from, path] of files.entries()) {
@@ -227,4 +235,69 @@ test("V8: a skill passes exactly when each reference is two steps from the hub",
   );
   // The law says nothing when only one outcome was built.
   expect(Math.min(seen.pass, seen.fail)).toBeGreaterThan(4);
+});
+
+test("V10: starting files belong to a scenario and hold every file it names", () => {
+  const scenarios = (files: readonly string[]) =>
+    JSON.stringify(
+      ["a", "b", "c"].map((id) => ({ id, query: id, expected_behavior: ["x"], files })),
+    );
+  const start = { "evals/one/files/a/src/a.ts": "export {};\n" };
+  const named = { ...start, "evals/one/scenarios.json": scenarios(["src/a.ts"]) };
+  expect(validate(named).status).toBe(0);
+  const lacking = validate({ ...start, "evals/one/scenarios.json": scenarios(["src/b.ts"]) });
+  expect(lacking).toMatchObject({ status: 1 });
+  expect(lacking.out).toContain("evals/one/files/a: has no src/b.ts");
+  const foreign = validate({ ...named, "evals/one/files/z/a.ts": "export {};\n" });
+  expect(foreign).toMatchObject({ status: 1 });
+  expect(foreign.out).toContain("evals/one/files/z: there is no scenario");
+});
+
+test("V11: a trap is refused exactly above 400 bytes, wherever it stands", async () => {
+  const row = "[one](references/one/overview.md)\n";
+  await fc.assert(
+    fc.property(
+      fc.integer({ min: 300, max: 500 }),
+      fc.integer({ min: 0, max: 3 }),
+      fc.boolean(),
+      fc.boolean(),
+      (bytes, place, wrapped, spaced) => {
+        const text = `- \u00e9${wrapped ? "\n  " : "x".repeat(3)}${"x".repeat(bytes - 7)}`;
+        const traps = ["- one", "- two", "- three"].toSpliced(place, 0, text);
+        const body = `## Traps\n${spaced ? "\n" : ""}${traps.join("\n")}\n\n## Topics\n\n${row}`;
+        const { status } = validate({ "SKILL.md": hub(description(100), body) });
+        expect(status).toBe(bytes <= 400 ? 0 : 1);
+      },
+    ),
+    {
+      numRuns: 25,
+      examples: [
+        [400, 3, true, true],
+        [401, 3, true, true],
+        [401, 0, false, false],
+      ],
+    },
+  );
+});
+
+test("V11: text under Traps that is no list item is refused", () => {
+  const row = "[one](references/one/overview.md)\n";
+  const body = `## Traps\n\nRead this first.\n\n- one\n\n## Topics\n\n${row}`;
+  const { status, out } = validate({ "SKILL.md": hub(description(100), body) });
+  expect(status).toBe(1);
+  expect(out).toContain("no list item");
+});
+
+test("V11: a hub without traps or without one of its parts is refused", () => {
+  const row = "[one](references/one/overview.md)\n";
+  for (const [body, message] of [
+    [`## Traps\n\nText.\n\n## Topics\n\n- ${row}`, "has no trap"],
+    [`## Topics\n\n${row}`, 'has "## Traps" 0 time(s)'],
+    [`## Traps\n\n- a\n\n${row}`, 'has "## Topics" 0 time(s)'],
+    [`## Traps\n\n- a\n\n## Traps\n\n- a\n\n## Topics\n\n${row}`, '"## Traps" 2 time(s)'],
+  ] as const) {
+    const { status, out } = validate({ "SKILL.md": hub(description(100), body) });
+    expect({ body, status }).toEqual({ body, status: 1 });
+    expect(out).toContain(message);
+  }
 });

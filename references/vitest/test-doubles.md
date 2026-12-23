@@ -148,7 +148,7 @@ expect(behaviour).toHaveBeenExhausted();
    `setImmediate` and their clear functions, `Date`, `performance`,
    `hrtime`, the animation and idle callbacks, and `Temporal` when it
    exists. Not `process.nextTick` and not `queueMicrotask`. Faking
-   `nextTick` in the default `forks` pool hangs the worker.
+   `nextTick` in the default `forks` pool throws.
 6. **Imports from `node:timers` and `node:timers/promises` stay real**
    unless `fakeTimers.fakeNodeBuiltins` is `true` (5.1, off by default,
    planned to be on in the next major). Set it in the config when the
@@ -207,5 +207,5 @@ expect(behaviour).toHaveBeenExhausted();
 | Next test sees a fake date | Fake timers not turned off | `vi.useRealTimers()` in `afterEach` |
 | `Aborting after running 10000 timers` | `runAllTimers` with an interval | `advanceTimersByTimeAsync(ms)` |
 | `sleep` from `node:timers/promises` waits for real | Node builtins not faked | `fakeTimers.fakeNodeBuiltins: true` |
-| Worker hangs after `toFake: ["nextTick"]` | `forks` pool uses `nextTick` | Do not fake `nextTick` |
+| "is not supported in node:child_process" after `toFake: ["nextTick"]` | The `forks` pool needs the real `nextTick` | Do not fake `nextTick` |
 | `expect.poll() ... didn't resolve in time` | Condition not met within `timeout` | Raise `timeout`, or fix the wait |

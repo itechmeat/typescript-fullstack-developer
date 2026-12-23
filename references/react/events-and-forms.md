@@ -113,7 +113,9 @@ return <form action={formAction}>...</form>;
    resets the uncontrolled fields of the form, also when the action
    returned errors. To keep what the user typed, return the values in the
    state and pass them to `defaultValue`; React applies the new defaults
-   before the reset. `requestFormReset(form)` from `react-dom` asks for the same reset from
+   before the reset. Text typed while the action runs is deleted by the
+   reset as well, so the inputs are `readOnly` for that time (`isPending`, the
+   third value of `useActionState`). `requestFormReset(form)` from `react-dom` asks for the same reset from
    a custom action.
 4. **Optimistic UI:** `useOptimistic(value)` shows a temporary value while
    an action runs and drops it when the action ends; the real value comes

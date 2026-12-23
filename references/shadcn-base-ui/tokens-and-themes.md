@@ -81,7 +81,7 @@ pair of values becomes one `light-dark()` in the semantic level of
 ```
 
 1. **One block, not two.** A `.dark` block repeats every name and drifts
-   from the light one; the reason and the checks are in
+   from the light one; the reason is in
    [tokens.md](../css/tokens.md).
 2. **A value used twice becomes a primitive** of the token file
    (`--gray-900`), and the semantic token reads it.

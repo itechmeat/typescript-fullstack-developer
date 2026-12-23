@@ -22,7 +22,7 @@ are the topic `typescript`.
 Every non-2xx response of the API has one body:
 
 ```json
-{ "error": { "code": "invalid_input", "message": "Invalid json",
+{ "error": { "code": "invalid_input", "message": "Invalid request body",
   "details": [{ "path": "/items/0/qty", "code": "too_small", "message": "Too small: expected number to be >=1" }] } }
 ```
 
@@ -34,7 +34,7 @@ shapes branches on guesses. The RPC client learns it through
 
 This topic owns the shape for every server and client of the project, with
 Hono or without. `templates/hono/error-body.ts` holds it as code: the types,
-`errorBody()` and `detailsOf()`, the only mapping from the issues of a
+`errorBody()` and `invalidInput()`, the only mapping from the issues of a
 schema. It imports nothing, so any server can use it.
 
 1. **`path` is a JSON Pointer** (RFC 6901): `""` is the root, and a key
@@ -44,7 +44,8 @@ schema. It imports nothing, so any server can use it.
 3. **An unknown key gives one detail per key**, at that key, so a client can
    mark the field.
 4. **The list is capped** (50). A hostile array of 10,000 bad items must not
-   produce a body of 10,000 entries.
+   produce a body of 10,000 entries. The message then says how many there
+   are, so nobody takes the list for complete.
 5. **One status for every refused input: 400.** `invalid_input` when the
    schema failed, `bad_request` when the body is not JSON. A choice between
    400 and 422 gives clients a second branch without new information.
@@ -113,13 +114,18 @@ Hono 5 a thrown non-`Error` (a string, a plain object) also reaches
 | `bodyLimit` | 413 |
 | `timeout` | 504 |
 
-1. The auth middleware put a `WWW-Authenticate` header on the response
-   inside the exception (`res`). Copy it when you rebuild the response, as
-   `templates/hono/errors.ts` does; without it a client does not know the
-   auth scheme.
+1. The response inside the exception (`res`) has headers of its own:
+   `WWW-Authenticate` of the auth middleware, a `Retry-After`, an `Allow`.
+   Copy them when you rebuild the response, all but the `Content-*` ones, as
+   `templates/hono/errors.ts` does; without the first a client does not know
+   the auth scheme.
 2. Throw the API's own error class from application code, not
    `HTTPException`: it carries the `code` and `details` of the error shape.
    `HTTPException` stays for what Hono throws.
+3. A 5xx `HTTPException` is a failure of the server like any other: log it
+   and send the generic text. Its message can hold internal detail.
+4. An API of a few routes needs the shape, `onError`, `notFound` and one
+   validator hook. Take the codes that its routes use, not the whole table.
 
 ## Not found
 

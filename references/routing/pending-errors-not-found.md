@@ -1,7 +1,7 @@
 # Loading, failure and "not found"
 
 Read this when a page is slow, fails or does not exist. Checked against
-TanStack Router 1.171.0 and TanStack Query 5.108.9. The components are in
+TanStack Router 1.172.1 and TanStack Query 5.108.9. The components are in
 `templates/routing/src/route-states.tsx`, set once as defaults of the
 router.
 

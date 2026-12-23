@@ -87,8 +87,10 @@ or `Origin` is allowed (default: the request's own origin).
 
 The topic `auth` owns the protection of a session in a cookie:
 [../auth/csrf-and-cors.md](../auth/csrf-and-cors.md). Its check of the
-`Origin` covers every unsafe request, and `csrf()` does not replace it. What
-to know about the middleware:
+`Origin` covers every unsafe request, and `csrf()` does not replace it. A
+request to open CORS for a front end is not a request for this protection:
+when it is missing, say so in the report, because a new 403 on writes also
+stops clients that send no `Origin`. What to know about the middleware:
 
 1. An API authenticated by a bearer token in a header needs neither: a
    browser does not attach that header by itself.

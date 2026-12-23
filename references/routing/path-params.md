@@ -1,7 +1,7 @@
 # Path params
 
 Read this when a page is about one record or when an address has a
-variable part. Checked against TanStack Router 1.171.0 and Zod 4.6.7.
+variable part. Checked against TanStack Router 1.172.1 and Zod 4.6.7.
 
 ## The default
 
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/reports/$year")({
    (run).
 3. Returning `false` from `parse` skips the route and tries the next match
    (run: `/n/abc` fell to a second route `/n/$slug`). It is marked
-   experimental in 1.171.0; prefer two addresses that cannot be confused.
+   experimental in 1.172.1; prefer two addresses that cannot be confused.
 4. `parseParams` and `stringifyParams` are the deprecated names.
 
 ## Which route wins

@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { jsonResponse, renderWithProviders } from "./render-with-providers.tsx";
 import { NewSubject } from "./subject-queries.ts";
 import { SubjectForm } from "./SubjectForm.tsx";
+import { SubjectSearch } from "./SubjectList.tsx";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -64,4 +65,50 @@ test("a server failure keeps the text and says so", async () => {
 
   await expect.element(screen.getByRole("status")).toMatchTextContent("Saving failed");
   await expect.element(name).toHaveValue("Delta");
+});
+
+test("the field is read-only while the save runs", async () => {
+  const answer = Promise.withResolvers<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => answer.promise),
+  );
+  const screen = await renderWithProviders(<SubjectForm userId="u1" />);
+  const name = screen.getByRole("textbox", { name: "Name" });
+
+  await name.fill("Epsilon");
+  await screen.getByRole("button", { name: "Create" }).click();
+  await expect.element(name).toHaveAttribute("readonly");
+
+  answer.resolve(jsonResponse(503, { message: "down" }));
+  await expect.element(name).not.toHaveAttribute("readonly");
+});
+
+test("a save during the first load of the list still shows the new record", async () => {
+  const firstLoad = Promise.withResolvers<Response>();
+  let lists = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === "POST")
+        return Promise.resolve(jsonResponse(201, { id: "s9", name: "Zeta" }));
+      lists += 1;
+      return lists === 1
+        ? firstLoad.promise
+        : Promise.resolve(jsonResponse(200, [{ id: "s9", name: "Zeta" }]));
+    }),
+  );
+  const screen = await renderWithProviders(
+    <>
+      <SubjectForm userId="u1" />
+      <SubjectSearch userId="u1" />
+    </>,
+  );
+  await screen.getByRole("textbox", { name: "Name" }).fill("Zeta");
+  await screen.getByRole("button", { name: "Create" }).click();
+  await expect.element(screen.getByText("Saved Zeta.")).toBeVisible();
+  // The answer of the first load is older than the save.
+  firstLoad.resolve(jsonResponse(200, []));
+
+  await expect.element(screen.getByText("Zeta", { exact: true })).toBeVisible();
 });

@@ -3,49 +3,19 @@
 Read this file first for any work in this topic. It says when the topic
 applies, what always holds, and which other file of the folder to read.
 
-## Contents
+## Which file to read
 
-- When this topic applies
-- The tools and the versions this topic was checked against
-- Rules that always apply
-- The workflow
-- Vocabulary
-- Which file to read
-- Tools of this topic
-
-## When this topic applies
-
-1. Setting up linting or formatting in a TypeScript project, or changing
-   its configuration.
-2. A lint or format check fails, locally, in a Git hook or in CI.
-3. A rule is about to be turned off, lowered to a warning, or silenced in
-   a comment.
-4. Adopting a new rule, a plugin or type-aware linting in a codebase that
-   already has many findings.
-5. Moving a project from ESLint, Prettier or Biome.
-6. Wiring the checks into Git hooks and CI.
-
-The language rules themselves (what good TypeScript looks like, the
-compiler options) belong to the topic about the TypeScript language. The
-runtime and its test runner belong to the topic about Bun. This topic is
-about the two tools that enforce rules on the text of the code.
-
-## The tools and the versions this topic was checked against
-
-| Tool | Package | Version | Role |
-| --- | --- | --- | --- |
-| Oxlint | `oxlint` | 1.99.0 | The linter |
-| Oxfmt | `oxfmt` | 0.84.0 | The formatter |
-| Type-aware backend | `oxlint-tsgolint` | 7.1.2000 | Runs the rules that need types (TypeScript 7.1 port) |
-| Type-aware backend, alternative | `tsrs` | 7.1.0 | Faster backend, a Rust port of TypeScript 7.1 |
-| Git hooks | `lefthook` | 2.3.3 | Runs the cheap checks before a commit |
-| Runtime | Bun | 1.5.0 | Runs the scripts and the tests |
-| Compiler | `typescript` | 7.1.2 | The compiler of the editor; the gate type checks with `bun run typecheck` |
-
-Every command, option and default in this folder was run against these
-versions. Oxlint adds rules in minor releases and the docs say that new
-findings after an upgrade are not a breaking change. Pin exact versions
-and upgrade on purpose (see [setup.md](setup.md)).
+| Read | When |
+| --- | --- |
+| [setup.md](setup.md) | Installing, configuration files, the `package.json` scripts, the default for an application and for a library, monorepos and nested configuration |
+| [linter-config.md](linter-config.md) | Categories and severities, plugins, rule options, overrides per file kind, ignore patterns, `extends` |
+| [type-aware.md](type-aware.md) | Rules that need types, the backend, what TypeScript 7 requires, type errors in the lint run, speed of the type-aware run |
+| [fixes-and-reports.md](fixes-and-reports.md) | Automatic fixes and which are unsafe, unused directives, denying warnings, output formats for a build, exit codes |
+| [formatter.md](formatter.md) | Oxfmt options and defaults, ignore files, check and write mode, import and `package.json` sorting, other languages, editor integration |
+| [discipline.md](discipline.md) | Turning a rule off, adopting a rule with many findings, what never to do for a green run, formatting only the files of the change |
+| [gate.md](gate.md) | The order of the checks, Git hooks, CI, speed |
+| [migration.md](migration.md) | Moving from ESLint, Prettier or Biome |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -76,62 +46,22 @@ and upgrade on purpose (see [setup.md](setup.md)).
    Formatting the whole tree rewrites other people's files. See
    [discipline.md](discipline.md).
 
-## The workflow
+## The tools and the versions this topic was checked against
 
-For a change to code in a project that has the setup:
+| Tool | Package | Version | Role |
+| --- | --- | --- | --- |
+| Oxlint | `oxlint` | 1.99.0 | The linter |
+| Oxfmt | `oxfmt` | 0.84.0 | The formatter |
+| Type-aware backend | `oxlint-tsgolint` | 7.1.2000 | Runs the rules that need types (TypeScript 7.1 port) |
+| Type-aware backend, alternative | `tsrs` | 7.1.0 | Faster backend, a Rust port of TypeScript 7.1 |
+| Git hooks | `lefthook` | 2.3.3 | Runs the cheap checks before a commit |
+| Runtime | Bun | 1.5.0 | Runs the scripts and the tests |
+| Compiler | `typescript` | 7.1.2 | The compiler of the editor; the gate type checks with `bun run typecheck` |
 
-```
-- [ ] 1. Write the code
-- [ ] 2. Safe fixes and formatting on the changed files only: bun <skill>/scripts/lint-format/format-changed.ts --write
-- [ ] 3. Fix every remaining finding in the code, not in the configuration
-- [ ] 4. Run the full gate: bun run verify
-- [ ] 5. Run the suppression scan against the base branch: bun <skill>/scripts/lint-format/suppression-scan.ts --base origin/main
-```
-
-`<skill>` is the folder of this skill. Run the scripts, do not load them
-into the context; each prints its usage with `--help`.
-
-For a project without the setup: follow [setup.md](setup.md), copy the
-templates, then run `scripts/lint-format/lint-setup-audit.ts` until it
-exits 0.
-
-## Vocabulary
-
-Use these words with these meanings only.
-
-- **Gate**: a check that must pass before a change is merged. It fails the
-  run with a non-zero exit code.
-- **Finding**: one diagnostic of the linter at one place in the code.
-- **Category**: a group of Oxlint rules by intent: `correctness`,
-  `suspicious`, `pedantic`, `perf`, `style`, `restriction`, `nursery`.
-- **Plugin**: a named group of rules (`typescript`, `import`, `unicorn`).
-  A rule of a plugin that is not enabled does not run.
-- **Type-aware rule**: a rule that needs TypeScript type information. It
-  runs only with `options.typeAware` and an installed backend.
-- **Backend**: the program that builds TypeScript programs for type-aware
-  rules: `oxlint-tsgolint` or `tsrs`.
-- **Directive**: a comment in the code that changes what a tool does at
-  that place: `oxlint-disable-next-line`, `oxfmt-ignore` and their ESLint
-  and Prettier forms.
-- **Safe fix**, **suggestion**, **dangerous fix**: the three kinds of
-  automatic fixes of Oxlint. Only the first keeps the behaviour.
-- **Check mode**: the formatter reports files that differ and writes
-  nothing (`oxfmt --check`). **Write mode** rewrites them (`oxfmt`).
-- **Adoption**: turning a new rule on in a codebase that has findings,
-  without silencing it.
-
-## Which file to read
-
-| Read | When |
-| --- | --- |
-| [setup.md](setup.md) | Installing, configuration files, the `package.json` scripts, the default for an application and for a library, monorepos and nested configuration |
-| [linter-config.md](linter-config.md) | Categories and severities, plugins, rule options, overrides per file kind, ignore patterns, `extends` |
-| [type-aware.md](type-aware.md) | Rules that need types, the backend, what TypeScript 7 requires, type errors in the lint run, speed of the type-aware run |
-| [fixes-and-reports.md](fixes-and-reports.md) | Automatic fixes and which are unsafe, unused directives, denying warnings, output formats for a build, exit codes |
-| [formatter.md](formatter.md) | Oxfmt options and defaults, ignore files, check and write mode, import and `package.json` sorting, other languages, editor integration |
-| [discipline.md](discipline.md) | Turning a rule off, adopting a rule with many findings, what never to do for a green run, formatting only the files of the change |
-| [gate.md](gate.md) | The order of the checks, Git hooks, CI, speed |
-| [migration.md](migration.md) | Moving from ESLint, Prettier or Biome |
+Every command, option and default in this folder was run against these
+versions. Oxlint adds rules in minor releases and the docs say that new
+findings after an upgrade are not a breaking change. Pin exact versions
+and upgrade on purpose (see [setup.md](setup.md)).
 
 ## Tools of this topic
 

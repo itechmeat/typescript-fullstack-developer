@@ -2,7 +2,7 @@
 
 Read this when adding the frame of an app or a new page, or when a
 navigation "does nothing" for a keyboard or screen reader user. Checked
-against TanStack Router 1.171.0, React 19.3.1 and Chromium of Playwright
+against TanStack Router 1.172.1, React 19.3.1 and Chromium of Playwright
 1.66.1.
 
 ## What a browser does and a router does not

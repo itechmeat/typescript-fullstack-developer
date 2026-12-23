@@ -5,7 +5,7 @@
  * `errorComponent` or `notFoundComponent` only when it can say more.
  *
  * SUBJECT: the texts. Reading: references/routing/pending-errors-not-found.md
- * Checked against @tanstack/react-router 1.171.0 and
+ * Checked against @tanstack/react-router 1.172.1 and
  * @tanstack/react-query 5.108.9.
  */
 

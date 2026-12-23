@@ -2,7 +2,7 @@
 
 Read this when the main bundle grows, when a page does not get its own
 chunk, or when users see a failed import after a deploy. Checked against
-`@tanstack/router-plugin` 1.170.1 and Vite 8.4.5.
+`@tanstack/router-plugin` 1.170.3 and Vite 8.4.5.
 
 ## The default
 

@@ -93,7 +93,7 @@
     {
       "name": "Quint",
       "package": "@informalsystems/quint",
-      "version": "0.35.0",
+      "version": "0.35.1",
       "names": ["Quint"],
       "topics": ["formal-verification"],
       "docs": "https://quint-lang.org/docs"
@@ -251,6 +251,7 @@
     {
       "name": "Rolldown",
       "package": "rolldown",
+      "within": "vite",
       "version": "1.5.1",
       "names": ["Rolldown"],
       "topics": ["vite"],
@@ -391,7 +392,7 @@
     {
       "name": "TanStack Router",
       "package": "@tanstack/react-router",
-      "version": "1.171.0",
+      "version": "1.172.1",
       "names": ["TanStack Router", "`@tanstack/react-router`"],
       "topics": ["routing", "auth", "observability"],
       "docs": "https://tanstack.com/router/latest"
@@ -399,7 +400,7 @@
     {
       "name": "TanStack Router plugin",
       "package": "@tanstack/router-plugin",
-      "version": "1.170.1",
+      "version": "1.170.3",
       "names": ["`@tanstack/router-plugin`"],
       "topics": ["routing"],
       "docs": "https://tanstack.com/router/latest/docs/installation/with-vite"
@@ -407,7 +408,7 @@
     {
       "name": "TanStack Router generator",
       "package": "@tanstack/router-generator",
-      "version": "1.169.1",
+      "version": "1.169.3",
       "names": ["`@tanstack/router-generator`"],
       "topics": ["routing"],
       "docs": "https://tanstack.com/router/latest/docs/installation/with-router-cli"
@@ -415,7 +416,7 @@
     {
       "name": "TanStack Router CLI",
       "package": "@tanstack/router-cli",
-      "version": "1.168.2",
+      "version": "1.168.4",
       "names": ["`@tanstack/router-cli`"],
       "topics": ["routing"],
       "docs": "https://tanstack.com/router/latest/docs/installation/with-router-cli"
@@ -760,7 +761,7 @@
     {
       "name": "Knip",
       "package": "knip",
-      "version": "6.57.0",
+      "version": "6.58.0",
       "names": ["Knip", "knip"],
       "topics": ["architecture"],
       "docs": "https://knip.dev"

@@ -57,6 +57,8 @@ const PACKAGES = [
 const CODE = ["scripts", "maintenance", "tests"];
 const FORMATTED = [...CODE, "assets", "evals", "templates"];
 const NOT_FORMATTED = [
+  // The task is about files that nobody formatted.
+  "evals/lint-format/files/format-only-the-files-of-the-change/**",
   // Written by a generator, which owns the layout.
   "templates/database/drizzle/meta/**",
   "**/*.gen.ts",

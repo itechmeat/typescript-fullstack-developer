@@ -1,0 +1,7 @@
+{
+  "plugins": ["typescript", "unicorn"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "import/no-cycle": "error"
+  }
+}

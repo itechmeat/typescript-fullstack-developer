@@ -5,6 +5,84 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- `maintenance/run-evals.ts` runs the scenarios of `evals/` with and without the
+  skill, lets a judge compare the results without knowing which is which, and
+  prints the table. 75 scenarios have starting files, at least one per topic.
+- `maintenance/evaluation.md`: how the effect of the skill is measured, for reviewers:
+  tasks, criteria, judges, the rule for proof, the models and the latest result.
+- An issue template for the case that an agent went wrong with the skill: what it
+  did, what was expected, what came out.
+- `zod`: a new stored shape takes two releases when old and new code run side by
+  side.
+- `pwa`: updates without a click that keep typed input, and what the first release
+  with an update prompt cannot do.
+- `quality-gates`: `small-check.ts`, one rule of a project in one short file. It is the
+  default now; the larger `check.ts` is for findings that a program reads.
+- `observability`: what a small service with one timer needs in place of the templates.
+
+### Changed
+
+- `SKILL.md` is a digest of one page now: a working order and the traps that agents
+  fall into. It settles most tasks alone. The topics are a reference book that is
+  opened only when the page is not enough.
+- The overview of each topic begins with where to read more and its rules. The order
+  of a whole feature and the vocabulary moved to a `workflow.md` in each topic.
+- `scripts/validate-skill.ts` checks the parts of the hub and the length of a trap.
+- A review or a question changes no file, and the agent reads its own diff before the
+  report.
+- Checked against TanStack Router 1.172.1. `routing` says why a `select` that returns the
+  query client does not compile and what to add.
+- `maintenance/check-versions.ts`: a tool that comes as a dependency of another one is
+  compared with the newest release its owner accepts (`within` in `tools.json`).
+- `SKILL.md`: the request sets the size of the change. What a rule suggests beyond
+  it is a line in the report and is not built. `methodology` and
+  `formal-verification` say the same for specifications, laws and models in a
+  project that does not keep them. A feature that nothing calls is not done.
+- `zod`: a border that is in use already keeps accepting unknown keys, a file that
+  people edit by hand gets a message with its name and every bad field, and a changed
+  type is accepted in both forms for a while.
+- `database`: an endpoint with `?page=` keeps it and gets an index; a repaired query is
+  measured and its plan read again.
+- `hono`: opening CORS does not bring a new refusal of writes with it.
+- `hono`: a refused input says "Invalid request body" and, when the list of
+  problems is cut, how many there are. `invalidInput()` replaces the direct use of
+  `detailsOf()` in the templates.
+
+### Fixed
+
+- `react`, `architecture`: a record saved while the first load of the list was
+  under way was missing from the list. The mutation cancels that load first.
+- `SKILL.md`: sentences that were true only under a condition name it now: focus and Escape
+  of a dialog and a popover, a root `tsconfig` that only holds references, a body that is
+  no JSON, a dropped column, the encoding of a file name in a header.
+- `database`: a file that cannot be opened as WAL left its handle open.
+- `vitest`: what the flag `--expect.requireAssertions` and a faked `nextTick` do in 5.1.2, and
+  the order in which fixtures are cleaned up.
+- `shadcn-base-ui`: a message of `validate` is a custom error, one from `errors` is not.
+- `vite`: the install without a template named too few packages and did not pin the minor.
+- `typescript`: the ban on `any` names its one exception, and two links of the overview
+  lead to the file that has the subject.
+- `react`: text typed while a form is being saved was lost by the reset of the form.
+  The inputs are read-only for that time.
+- `architecture`: the form of the workspace lost a refused name and the focus on
+  its button.
+- `accessibility`: a held Enter key removed one item after another.
+- `hono`: a thrown `HTTPException` lost its headers except `WWW-Authenticate`, and
+  one with a 5xx status sent its message to the client and was not logged.
+- `database`: the first change of a file to WAL ignores `busy_timeout`, so
+  processes that started together could fail with `SQLITE_BUSY`.
+- `zod`: the rules for flags and numbers now say that an empty environment variable
+  is not a missing one, and that `z.stringbool()` refuses an empty or undefined
+  value that `z.coerce.boolean()` read as `false`.
+- `bun`: a body that is no JSON was answered with 500 when a handler followed the
+  overview only. The overview says so now.
+- `security`: a request to a given address tried only the first address of the
+  name.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -99,6 +177,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.3.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/itechmeat/typescript-fullstack-developer/releases/tag/v0.1.0

@@ -8,7 +8,7 @@
  * following it. What a user sees is in routes.browser.test.tsx.
  *
  * SUBJECT: the routes. Reading: references/routing/testing.md
- * Checked against @tanstack/react-router 1.171.0 and Vitest 5.1.2.
+ * Checked against @tanstack/react-router 1.172.1 and Vitest 5.1.2.
  */
 
 import { createMemoryHistory } from "@tanstack/react-router";

@@ -15,31 +15,27 @@ fact of that date, not a promise.
 
 ## Contents
 
-- When this topic applies
-- Rules that always apply
-- The workflow
-- Vocabulary
 - Which file to read
+- Rules that always apply
 - Tools of this topic
 - Limits to state honestly
 
-## When this topic applies
+## Which file to read
 
-1. The project has a web app manifest, a service worker, `vite-plugin-pwa`
-   or `workbox-*` in its dependencies, or code that calls
-   `navigator.serviceWorker`, `PushManager`, `Notification`, `caches` or
-   `indexedDB`.
-2. The task asks for installation, offline use, background sending of
-   data, push notifications, an app badge, sharing, file handling or any
-   device API: camera, location, sensors, Bluetooth, USB, NFC, serial,
-   passkeys, payments.
-
-The build tool is the topic `vite`, components the topics `react` and
-`shadcn-base-ui`, the push server the topic `hono`, schemas the topic
-`zod`, the tests of the front end the topic `vitest` (unit tests in Node,
-components in Chromium), and the tests of the push server, a package of
-its own in `server/`, the topic `bun`. This folder covers the web platform
-side and the PWA tooling.
+| Read | When |
+| --- | --- |
+| [manifest.md](manifest.md) | Writing or changing the manifest: id, scope, start_url, display, icons, screenshots, shortcuts, share target, file and protocol handlers, launch handler |
+| [installation.md](installation.md) | What makes an app installable on each platform, the install prompt, an install button that does not nag, detecting the installed app |
+| [service-worker.md](service-worker.md) | Lifecycle, registration, scope, updates and the waiting worker, removing a broken worker, debugging |
+| [caching.md](caching.md) | Precache against runtime cache, strategies per request type, navigation fallback, versions and cleanup, quota and persistence, what must never be cached |
+| [offline-data.md](offline-data.md) | IndexedDB with `idb`, the outbox, Background Sync and its fallback, conflicts, telling the user what is saved |
+| [push-notifications.md](push-notifications.md) | Push subscriptions, VAPID, web-push on Bun with Hono, notifications, badging, Declarative Web Push |
+| [capabilities.md](capabilities.md) | Share and share target, file handling and file system access, clipboard, wake lock, periodic sync, window controls overlay, view transitions, protocol handlers |
+| [device-apis.md](device-apis.md) | Geolocation, camera and microphone, sensors, vibration, contacts, payments, WebAuthn and passkeys, Bluetooth, USB, NFC, serial |
+| [platforms.md](platforms.md) | What iOS, Safari, Firefox and Chromium each do differently, storage eviction, Permissions-Policy |
+| [vite-setup.md](vite-setup.md) | vite-plugin-pwa 2.0 with a TypeScript worker, the four tsconfig programs, dev mode, the React prompts, the push server package |
+| [testing-and-quality.md](testing-and-quality.md) | What unit and component tests can prove and what needs a real browser, DevTools, Lighthouse 13, security, accessibility of the prompts |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -52,8 +48,9 @@ side and the PWA tooling.
 2. **A new version never takes over an open tab by itself.** The new
    service worker waits; the page shows an update prompt; the switch
    happens when the user accepts. `skipWaiting()` on install mixes old
-   pages with new files and breaks lazy chunks. See
-   [service-worker.md](service-worker.md).
+   pages with new files and breaks lazy chunks. When the owner asks for
+   updates without a click, switch only while no form is dirty and no write
+   is unsent. See [service-worker.md](service-worker.md).
 3. **Never put per-user responses in Cache Storage.** The Cache API keys
    by URL; the next person on the device gets the previous person's data.
    API calls go to the network; offline data lives in IndexedDB, cleared
@@ -78,56 +75,6 @@ side and the PWA tooling.
 8. **Check offline behaviour in a production build, in a real browser.**
    The dev server does not run the worker by default, and unit tests do
    not have one. See [testing-and-quality.md](testing-and-quality.md).
-
-## The workflow
-
-Copy this list into the working notes.
-
-```
-- [ ] 1. Decide what must work offline and what must not (API writes, auth, payments)
-- [ ] 2. Copy templates/pwa/ (manifest, worker, tsconfigs, update flow, outbox) where they are missing
-- [ ] 3. Fill manifest.ts; until the real art exists: bun <skill>/scripts/pwa/placeholder-images.ts --manifest src/pwa/manifest.ts --out public --write
-- [ ] 4. bun run typecheck (four programs), bun run test (Vitest); in server/: bun run typecheck, bun run test (bun test)
-- [ ] 5. vite build; bun <skill>/scripts/pwa/manifest-audit.ts --dist dist
-- [ ] 6. bun <skill>/scripts/pwa/precache-audit.ts --dist dist
-- [ ] 7. vite preview in a real browser: install, reload offline, deep link offline, ship a second build and see the update prompt
-- [ ] 8. Each capability: detection, permission in context, fallback, checked on the engines that matter
-- [ ] 9. Report versions, commands and results, and what was checked only by reading
-```
-
-## Vocabulary
-
-- **Service worker**, **worker**: the script registered with
-  `navigator.serviceWorker.register`, controlling pages in its scope.
-- **Scope**: the URL prefix whose pages a worker controls; also the
-  manifest member that says which URLs belong to the installed app.
-- **Controlled page**: a page whose requests go through a worker.
-- **Waiting worker**: a new version installed while the old one still
-  controls pages.
-- **Precache**: the files listed at build time and stored on install.
-- **Runtime cache**: responses stored while the app runs.
-- **App shell**: the precached `index.html` and its assets that start the
-  app without a network.
-- **Outbox**: the IndexedDB store of writes not yet confirmed by the server.
-- **Installed app**: an app started from the Home Screen, dock, start menu
-  or app list, running in its own window (`display-mode` not `browser`).
-- **Push subscription**: the endpoint and keys a browser gives for push.
-
-## Which file to read
-
-| Read | When |
-| --- | --- |
-| [manifest.md](manifest.md) | Writing or changing the manifest: id, scope, start_url, display, icons, screenshots, shortcuts, share target, file and protocol handlers, launch handler |
-| [installation.md](installation.md) | What makes an app installable on each platform, the install prompt, an install button that does not nag, detecting the installed app |
-| [service-worker.md](service-worker.md) | Lifecycle, registration, scope, updates and the waiting worker, removing a broken worker, debugging |
-| [caching.md](caching.md) | Precache against runtime cache, strategies per request type, navigation fallback, versions and cleanup, quota and persistence, what must never be cached |
-| [offline-data.md](offline-data.md) | IndexedDB with `idb`, the outbox, Background Sync and its fallback, conflicts, telling the user what is saved |
-| [push-notifications.md](push-notifications.md) | Push subscriptions, VAPID, web-push on Bun with Hono, notifications, badging, Declarative Web Push |
-| [capabilities.md](capabilities.md) | Share and share target, file handling and file system access, clipboard, wake lock, periodic sync, window controls overlay, view transitions, protocol handlers |
-| [device-apis.md](device-apis.md) | Geolocation, camera and microphone, sensors, vibration, contacts, payments, WebAuthn and passkeys, Bluetooth, USB, NFC, serial |
-| [platforms.md](platforms.md) | What iOS, Safari, Firefox and Chromium each do differently, storage eviction, Permissions-Policy |
-| [vite-setup.md](vite-setup.md) | vite-plugin-pwa 2.0 with a TypeScript worker, the four tsconfig programs, dev mode, the React prompts, the push server package |
-| [testing-and-quality.md](testing-and-quality.md) | What unit and component tests can prove and what needs a real browser, DevTools, Lighthouse 13, security, accessibility of the prompts |
 
 ## Tools of this topic
 

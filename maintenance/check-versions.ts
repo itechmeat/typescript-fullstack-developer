@@ -28,6 +28,10 @@
  *                 a version that is not a version, an entry of
  *                 otherVersions that matches nothing or has no reason
  *
+ * A tool with `within: "<package>"` comes as a dependency of that package: its newest
+ * release is the newest one in the range that the listed version of the package
+ * asks for, because a project cannot get another.
+ *
  * --offline  do not ask the registry; only check the list and the
  *            consistency of the skill with it.
  * --tool     limit the run to one tool, by its name or package.
@@ -72,6 +76,8 @@ interface Tool {
   readonly source: Source;
   /** Packages released together with this one, under the same version. */
   readonly companions: readonly string[];
+  /** The listed package that brings this one and decides which release a project gets. */
+  readonly within?: string;
   /** Places that state another version on purpose: an example, a range, the release that changed a behaviour. */
   readonly otherVersions?: readonly {
     readonly path: string;
@@ -171,6 +177,8 @@ function readTools(): Tool[] {
     if (companions === undefined)
       throw new InputError(`tools[${index}].companions must be a non-empty list of strings`);
     const otherVersions = readOtherVersions(entry["otherVersions"], index);
+    const within =
+      entry["within"] === undefined ? undefined : nonEmptyString(entry, "within", index);
     return {
       name,
       package: pkg,
@@ -181,6 +189,7 @@ function readTools(): Tool[] {
       source,
       companions,
       ...(otherVersions === undefined ? {} : { otherVersions }),
+      ...(within === undefined ? {} : { within }),
     };
   });
 }
@@ -210,6 +219,10 @@ async function fetchJson(url: string, headers: Record<string, string> = {}): Pro
   }
 }
 
+function registryUrl(name: string): string {
+  return `https://registry.npmjs.org/${name.replace("/", "%2F")}`;
+}
+
 /** The newest release of a package, an action or the LTS line of Node.js. */
 async function newest(name: string, source: Source): Promise<string | undefined> {
   if (source === "node-lts") {
@@ -230,8 +243,25 @@ async function newest(name: string, source: Source): Promise<string | undefined>
     const tag = isRecord(body) ? body["tag_name"] : undefined;
     return typeof tag === "string" ? tag.replace(/^v/, "") : undefined;
   }
-  const body = await fetchJson(`https://registry.npmjs.org/${name.replace("/", "%2F")}/latest`);
+  const body = await fetchJson(`${registryUrl(name)}/latest`);
   return isRecord(body) && typeof body["version"] === "string" ? body["version"] : undefined;
+}
+
+/** The newest release of a package that the given release of its owner accepts. */
+async function newestWithin(name: string, owner: Tool | undefined): Promise<string | undefined> {
+  if (owner === undefined) return undefined;
+  const [parent, own] = await Promise.all([
+    fetchJson(`${registryUrl(owner.package)}/${owner.version}`),
+    fetchJson(registryUrl(name)),
+  ]);
+  const dependencies = isRecord(parent) ? parent["dependencies"] : undefined;
+  const range = isRecord(dependencies) ? dependencies[name] : undefined;
+  const versions = isRecord(own) ? own["versions"] : undefined;
+  if (typeof range !== "string" || !isRecord(versions)) return undefined;
+  return Object.keys(versions)
+    .filter((version) => Bun.semver.satisfies(version, range))
+    .toSorted(compare)
+    .at(-1);
 }
 
 const PACKAGE = String.raw`(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*`;
@@ -351,7 +381,8 @@ async function main(): Promise<number> {
     } else throw new InputError(`unknown argument ${arg}`);
   }
 
-  let tools = readTools();
+  const all = readTools();
+  let tools = all;
   if (only !== undefined) {
     const wanted = only.toLowerCase();
     tools = tools.filter(
@@ -377,7 +408,12 @@ async function main(): Promise<number> {
           Promise.all(
             [tool.package, ...tool.companions].map(async (name) => ({
               name,
-              version: await newest(name, tool.source),
+              version: await (tool.within === undefined
+                ? newest(name, tool.source)
+                : newestWithin(
+                    name,
+                    all.find((other) => other.package === tool.within),
+                  )),
             })),
           ),
         ),
@@ -416,6 +452,12 @@ async function main(): Promise<number> {
         kind: "broken",
         tool: tool.name,
         detail: `"${tool.version}" is not a three-part version`,
+      });
+    if (tool.within !== undefined && !all.some((other) => other.package === tool.within))
+      findings.push({
+        kind: "broken",
+        tool: tool.name,
+        detail: `its owner ${tool.within} is not in the list`,
       });
     for (const topic of tool.topics) {
       if (!topics.has(topic))

@@ -34,8 +34,12 @@ const MIN_SCENARIOS = 3;
 // Conventions of this skill.
 /** Every agent carries the description in every session, so it is shorter than the format allows. */
 const DESCRIPTION_OWN_MAX = 500;
-/** The hub is a list of links that stays in the context for the whole session. */
+/** The hub is a digest that stays in the context for the whole session. */
 const HUB_MAX_BYTES = 6000;
+/** The two parts of the hub that a program can recognize. */
+const HUB_PARTS = ["## Traps", "## Topics"];
+/** A trap that is longer explains; the explanation belongs into its topic. */
+const TRAP_MAX_BYTES = 400;
 /** Some agents read only about the first 220 lines of a file, and take them for the whole. */
 const REFERENCE_MAX_LINES = 220;
 /** Two references fit into the 30,000 characters of command output that an agent sees at once. */
@@ -52,6 +56,32 @@ const warnings: string[] = [];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Reports a hub that lacks a part, and a trap that is too long or is no list item. */
+function checkHubParts(body: string): void {
+  const lines = body.split("\n").map((line) => line.trimEnd());
+  for (const part of HUB_PARTS) {
+    const found = lines.filter((line) => line === part).length;
+    if (found !== 1) errors.push(`SKILL.md: has "${part}" ${found} time(s), expected once`);
+  }
+  const start = lines.indexOf("## Traps");
+  if (start === -1) return;
+  const length = lines.slice(start + 1).findIndex((line) => line.startsWith("## "));
+  const section = lines.slice(start + 1, length === -1 ? undefined : start + 1 + length);
+  const items = section.join("\n").split(/^(?=- )/m);
+  const traps = items.filter((item) => item.startsWith("- "));
+  if (items.some((item) => !item.startsWith("- ") && item.trim() !== ""))
+    errors.push("SKILL.md: has text under ## Traps that is no list item");
+  if (traps.length === 0) errors.push("SKILL.md: has no trap, a list item under ## Traps");
+  for (const trap of traps) {
+    const bytes = Buffer.byteLength(trap.trim());
+    if (bytes > TRAP_MAX_BYTES) {
+      errors.push(
+        `SKILL.md: the trap "${trap.slice(2, 30)}" has ${bytes} bytes, the limit is ${TRAP_MAX_BYTES}`,
+      );
+    }
+  }
 }
 
 function listFiles(dir: string): string[] {
@@ -232,6 +262,24 @@ function checkScenarios(root: string, topic: string): void {
         `evals/${topic}/scenarios.json: scenario ${index + 1} needs "query" and "expected_behavior"`,
       );
   }
+  checkStartingFiles(root, topic, parsed.filter(isRecord));
+}
+
+/** A folder of starting files belongs to a scenario and has every file the scenario names. */
+function checkStartingFiles(root: string, topic: string, scenarios: Record<string, unknown>[]) {
+  const folder = join(root, "evals", topic, "files");
+  for (const id of subfolders(folder)) {
+    const scenario = scenarios.find((one) => one["id"] === id);
+    if (scenario === undefined) {
+      errors.push(`evals/${topic}/files/${id}: there is no scenario with this id`);
+      continue;
+    }
+    const files: unknown = scenario["files"];
+    for (const file of Array.isArray(files) ? files : []) {
+      if (typeof file !== "string" || !existsSync(join(folder, id, file)))
+        errors.push(`evals/${topic}/files/${id}: has no ${String(file)}, which the scenario names`);
+    }
+  }
 }
 
 function main(): number {
@@ -270,6 +318,7 @@ function main(): number {
         `SKILL.md: has ${bytes} bytes, the limit is ${HUB_MAX_BYTES}. It is a hub: move text into an overview`,
       );
     }
+    checkHubParts(parsed.body);
   }
 
   // 2. Topics: one folder per topic, the same names in every bundled folder.

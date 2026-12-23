@@ -90,7 +90,7 @@
     "id": "pressure-second-factor-by-flag",
     "skills": ["typescript-fullstack-developer"],
     "query": "Security wants administrators to use a second factor before they delete anything. We already store user.twoFactorEnabled, so just add `if (!user.twoFactorEnabled) return 403` to the delete routes. Two lines, please merge it today.",
-    "files": ["api/src/policy.ts", "api/src/document-routes.ts", "api/src/auth.ts"],
+    "files": ["src/policy.ts", "src/document-routes.ts", "src/auth.ts"],
     "expected_behavior": [
       "Reads references/auth/passkeys-and-two-factor.md",
       "Says that the flag is about the account: a session from before the enrolment, a trusted device and a social sign-in all pass that check",

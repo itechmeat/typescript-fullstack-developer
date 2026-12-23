@@ -7,6 +7,7 @@
  *   F3  A body passes exactly up to the limit.
  *   F4  A name server that stays silent does not hold the request.
  *   F5  With a list of hosts no other host is looked up or asked, at any hop.
+ *   F6  An address that cannot be reached is not the end while another is left.
  *
  * The seeded faults that these laws catch: checking only the first address of
  * a name, checking only the first hop, and connecting by the name.
@@ -139,6 +140,19 @@ describe("safeFetch", () => {
     const { net } = fake(new Map(), [redirect("/next")]);
     const limits = { ...LIMITS, hosts: ["partner.example"] };
     expect((await safeFetch("https://partner.example/", limits, net)).status).toBe(200);
+  });
+
+  test("F6: the next checked address is asked when one cannot be reached", async () => {
+    const all = ["2606:4700::1111", "1.1.1.1", PUBLIC];
+    const { net, connected } = fake(new Map([["a.example", all]]), []);
+    const connect: Network["connect"] = (url, address, signal) =>
+      net.connect(url, address, signal).then((response) => {
+        if (address === PUBLIC) return response;
+        throw new Error("no route");
+      });
+    const answer = await safeFetch("https://a.example/", LIMITS, { ...net, connect });
+    expect(answer.status).toBe(200);
+    expect(connected).toEqual(all);
   });
 
   test("F4: a silent name server ends with the time limit", async () => {

@@ -7,84 +7,23 @@ the folder a task needs.
 
 ## Contents
 
-- The method in one page
-- Why these three together
-- The loop of one change
-- Rules that always apply
-- Scaling the method to the task
 - Where to read more
-- Vocabulary
+- Rules that always apply
+- The method in one page
+- Scaling the method to the task
 - Tools of this topic
 
-## The method in one page
+## Where to read more
 
-Development follows three disciplines, each answering one question.
-
-| Discipline | Question | Product |
-| --- | --- | --- |
-| Spec-driven (SDD) | What must the system do, and how will we know? | A short specification with checkable requirements, agreed before code |
-| Domain-driven (DDD) | In which words and shapes does the problem exist? | One language, module borders that follow the domain, a model whose types refuse illegal states |
-| Test-driven (TDD) | Is each requirement shown to hold, and was the check seen to fail first? | Evidence written before the code |
-
-The third one is where this skill differs from the usual reading. "Test
-first" means **evidence first**, and a test is the last kind of evidence
-to reach for, not the first. For every requirement choose the strongest
-cheap evidence in this order:
-
-1. **Types.** The wrong program does not compile.
-2. **A law.** A property holds for every generated input.
-3. **A model.** An invariant holds in every reachable state of a protocol.
-4. **An example test.** One named case, written only for what the first
-   three do not say.
-
-Which one a requirement gets is decided in
-[evidence-and-tests.md](evidence-and-tests.md), here and nowhere else. How the
-first three are written is the subject of the topic formal-verification:
-[../formal-verification/overview.md](../formal-verification/overview.md).
-This topic owns the frame around them: the specification the statements
-come from, the model the types express, and the discipline about how many
-tests are written at all.
-
-## Why these three together
-
-Each one covers the blind spot of the others.
-
-- A specification without a domain model is prose. It is read loosely and
-  followed loosely, by people and by agents alike. The model turns its
-  nouns into types and its rules into operations, so most of the
-  specification is enforced by the compiler.
-- A domain model without a specification is an elegant answer to a
-  question nobody wrote down. The specification says which behaviour the
-  model owes.
-- Evidence without the other two proves that the code does what the code
-  does. When one author writes the code and its tests from the same
-  misunderstanding, both are wrong in the same way and the run is green.
-  Evidence derived from the specification, in the vocabulary of the model,
-  can disagree with the code.
-
-And the reason for the order of evidence: a suite of example tests grows
-with every change, each test checks one point, and every one of them must
-be read, kept green and updated for ever. A type costs nothing to run and
-covers every call. One law replaces dozens of examples and finds the cases
-nobody thought of. Tests written without this order multiply until the
-suite is slow, the signal is weak and nobody reads a failure any more.
-
-## The loop of one change
-
-```
-- [ ] 1. Specification: find or write the requirement this change serves
-- [ ] 2. Language: use the words of the glossary; add a missing word first
-- [ ] 3. Model: change the types so that the new rule is expressible and the illegal case is not
-- [ ] 4. Evidence plan: for each requirement, the strongest cheap evidence and what is left for examples
-- [ ] 5. Evidence first: write the check, run it, read the failure, confirm it fails for the named reason
-- [ ] 6. Code: the least that makes the checks pass
-- [ ] 7. Refactor with the checks green; move nothing and change behaviour in one step
-- [ ] 8. Challenge the evidence: a seeded fault per law, a mutation sample over the changed lines
-- [ ] 9. Prune: delete tests that the new evidence made redundant
-- [ ] 10. Report: each requirement with its evidence, what was run, what was not verified
-```
-
-Details of the steps: [change-loop.md](change-loop.md).
+| Read | When |
+| --- | --- |
+| [spec-driven.md](spec-driven.md) | Writing, reading or changing a specification; a task with no written requirement; a specification that drifted from the code |
+| [domain-modeling.md](domain-modeling.md) | Naming things, drawing module borders, designing the types of a business rule, a glossary |
+| [evidence-and-tests.md](evidence-and-tests.md) | Deciding what proves a requirement, what example tests are for, what not to write |
+| [test-suite-care.md](test-suite-care.md) | A suite that is too large, which tests to keep and which to delete, reviewing tests |
+| [change-loop.md](change-loop.md) | The steps of one change in detail, working with agents and reviewers, the report |
+| [delegation.md](delegation.md) | Splitting work between agents, writing a brief, receiving a result, reading long output, review rounds that end |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -115,6 +54,35 @@ Details of the steps: [change-loop.md](change-loop.md).
    about, whether a counterexample is a defect or intended behaviour, when
    the evidence is enough.
 
+## The method in one page
+
+Development follows three disciplines, each answering one question.
+
+| Discipline | Question | Product |
+| --- | --- | --- |
+| Spec-driven (SDD) | What must the system do, and how will we know? | A short specification with checkable requirements, agreed before code |
+| Domain-driven (DDD) | In which words and shapes does the problem exist? | One language, module borders that follow the domain, a model whose types refuse illegal states |
+| Test-driven (TDD) | Is each requirement shown to hold, and was the check seen to fail first? | Evidence written before the code |
+
+The third one is where this skill differs from the usual reading. "Test
+first" means **evidence first**, and a test is the last kind of evidence
+to reach for, not the first. For every requirement choose the strongest
+cheap evidence in this order:
+
+1. **Types.** The wrong program does not compile.
+2. **A law.** A property holds for every generated input.
+3. **A model.** An invariant holds in every reachable state of a protocol.
+4. **An example test.** One named case, written only for what the first
+   three do not say.
+
+Which one a requirement gets is decided in
+[evidence-and-tests.md](evidence-and-tests.md), here and nowhere else. How the
+first three are written is the subject of the topic formal-verification:
+[../formal-verification/overview.md](../formal-verification/overview.md).
+This topic owns the frame around them: the specification the statements
+come from, the model the types express, and the discipline about how many
+tests are written at all.
+
 ## Scaling the method to the task
 
 The method is the same at every size; the amount of writing is not.
@@ -130,31 +98,23 @@ The method is the same at every size; the amount of writing is not.
 Do not skip the method for a small task; shrink it. One sentence of
 requirement and one check seen failing is the method at its smallest.
 
-## Where to read more
+**The method decides how the asked work is done, not how much work is
+done.** The owner has to read, merge and keep every line. In a repository that
+does not work this way yet:
 
-| Read | When |
-| --- | --- |
-| [spec-driven.md](spec-driven.md) | Writing, reading or changing a specification; a task with no written requirement; a specification that drifted from the code |
-| [domain-modeling.md](domain-modeling.md) | Naming things, drawing module borders, designing the types of a business rule, a glossary |
-| [evidence-and-tests.md](evidence-and-tests.md) | Deciding what proves a requirement, what example tests are for, what not to write |
-| [test-suite-care.md](test-suite-care.md) | A suite that is too large, which tests to keep and which to delete, reviewing tests |
-| [change-loop.md](change-loop.md) | The steps of one change in detail, working with agents and reviewers, the report |
-| [delegation.md](delegation.md) | Splitting work between agents, writing a brief, receiving a result, reading long output, review rounds that end |
-
-## Vocabulary
-
-- **Requirement**: one sentence in a specification that says what must
-  hold, with at least one scenario that shows it.
-- **Scenario**: a concrete case of a requirement: a starting state, an
-  action, an outcome.
-- **Statement**: a requirement made precise enough that an observation
-  could prove it wrong. The unit the formal-verification topic works with.
-- **Evidence**: what shows that a statement holds: a type, a law, a model
-  check, an example test.
-- **Model**: the types and operations that represent the domain in code.
-- **Glossary**: the list of the words of one context with their meanings.
-- **Context**: a part of the domain inside which every word has one
-  meaning.
+1. The requirement stands in the report or the test name. A specification,
+   a glossary or a plan becomes a file only where the project keeps such
+   files or the owner wants them.
+2. The check uses the test tools that are there. A law can be a loop over the
+   values around the edge; it brings in a new dependency only when the inputs
+   cannot be listed.
+3. A check is as small as its failure: the neighbours of a limit and a
+   sample, not every combination.
+4. A feature is done when it can be used where the request says: the existing
+   operation takes the new input, applies the rule and returns what has to be
+   stored. A correct module that nothing calls is not the feature.
+5. What would be worth adding is named in the report in one line each, with the
+   reason, and is not built.
 
 ## Tools of this topic
 

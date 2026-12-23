@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#ffffff, #17181c);
+  --text: light-dark(#1b1c20, #f1f1f3);
+  --border: light-dark(#d3d4da, #3a3c44);
+  --danger: light-dark(#b3261e, #ff8a80);
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  padding: 1rem;
+  border-block-end: 1px solid var(--border);
+}
+
+main {
+  padding: 1rem;
+}

@@ -14,43 +14,30 @@ the migration guide of that major.
 
 ## Contents
 
-- When this topic applies
-- Vitest or the Bun test runner
-- Rules that always apply
-- The workflow
-- Vocabulary
 - Which file to read
+- Rules that always apply
+- Vitest or the Bun test runner
 - Tools of this topic
 - Limits to state honestly
 
-## When this topic applies
+## Which file to read
 
-1. The project has `vitest` in its dependencies, a `vitest.config.*`, or a
-   `test` block in `vite.config.*`.
-2. The task writes, runs, debugs, speeds up or reviews such tests, sets up
-   component tests in a browser, coverage, or a CI job for them.
-3. The task decides between Vitest and the Bun test runner for a project.
-
-How Bun's own runner works is the topic `bun`. What a requirement needs as
-evidence (types, a law, a model) is the topics `formal-verification` and
-`methodology`. This folder covers Vitest only.
-
-## Vitest or the Bun test runner
-
-One runner per package. Decide once, write it in the project's
-instructions, and do not mix them in one package.
-
-| The package | Runner | Why |
-| --- | --- | --- |
-| Front-end code built with Vite: React components, CSS Modules, `import.meta.env`, Vite plugins and aliases | Vitest | It runs the tests through the same Vite pipeline as the app, and only it has a real-browser mode for components |
-| A component library or design system | Vitest | Browser mode, real CSS and accessibility tree |
-| Server code on Bun that uses `Bun.*` or `bun:*` APIs (`Bun.serve`, `bun:sqlite`) | Bun | Vitest runs on Node, where those imports do not exist |
-| A plain TypeScript library with no DOM and no Bun API | Bun | Faster start, no extra packages; switch only for a named need below |
-
-Switch a package from Bun to Vitest when it needs one of: tests in a real
-browser, fixtures with scopes (`test.extend`), several environments in
-one run (projects), or the Vite transform pipeline. In a monorepo the
-answer is per package: the web app on Vitest, the API on Bun.
+| Task | File |
+| --- | --- |
+| Install, config file, projects, environments, setup files, time zone | [setup-and-config.md](setup-and-config.md) |
+| Run a subset, the CLI, filters by file, name, project, tag or change | [running-and-filtering.md](running-and-filtering.md) |
+| Hooks, shared setup, `test.extend` fixtures, global setup | [fixtures-and-hooks.md](fixtures-and-hooks.md) |
+| `vi.fn`, `vi.spyOn`, `vi.when`, stubs of env and globals, restoring them, fake timers and dates | [test-doubles.md](test-doubles.md) |
+| `vi.mock`, hoisting, partial mocks, `__mocks__`, when not to mock a module | [module-mocks.md](module-mocks.md) |
+| Snapshots, inline and file snapshots, when a snapshot is a mistake | [snapshots.md](snapshots.md) |
+| Component tests in a real browser, locators, user events, traces | [browser-mode.md](browser-mode.md) |
+| `expectTypeOf`, `assertType`, the typecheck mode | [type-tests.md](type-tests.md) |
+| Coverage, thresholds, what coverage does not prove | [coverage.md](coverage.md) |
+| Pools, isolation, parallel files, concurrent tests, a slow suite | [isolation-and-speed.md](isolation-and-speed.md) |
+| CI runs, reporters, sharding, retries, finding a flaky test | [ci-and-flaky.md](ci-and-flaky.md) |
+| How many tests to write, which to delete, what a good suite looks like | [suite-size.md](suite-size.md) |
+| Redundant, tautological and implementation-coupled tests, and how to find them | [tests-to-remove.md](tests-to-remove.md) |
+| A whole feature or review, step by step; the meaning of a word | [workflow.md](workflow.md) |
 
 ## Rules that always apply
 
@@ -96,56 +83,22 @@ answer is per package: the web app on Vitest, the API on Bun.
     1 even when every test passed, and its JSON report says `success:
     true`. Read the terminal or the exit code, not only the report.
 
-## The workflow
+## Vitest or the Bun test runner
 
-```
-- [ ] 1. Read the requirement and its evidence plan (topic methodology); list what is left for example tests
-- [ ] 2. Write the test; run it: bun run test <file> ; see it fail for the right reason
-- [ ] 3. Write the code until it passes
-- [ ] 4. Seed a fault (flip a comparison, revert the fix) and see the test catch it
-- [ ] 5. While working: bun run test --since-last-run (only what the edits affect)
-- [ ] 6. Before done: bun run test (whole suite), bun run typecheck (type tests included)
-- [ ] 7. bun <skill>/scripts/vitest/test-smells.ts <changed test files>; answer every error
-- [ ] 8. Report the tests added and deleted, and what each new test protects
-```
+One runner per package. Decide once, write it in the project's
+instructions, and do not mix them in one package.
 
-## Vocabulary
+| The package | Runner | Why |
+| --- | --- | --- |
+| Front-end code built with Vite: React components, CSS Modules, `import.meta.env`, Vite plugins and aliases | Vitest | It runs the tests through the same Vite pipeline as the app, and only it has a real-browser mode for components |
+| A component library or design system | Vitest | Browser mode, real CSS and accessibility tree |
+| Server code on Bun that uses `Bun.*` or `bun:*` APIs (`Bun.serve`, `bun:sqlite`) | Bun | Vitest runs on Node, where those imports do not exist |
+| A plain TypeScript library with no DOM and no Bun API | Bun | Faster start, no extra packages; switch only for a named need below |
 
-- **Project**: one entry of `test.projects`, with its own environment,
-  include pattern or browser. Not a repository.
-- **Fixture**: a value a test receives from `test.extend`, set up only
-  when the test asks for it and cleaned up after its scope.
-- **Spy**: a function that records its calls. `vi.fn()` makes a new one,
-  `vi.spyOn()` wraps an existing method.
-- **Module mock**: a replacement of a whole module for one test file,
-  declared with `vi.mock`.
-- **Restore**: putting the original back after a spy or a stub. **Clear**:
-  forgetting the recorded calls. **Reset**: clear plus going back to the
-  implementation the spy was created with.
-- **Browser mode**: tests that run inside a real browser driven by a
-  provider (Playwright), instead of Node.
-- **Type test**: a check made by the compiler, not at run time, usually in
-  a `*.test-d.ts` file.
-- **Flaky**: a test that gives different results for the same code.
-- **Shard**: a part of the test files run on its own machine or process.
-
-## Which file to read
-
-| Task | File |
-| --- | --- |
-| Install, config file, projects, environments, setup files, time zone | [setup-and-config.md](setup-and-config.md) |
-| Run a subset, the CLI, filters by file, name, project, tag or change | [running-and-filtering.md](running-and-filtering.md) |
-| Hooks, shared setup, `test.extend` fixtures, global setup | [fixtures-and-hooks.md](fixtures-and-hooks.md) |
-| `vi.fn`, `vi.spyOn`, `vi.when`, stubs of env and globals, restoring them, fake timers and dates | [test-doubles.md](test-doubles.md) |
-| `vi.mock`, hoisting, partial mocks, `__mocks__`, when not to mock a module | [module-mocks.md](module-mocks.md) |
-| Snapshots, inline and file snapshots, when a snapshot is a mistake | [snapshots.md](snapshots.md) |
-| Component tests in a real browser, locators, user events, traces | [browser-mode.md](browser-mode.md) |
-| `expectTypeOf`, `assertType`, the typecheck mode | [type-tests.md](type-tests.md) |
-| Coverage, thresholds, what coverage does not prove | [coverage.md](coverage.md) |
-| Pools, isolation, parallel files, concurrent tests, a slow suite | [isolation-and-speed.md](isolation-and-speed.md) |
-| CI runs, reporters, sharding, retries, finding a flaky test | [ci-and-flaky.md](ci-and-flaky.md) |
-| How many tests to write, which to delete, what a good suite looks like | [suite-size.md](suite-size.md) |
-| Redundant, tautological and implementation-coupled tests, and how to find them | [tests-to-remove.md](tests-to-remove.md) |
+Switch a package from Bun to Vitest when it needs one of: tests in a real
+browser, fixtures with scopes (`test.extend`), several environments in
+one run (projects), or the Vite transform pipeline. In a monorepo the
+answer is per package: the web app on Vitest, the API on Bun.
 
 ## Tools of this topic
 

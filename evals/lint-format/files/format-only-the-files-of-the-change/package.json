@@ -1,0 +1,21 @@
+{
+  "name": "app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "format": "oxfmt",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "hono": "5.0.5"
+  },
+  "devDependencies": {
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "oxfmt": "0.84.0",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}

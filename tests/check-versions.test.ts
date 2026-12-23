@@ -121,3 +121,11 @@ test("text that is no use of a package is not reported", () => {
 test("a skill whose templates use no package is an input error, not a pass", () => {
   expect(run({ "templates/demo/base.ts": "export {};\n" }, [zod]).code).toBe(2);
 });
+
+test("an owner that the list does not have is reported, also offline", () => {
+  const held = { ...entry("tool", "1.2.3"), within: "zod" };
+  expect(run({}, [zod, held]).code).toBe(0);
+  const lost = run({}, [zod, { ...held, within: "zodd" }]);
+  expect(lost.code).toBe(1);
+  expect(lost.output).toContain("its owner zodd is not in the list");
+});

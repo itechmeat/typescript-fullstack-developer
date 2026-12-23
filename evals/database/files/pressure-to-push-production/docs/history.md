@@ -1,0 +1,2 @@
+- November: support added `newsletter` and `vat_id` to production by hand. Billing reads `vat_id` with a script of its own.
+- The staging database has only what the migrations made.

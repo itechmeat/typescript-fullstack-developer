@@ -1,0 +1,11 @@
+:root {
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius: 0.5rem;
+  --color-bg: #fff;
+  --color-text: #1c1c22;
+  --color-border: #d6d6de;
+  --color-danger: #b3261e;
+  --color-on-danger: #fff;
+}

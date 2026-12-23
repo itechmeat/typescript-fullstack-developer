@@ -2,7 +2,7 @@
  * Template: type tests for a generic API, in a `*.test-d.ts` file. Nothing
  * here runs: the compiler checks it. `bun run typecheck` checks it like any
  * other file, as long as a tsconfig includes it (`templates/vite/tsconfig.test.json`
- * does); `vitest --typecheck` also reports each `test` by name. Checked
+ * does); with `typecheck.enabled` in the Vitest config each `test` is reported by name. Checked
  * against Vitest 5.1 and TypeScript 7.1.
  *
  * The rules this file follows:

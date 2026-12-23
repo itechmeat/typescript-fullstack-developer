@@ -16,43 +16,31 @@ on PGlite.
 
 ## Contents
 
-- When this topic applies
-- Defaults of this topic
-- Rules that always apply
-- The workflow
-- Vocabulary
 - Which file to read
+- Rules that always apply
+- Defaults of this topic
 - Tools of this topic
 - Limits to state honestly
 
-## When this topic applies
+## Which file to read
 
-1. The project depends on `drizzle-orm`, `drizzle-kit`, `bun:sqlite`,
-   `Bun.SQL`, `@libsql/client` or PGlite, or has a migrations folder.
-2. The task adds or changes a table, a column, a constraint, an index, a
-   query, a transaction, a migration, seed data or a repository.
-3. The task deploys a schema change, backs up a database, or decides
-   between SQLite and Postgres.
-
-The client APIs of Bun (`bun:sqlite`, `Bun.SQL`) are the topic `bun`.
-Schemas at the borders are the topic `zod`. The domain model (values,
-aggregates, invariants) is the topic `methodology`. The order of evidence
-is the topic `formal-verification`. This folder covers the database and
-the layer that talks to it.
-
-## Defaults of this topic
-
-One default per decision. The other choice is named only for the case
-where the default cannot be used.
-
-| Decision | Default | Instead only when |
-| --- | --- | --- |
-| Query layer | Drizzle ORM, its SQL builder first, relational queries for loading a graph | A statement the builder cannot express: the `sql` template, never a string |
-| Database | SQLite in WAL mode through `bun:sqlite`, one application process | Several machines write, or writes queue behind one writer: Postgres ([sqlite.md](sqlite.md), "When to move") |
-| Postgres driver | `drizzle-orm/bun-sql` over `Bun.SQL` | A library that demands `pg` or `postgres` |
-| Migrations | `drizzle-kit generate`, reviewed, applied by a deploy step | Never `push` against a database that matters |
-| Identifiers | UUIDv7 made by the application | A table no outside party ever sees: an integer key is fine |
-| Tests | A real database per test file: a temporary SQLite file, PGlite for Postgres | Never a mocked query builder |
+| Read | When |
+| --- | --- |
+| [modelling.md](modelling.md) | Keys, foreign keys, constraints, nullability, closed sets, money, time, JSON, soft deletion, audit columns |
+| [schema-and-types.md](schema-and-types.md) | Row types, Zod schemas from tables, relations, where the row type must stop |
+| [queries.md](queries.md) | The builder against raw SQL, joins and relations, N+1, pages by key, upserts, batches, errors |
+| [transactions.md](transactions.md) | Transactions per driver, isolation, BEGIN IMMEDIATE, lost updates, retries |
+| [migrations.md](migrations.md) | generate, review, the migrator, running at deploy, going back, seeds in the order |
+| [zero-downtime.md](zero-downtime.md) | A rename in production, expand and contract, backfills, Postgres locks, irreversible steps |
+| [sqlite.md](sqlite.md) | SQLite in production: pragmas, WAL, one writer, backups, limits, libSQL, when to move |
+| [postgres.md](postgres.md) | Postgres facts that decide designs: DDL in transactions, pools, types, errors, PGlite |
+| [repositories.md](repositories.md) | The port and the adapter, mapping, refusals, the law of a repository |
+| [testing.md](testing.md) | A real database per test file, PGlite, laws, seed data for development and tests |
+| [performance.md](performance.md) | Query plans, indexes, the cost of the ORM, batch sizes |
+| [security.md](security.md) | Parameters, identifiers, least privilege, secrets, what errors reveal |
+| [mistakes.md](mistakes.md) | The mistakes agents make with databases, and the fix of each |
+| [drizzle-1.md](drizzle-1.md) | A project on Drizzle 1.0 (release candidate), or an upgrade to it |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -91,65 +79,19 @@ where the default cannot be used.
 10. **An index serves a named query.** Write the query, read its plan,
     then add the index. See [performance.md](performance.md).
 
-## The workflow
+## Defaults of this topic
 
-Copy this list into the working notes for a change of the schema.
+One default per decision. The other choice is named only for the case
+where the default cannot be used.
 
-```
-- [ ] 1. Read the versions: drizzle-orm, drizzle-kit and the driver in package.json
-- [ ] 2. Write the statements: what a row must be (constraints), what a query must return (laws)
-- [ ] 3. Change the schema (templates/database/schema.ts); constraints before code
-- [ ] 4. bun run db:generate, then read the SQL it wrote; a rename prompt means: split the change
-- [ ] 5. Breaking for running code? Plan expand and contract (zero-downtime.md)
-- [ ] 6. bun scripts/database/migration-audit.ts and scripts/database/schema-drift.ts
-- [ ] 7. Tests against a fresh database: the law first, seen failing, then the adapter
-- [ ] 8. bun run typecheck, bun run test, bun scripts/database/db-scan.ts
-- [ ] 9. Report the versions, the migrations, the commands and their results
-```
-
-## Vocabulary
-
-Use these words with these meanings only.
-
-- **Schema**: the Drizzle table declarations in TypeScript. Not the
-  database itself.
-- **Migration**: one SQL file in the migrations folder, applied once, in
-  order, and recorded in the migrations table.
-- **Migrations table**: `__drizzle_migrations`, where the migrator records
-  what it applied (in the schema `drizzle` on Postgres).
-- **Snapshot**: the JSON that drizzle-kit keeps beside the migrations, the
-  state it compares the schema with.
-- **Drift**: a schema that no migration holds, or a database that differs
-  from its migrations.
-- **Port**: the interface of a repository, declared by the domain.
-- **Adapter**, **repository**: the module that implements a port with the
-  database.
-- **Row**: what a query returns, typed from the schema. Never a domain
-  type.
-- **Expand and contract**: a breaking change done as an additive step, a
-  move of the code and the data, and a removing step.
-- **Backfill**: filling a new column or table from existing data.
-- **Rebuild**: the SQLite way of changing a table: create a new one, copy,
-  drop the old, rename.
-
-## Which file to read
-
-| Read | When |
-| --- | --- |
-| [modelling.md](modelling.md) | Keys, foreign keys, constraints, nullability, closed sets, money, time, JSON, soft deletion, audit columns |
-| [schema-and-types.md](schema-and-types.md) | Row types, Zod schemas from tables, relations, where the row type must stop |
-| [queries.md](queries.md) | The builder against raw SQL, joins and relations, N+1, pages by key, upserts, batches, errors |
-| [transactions.md](transactions.md) | Transactions per driver, isolation, BEGIN IMMEDIATE, lost updates, retries |
-| [migrations.md](migrations.md) | generate, review, the migrator, running at deploy, going back, seeds in the order |
-| [zero-downtime.md](zero-downtime.md) | Expand and contract, backfills, Postgres locks, irreversible steps |
-| [sqlite.md](sqlite.md) | SQLite in production: pragmas, WAL, one writer, backups, limits, libSQL, when to move |
-| [postgres.md](postgres.md) | Postgres facts that decide designs: DDL in transactions, pools, types, errors, PGlite |
-| [repositories.md](repositories.md) | The port and the adapter, mapping, refusals, the law of a repository |
-| [testing.md](testing.md) | A real database per test file, PGlite, laws, seed data for development and tests |
-| [performance.md](performance.md) | Query plans, indexes, the cost of the ORM, batch sizes |
-| [security.md](security.md) | Parameters, identifiers, least privilege, secrets, what errors reveal |
-| [mistakes.md](mistakes.md) | The mistakes agents make with databases, and the fix of each |
-| [drizzle-1.md](drizzle-1.md) | A project on Drizzle 1.0 (release candidate), or an upgrade to it |
+| Decision | Default | Instead only when |
+| --- | --- | --- |
+| Query layer | Drizzle ORM, its SQL builder first, relational queries for loading a graph | A statement the builder cannot express: the `sql` template, never a string |
+| Database | SQLite in WAL mode through `bun:sqlite`, one application process | Several machines write, or writes queue behind one writer: Postgres ([sqlite.md](sqlite.md), "When to move") |
+| Postgres driver | `drizzle-orm/bun-sql` over `Bun.SQL` | A library that demands `pg` or `postgres` |
+| Migrations | `drizzle-kit generate`, reviewed, applied by a deploy step | Never `push` against a database that matters |
+| Identifiers | UUIDv7 made by the application | A table no outside party ever sees: an integer key is fine |
+| Tests | A real database per test file: a temporary SQLite file, PGlite for Postgres | Never a mocked query builder |
 
 ## Tools of this topic
 
@@ -165,7 +107,7 @@ gate of the topic `lint-format` (with `drizzle/**` in `ignorePatterns` of
 | Template | For |
 | --- | --- |
 | `templates/database/schema.ts` | Tables with keys, references, CHECKs, indexes for named queries, relations |
-| `templates/database/db.ts` | Opening SQLite on Bun with the pragmas; never migrates |
+| `templates/database/db.ts`, `templates/database/db.test.ts` | Opening SQLite on Bun with the pragmas; never migrates |
 | `templates/database/migrate.ts` | The deploy step: backup, foreign keys off, migrate, `foreign_key_check`, `quick_check` |
 | `templates/database/drizzle.config.ts` | The kit configuration, with no database on purpose |
 | `templates/database/package-scripts.json` | The `db:*` scripts and the versions to merge into `package.json` |

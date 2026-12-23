@@ -20,7 +20,7 @@ import { type Env, Hono, type Schema, type ValidationTargets } from "hono";
 import { openAPIRouteHandler, resolver, validator } from "hono-openapi";
 import * as z from "zod";
 
-import { detailsOf } from "./error-body.ts";
+import { invalidInput } from "./error-body.ts";
 import { ApiError } from "./errors.ts";
 
 /** The shape of error-body.ts as a schema, for the document and for tests. */
@@ -52,8 +52,8 @@ export function validateDocumented<Target extends keyof ValidationTargets, Input
     schema,
     (result) => {
       if (!result.success) {
-        const details = detailsOf(result.error);
-        throw new ApiError(400, "invalid_input", `Invalid ${target}`, details);
+        const { code, message, details } = invalidInput(target, result.error);
+        throw new ApiError(400, code, message, details);
       }
     },
     { validationErrorResponse: errorResponse("The input does not match the schema") },

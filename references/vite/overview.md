@@ -14,26 +14,31 @@ project uses an older Vite, check first: `bunx vite --version`, then
 
 ## Contents
 
-- When this topic applies
-- Rules that always apply
-- The workflow
-- Vocabulary
 - Which file to read
+- Rules that always apply
 - Tools of this topic
 - Limits to state honestly
 
-## When this topic applies
+## Which file to read
 
-1. The project has `vite` in its dependencies, a `vite.config.*`, or an
-   `index.html` with `<script type="module" src="/src/...">`.
-2. The task creates a front end, changes its build or dev server, reads
-   environment variables in browser code, adds assets, CSS, workers or a
-   plugin, builds a library of components, or upgrades Vite.
-
-The language is the topic `typescript`, the runtime and package manager
-the topic `bun`, tests the topic `vitest`, components the topics `react`
-and `shadcn-base-ui`, the API behind the proxy the topic `hono`, and
-schemas the topic `zod`. This folder covers Vite's own behaviour.
+| Read | When |
+| --- | --- |
+| [project-setup.md](project-setup.md) | Creating a project, the layout, the three tsconfig programs, `vite/client` types, the type check, scripts |
+| [config.md](config.md) | `vite.config.ts`: typing, function form, `loadEnv`, entries and `input`, aliases and `imports`, `define`, renamed options |
+| [dev-server.md](dev-server.md) | Starting the server as an agent, the API proxy, host and CORS security, HMR, file watching |
+| [env-and-modes.md](env-and-modes.md) | Variables, `.env` files, modes and `NODE_ENV`, typing and checking variables, what must never reach the bundle |
+| [assets-and-workers.md](assets-and-workers.md) | Imported assets and queries, `new URL`, the public folder, web workers, WebAssembly |
+| [css.md](css.md) | Global CSS, CSS Modules, modern features and `cssTarget`, the CSS pipeline, ordering |
+| [dependencies.md](dependencies.md) | Pre-bundling, `optimizeDeps`, CommonJS interop, linked packages, reload loops |
+| [build.md](build.md) | Targets, chunks and `codeSplitting`, source maps, what is in `dist`, the manifest, `base`, failed chunk loads |
+| [library-mode.md](library-mode.md) | Building a component library: externals, formats, CSS, declarations, `exports` |
+| [ssr.md](ssr.md) | Server rendering with Vite's own API: middleware mode, two builds, externals |
+| [plugins.md](plugins.md) | Choosing plugins, plugin order, writing and testing a small plugin, hook filters, environments |
+| [performance.md](performance.md) | Measuring and fixing a slow dev server, first load, HMR or build |
+| [bun.md](bun.md) | Which runtime runs Vite under Bun, the `.env` loading edge, scripts that call the Vite API |
+| [upgrading.md](upgrading.md) | Moving to Vite 8 from 7 or 6, deprecations, the `future` option |
+| [errors.md](errors.md) | An error message or a symptom, with the fix and the file that explains it |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -73,71 +78,6 @@ schemas the topic `zod`. This folder covers Vite's own behaviour.
    and `.vite/manifest.json` still sit in `dist`. See [build.md](build.md).
 9. **A built-in feature before a plugin.** Each plugin slows every request
    and adds an upgrade risk. See [plugins.md](plugins.md).
-
-## The workflow
-
-Copy this list into the working notes for a task in a Vite project.
-
-```
-- [ ] 1. bunx vite --version; read the project's vite.config.* and package.json scripts
-- [ ] 2. bun <skill>/scripts/vite/vite-audit.ts; read every finding before changing code
-- [ ] 3. Start from templates/vite/ where a file is missing (config, tsconfig, env, plugin)
-- [ ] 4. Dev server: one instance, strictPort, read its log after loading the page
-- [ ] 5. bun run typecheck and bun run test (Vitest, the topic vitest)
-- [ ] 6. bun run build; read every warning (INEFFECTIVE_DYNAMIC_IMPORT, chunk size, %VAR%)
-- [ ] 7. bun <skill>/scripts/vite/bundle-leak-scan.ts --dist dist
-- [ ] 8. vite preview: main routes, a deep link, a clean console
-- [ ] 9. Report the Vite version, the commands run and their results
-```
-
-## Vocabulary
-
-Use these words with these meanings only.
-
-- **Dev server**: `vite` (also `vite dev`, `vite serve`); serves modules
-  one by one with HMR. Its `command` in the config is `"serve"`.
-- **Build**: `vite build`; bundles with Rolldown into `dist`.
-- **Preview**: `vite preview`; serves `dist` locally. Not a production
-  server.
-- **Pre-bundle**: the dependencies Vite bundles for the dev server into
-  `node_modules/.vite/deps`. Also called dependency optimization
-  (`optimizeDeps`).
-- **Mode**: the name that selects `.env.[mode]` files; `development` for
-  the dev server, `production` for the build, or `--mode <name>`.
-  Separate from `NODE_ENV`.
-- **Public variable**: an environment variable whose name starts with the
-  `envPrefix` (`VITE_`); written into the bundle.
-- **Public folder**: `public/`; copied to the output unchanged and served
-  at `/`.
-- **Asset**: a non-code file imported from source; gets a hashed name.
-- **Chunk**: one output JavaScript file. An entry chunk, a lazy chunk from
-  `import()`, or a shared or vendor chunk.
-- **Manifest**: `.vite/manifest.json`, the map from source entries to
-  output files, for servers that render the HTML.
-- **Environment**: in Vite 8, one target of the code (`client`, `ssr`)
-  with its own module graph and options.
-- **Virtual module**: a module a plugin creates, imported by an id such
-  as `virtual:build-info`.
-
-## Which file to read
-
-| Read | When |
-| --- | --- |
-| [project-setup.md](project-setup.md) | Creating a project, the layout, the three tsconfig programs, `vite/client` types, the type check, scripts |
-| [config.md](config.md) | `vite.config.ts`: typing, function form, `loadEnv`, entries and `input`, aliases and `imports`, `define`, renamed options |
-| [dev-server.md](dev-server.md) | Starting the server as an agent, the API proxy, host and CORS security, HMR, file watching |
-| [env-and-modes.md](env-and-modes.md) | Variables, `.env` files, modes and `NODE_ENV`, typing and checking variables, what must never reach the bundle |
-| [assets-and-workers.md](assets-and-workers.md) | Imported assets and queries, `new URL`, the public folder, web workers, WebAssembly |
-| [css.md](css.md) | Global CSS, CSS Modules, modern features and `cssTarget`, the CSS pipeline, ordering |
-| [dependencies.md](dependencies.md) | Pre-bundling, `optimizeDeps`, CommonJS interop, linked packages, reload loops |
-| [build.md](build.md) | Targets, chunks and `codeSplitting`, source maps, what is in `dist`, the manifest, `base`, failed chunk loads |
-| [library-mode.md](library-mode.md) | Building a component library: externals, formats, CSS, declarations, `exports` |
-| [ssr.md](ssr.md) | Server rendering with Vite's own API: middleware mode, two builds, externals |
-| [plugins.md](plugins.md) | Choosing plugins, plugin order, writing and testing a small plugin, hook filters, environments |
-| [performance.md](performance.md) | Measuring and fixing a slow dev server, first load, HMR or build |
-| [bun.md](bun.md) | Which runtime runs Vite under Bun, the `.env` loading edge, scripts that call the Vite API |
-| [upgrading.md](upgrading.md) | Moving to Vite 8 from 7 or 6, deprecations, the `future` option |
-| [errors.md](errors.md) | An error message or a symptom, with the fix and the file that explains it |
 
 ## Tools of this topic
 

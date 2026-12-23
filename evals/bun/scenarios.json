@@ -17,7 +17,7 @@
     "id": "ci-lockfile-and-version",
     "skills": ["typescript-fullstack-developer"],
     "query": "Set up GitHub Actions for this Bun project: install, type check, test, build.",
-    "files": ["package.json", "bun.lock", "bunfig.toml"],
+    "files": ["package.json", "bun.lock"],
     "expected_behavior": [
       "Uses bun ci (or bun install --frozen-lockfile), never a plain bun install, and says why: CI=true does not freeze the lockfile",
       "Pins the Bun version through .bun-version read by oven-sh/setup-bun, not latest",

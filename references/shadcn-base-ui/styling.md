@@ -42,7 +42,7 @@ under "Data Attributes". The ones met most often:
 | `data-starting-style`, `data-ending-style` | Popups, backdrops, panels, field errors | Entering, leaving (animation.md) |
 | `data-highlighted` | Menu, select, combobox items | Keyboard or pointer highlight |
 | `data-selected` | Select and combobox items | The chosen item |
-| `data-checked`, `data-unchecked` | Checkbox, switch, radio, toggles | Checked or not |
+| `data-checked`, `data-unchecked` | Checkbox, switch, radio | Checked or not |
 | `data-pressed` | Buttons, toggles, triggers | Pressed |
 | `data-disabled` | Most parts | Disabled, also with `focusableWhenDisabled` |
 | `data-invalid`, `data-valid`, `data-touched`, `data-dirty`, `data-filled`, `data-focused` | Field parts and controls | Validation and interaction (forms.md) |

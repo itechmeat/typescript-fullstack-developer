@@ -47,7 +47,7 @@ data is a missing validator.
 the one error shape ([errors.md](errors.md)):
 
 ```json
-{ "error": { "code": "invalid_input", "message": "Invalid json",
+{ "error": { "code": "invalid_input", "message": "Invalid request body",
   "details": [{ "path": "/text", "code": "too_small", "message": "Too small: expected string to have >=1 characters" }] } }
 ```
 

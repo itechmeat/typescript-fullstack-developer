@@ -2,7 +2,7 @@
 
 Read this when writing a link, a menu, a button that changes the page, a
 component that takes a destination, or a warning about unsaved changes.
-Checked against TanStack Router 1.171.0 and TypeScript 7.1.2.
+Checked against TanStack Router 1.172.1 and TypeScript 7.1.2.
 
 ## Contents
 
@@ -117,7 +117,7 @@ const blocker = useBlocker({
 
 `enableBeforeUnload` is on by default, also when nothing changed, so pass
 the condition: otherwise closing any tab asks the user. The hook is marked
-experimental in 1.171.0. Saving a draft is the better answer when it is
+experimental in 1.172.1. Saving a draft is the better answer when it is
 possible.
 
 ## Reading the router state

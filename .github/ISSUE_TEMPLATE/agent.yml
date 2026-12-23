@@ -1,0 +1,47 @@
+name: Agent went wrong
+description: An agent used the skill and lost time, did the wrong thing or did not find the right file
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An agent can fill this in itself. Leave out names, addresses, keys and code that is not yours to publish.
+  - type: textarea
+    id: task
+    attributes:
+      label: What was asked
+      description: The request in its own words, shortened to what matters
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What the agent did
+      description: The files of the skill it opened, the scripts and commands it ran
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What came out
+      description: The wrong result or the message, and how it was noticed
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have come out
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The version in SKILL.md, the agent and its model, the tools involved
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: A change that would have helped
+      description: The sentence, template or check that was missing or misled, if known

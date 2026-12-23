@@ -34,7 +34,7 @@ import { generateRequestDetails } from "web-push";
 import * as z from "zod";
 
 import type { PushMessage } from "../src/pwa/push-message.ts";
-import { detailsOf, errorBody } from "./error-body.ts";
+import { invalidInput } from "./error-body.ts";
 
 // SUBJECT: who the user is, and how long a message may wait ------------------
 
@@ -103,7 +103,7 @@ const json = <T extends z.ZodType>(schema: T) =>
     const parsed = schema.safeParse(value);
     return parsed.success
       ? parsed.data
-      : c.json(errorBody("invalid_input", "Invalid json", detailsOf(parsed.error.issues)), 400);
+      : c.json({ error: invalidInput("json", parsed.error.issues) }, 400);
   });
 
 export function pushRoutes(store: SubscriptionStore, userOf: UserOf) {

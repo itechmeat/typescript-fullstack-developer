@@ -4,7 +4,7 @@
 // to "ignorePatterns" there and in `.oxfmtrc.json`: the generated route tree is
 // neither linted nor formatted.
 // Checked with oxlint 1.99.0, oxlint-tsgolint 7.1.2000 and
-// @tanstack/react-router 1.171.0.
+// @tanstack/react-router 1.172.1.
 // Reading: references/routing/setup-and-files.md
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",

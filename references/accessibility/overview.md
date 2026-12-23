@@ -11,36 +11,22 @@ the W3C Recommendation on the same day.
 
 ## Contents
 
+- Which file to read
+- Rules that always hold
+- Criteria that are often forgotten
 - The target
 - Who owns what
-- Rules that always hold
-- Order of the work
-- Criteria that are often forgotten
-- Which file to read
 - Tools of this topic
 - Limits
 
-## The target
+## Which file to read
 
-WCAG 2.2, levels A and AA, for every page and every state of it, unless the
-project names another target. AAA is not a goal for a whole site; W3C itself
-advises against requiring it as a general policy.
-
-## Who owns what
-
-The duties lie where the work is done. This topic holds what crosses them:
-the patterns no component library gives, and the checks.
-
-| Subject | Home |
+| Task | File |
 | --- | --- |
-| Native elements, names, labels, errors, live regions, focus in a component | `references/react/accessibility.md` |
-| Focus ring, contrast, target size, zoom, text spacing, forced colours, content on hover | `references/css/accessibility.md` |
-| Motion | `references/css/motion.md` |
-| Dialogs, menus, selects, fields on Base UI | `references/shadcn-base-ui/accessibility.md` |
-| Focus, title and skip link after a navigation | `references/routing/focus-scroll-title.md` |
-| Lists that change, dragging, tables, toggles, media, time limits | [patterns.md](patterns.md) |
-| axe in component tests, what it finds and what it misses | [automated-checks.md](automated-checks.md) |
-| The audit of a running page, the review by hand, the report | [page-audit.md](page-audit.md) |
+| A list with removal, sorting, reordering; a table; a toggle; a carousel; media; a chart; a session that ends | [patterns.md](patterns.md) |
+| Add axe to tests, read its result, decide about an exception | [automated-checks.md](automated-checks.md) |
+| Audit or review a page, look into a finding, write the report | [page-audit.md](page-audit.md) |
+| A whole feature or review, step by step | [workflow.md](workflow.md) |
 
 ## Rules that always hold
 
@@ -68,20 +54,6 @@ the patterns no component library gives, and the checks.
 8. **A repair comes with the check that would have found it:** a test by
    role and name, a keyboard test, or axe on that state.
 
-## Order of the work
-
-```text
-- [ ] 1. Markup: native elements and Base UI parts, names, headings
-- [ ] 2. Lint: the jsx-a11y rules of templates/react/oxlintrc.react.json
-- [ ] 3. Component test: queries by role and name, the keyboard path, focus after each action
-- [ ] 4. The same test: checkAccessibility once per state that looks different
-- [ ] 5. Running page: page-audit.ts, 0 wrong; read every "look" line
-- [ ] 6. By hand, once per feature: page-audit.md, "What only a person can judge"
-```
-
-Steps 1 to 4 belong to every change of a component, step 5 to a new page or
-a change of the layout or the tokens, step 6 to a new feature.
-
 ## Criteria that are often forgotten
 
 | Criterion | Level | Asks | Where |
@@ -102,13 +74,27 @@ a change of the layout or the tokens, step 6 to a new feature.
 2.4.13 Focus Appearance is AAA. Lists that call it 2.4.11 or AA are written
 from a draft of the standard.
 
-## Which file to read
+## The target
 
-| Task | File |
+WCAG 2.2, levels A and AA, for every page and every state of it, unless the
+project names another target. AAA is not a goal for a whole site; W3C itself
+advises against requiring it as a general policy.
+
+## Who owns what
+
+The duties lie where the work is done. This topic holds what crosses them:
+the patterns no component library gives, and the checks.
+
+| Subject | Home |
 | --- | --- |
-| A list with removal, sorting, reordering; a table; a toggle; a carousel; media; a chart; a session that ends | [patterns.md](patterns.md) |
-| Add axe to tests, read its result, decide about an exception | [automated-checks.md](automated-checks.md) |
-| Audit or review a page, look into a finding, write the report | [page-audit.md](page-audit.md) |
+| Native elements, names, labels, errors, live regions, focus in a component | `references/react/accessibility.md` |
+| Focus ring, contrast, target size, zoom, text spacing, forced colours, content on hover | `references/css/accessibility.md` |
+| Motion | `references/css/motion.md` |
+| Dialogs, menus, selects, fields on Base UI | `references/shadcn-base-ui/accessibility.md` |
+| Focus, title and skip link after a navigation | `references/routing/focus-scroll-title.md` |
+| Lists that change, dragging, tables, toggles, media, time limits | [patterns.md](patterns.md) |
+| axe in component tests, what it finds and what it misses | [automated-checks.md](automated-checks.md) |
+| The audit of a running page, the review by hand, the report | [page-audit.md](page-audit.md) |
 
 ## Tools of this topic
 

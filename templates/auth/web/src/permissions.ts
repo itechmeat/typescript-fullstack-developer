@@ -13,7 +13,7 @@
  *
  * SUBJECT: nothing. Reading: references/auth/authorization.md
  * Checked against @tanstack/react-query 5.108.9 and
- * @tanstack/react-router 1.171.0.
+ * @tanstack/react-router 1.172.1.
  */
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";

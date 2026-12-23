@@ -13,6 +13,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { HTTPException } from "hono/http-exception";
+
 import { createApp } from "./app.ts";
 import { ConfigError, readConfig } from "./config.ts";
 import type { ErrorBody } from "./error-body.ts";
@@ -43,6 +45,37 @@ describe("errors", () => {
     expect(res.status).toBe(405);
     expect(res.headers.get("Allow")).toBe("GET, HEAD, POST");
     expect((await errorOf(res)).code).toBe("method_not_allowed");
+  });
+
+  test("the headers of a thrown response survive, those of its body do not", async () => {
+    const app = createApp({ config });
+    app.get("/busy", () => {
+      const headers = { "Retry-After": "7", "Content-Type": "text/plain", "Content-Length": "4" };
+      throw new HTTPException(429, { res: new Response("busy", { status: 429, headers }) });
+    });
+    const res = await app.request("/busy");
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("7");
+    expect(res.headers.get("Content-Type")).toStartWith("application/json");
+    expect((await errorOf(res)).code).toBe("too_many_requests");
+  });
+
+  test("a thrown 503 is logged and its message stays on the server", async () => {
+    const app = createApp({ config });
+    app.get("/down", () => {
+      throw new HTTPException(503, { message: "replica db-7 is gone" });
+    });
+    const logged: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void logged.push(...args);
+    try {
+      const res = await app.request("/down");
+      expect(res.status).toBe(503);
+      expect(JSON.stringify(await res.json())).not.toContain("db-7");
+    } finally {
+      console.error = original;
+    }
+    expect(logged.some((entry) => entry instanceof HTTPException)).toBe(true);
   });
 
   test("an unexpected error is 500 without its message", async () => {

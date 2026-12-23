@@ -62,6 +62,7 @@ must work with both versions on the other side.
 | Add a required request field | no | Add it optional with a default, make clients send it, then require it |
 | Add a response field | yes, with stripping clients | Strict clients break: another reason responses strip |
 | Remove a response field | no | Stop reading it in clients first, release, then remove it |
+| Change a type (a number becomes text) | no | Accept both: `z.union([z.int(), centsText])`, where `centsText` is checked text piped to a number. Senders move one by one, and retries bring the old form back |
 | Tighten a check (shorter max, new pattern) | no | Old clients send what is now refused; accept both for a period |
 | Add an enum value to a response | no for clients that switch on every value | Clients handle an unknown value first |
 | Rename a field | no | Add the new one, write both, read the new one, remove the old one |
@@ -88,12 +89,29 @@ JSON columns, files, caches, browser storage, backups. The pattern of
    are never edited.
 3. Reading parses with a discriminated union on `version` and runs the
    upgrade steps to the latest shape. Code works only with the latest.
-4. Writing always writes the latest shape with its version, checked by
-   its schema.
+4. Writing writes one shape, checked by its schema: the latest, once every
+   running release can read it.
 5. An unknown version (from a newer release, during a rolling deploy) is
    refused. Guessing would corrupt it.
+   **So a new shape takes two releases** when old and new code run side by
+   side, or when the release may be rolled back: the first reads both shapes
+   and still writes the old one, the second writes the new one. A single
+   release that writes at once breaks the read of every instance that is still
+   on the old code.
+   When the old schema is a plain `z.object`, it ignores a key it does not know
+   (run on 4.6.7), so the first release can already store a new field next to
+   the old shape, and the feature works at once. What is left is that an old
+   instance that writes the document back drops the key.
 6. Each version has a fixture copied from real data and a test that it
    upgrades. The fixtures are never edited either.
+
+**A shape that is stored without a version and is asked for in words** ("the
+document becomes `{ a, b }`") stays the shape that was asked for. When the old
+and the new one can be told apart by a required key, read both with a union
+and one upgrade function, and name the version field in the report as the next
+step. Add the field yourself when they cannot be told apart, or when a third
+shape is due. Fields that did not change are one schema object that both
+versions spread, so a later rule is not written twice.
 
 A migration that rewrites all rows is still useful, but it does not
 remove the need to read old versions: caches, queues, backups and client
@@ -135,7 +153,7 @@ deployed separately, and a message may wait in a queue across a release.
 | --- | --- | --- |
 | The contract imports the database schema or the env module | Server code and secrets end up in the client bundle | A contract module that imports only Zod |
 | Editing the schema of an old stored version | Old documents no longer parse, or parse into the wrong shape | A new version and an upgrade step |
-| Data without a version field | The next change of shape cannot tell old from new | A `version` literal from the first write |
+| New data without a version field | The next change of shape cannot tell old from new | A `version` literal from the first write |
 | Treating an unknown version as the latest | Newer data is damaged by older code | Refuse it |
 | Making a request field required in one release | Every old client fails | Optional with a default first |
 | A queue consumer that throws on a bad message | The queue stops or retries forever | `safeParse` and a dead-letter queue |

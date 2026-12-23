@@ -1,0 +1,17 @@
+/* date-picker 4.2.0, copied from the package. Do not edit: it is replaced on every update. */
+.dp-root .dp-panel button {
+  background: #eeeeee;
+  color: #222222;
+  border: 0;
+  border-radius: 0;
+  padding: 2px 4px;
+}
+
+.dp-root .dp-panel button:disabled {
+  opacity: 0.4;
+}
+
+.dp-root .dp-panel {
+  border: 1px solid #cccccc;
+  padding: 8px;
+}

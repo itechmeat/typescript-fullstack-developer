@@ -12,44 +12,26 @@ own.
 
 ## Contents
 
-- Versions
-- When the topic applies
-- Rules that always apply
-- The workflow
-- Vocabulary
 - Where to read more
+- Rules that always apply
+- Versions
 - Tools of this topic
 
-## Versions
+## Where to read more
 
-Written for Zod 4.6 and checked against Zod 4.6.7 (released 2026-10-12),
-TypeScript 7.1.2 and Bun 1.5.0. Facts that changed inside Zod 4 name the
-minor version.
-
-- Install with `bun add zod` and pin the version the registry gives
-  (`bun pm view zod version`). Never write the version from memory: Zod 4
-  changed behaviour in minor releases (4.4, 4.5, 4.6).
-- Import with `import * as z from "zod"`. The subpaths `zod/v4` and
-  `zod/v4/core` are permanent addresses for libraries, not for
-  applications. Zod Mini is `zod/mini`, or the package `@zod/mini`, which
-  has the same version as `zod`.
-- Memory of the Zod API is often Zod 3. Before using an API, read the
-  installed declarations in `node_modules/zod`, or run
-  `scripts/zod/legacy-scan.ts`. The changes are listed in
-  [migration.md](migration.md).
-
-## When the topic applies
-
-1. A value enters the program from outside: an HTTP body, a query, a
-   header, an environment variable, a file, a database row, a message from
-   a queue or a socket, a response of another service, the output of a
-   language model.
-2. A value leaves the program and others depend on its shape: an HTTP
-   response, a stored document, a message, a JSON Schema for a client or a
-   model.
-3. A schema is shared by the server and the client, or stored data needs a
-   new shape.
-4. A Zod error must become an API answer, a form message or a log line.
+| Task | Read |
+| --- | --- |
+| Where to parse, `parse` or `safeParse` or `validate`, each border | [borders.md](borders.md) |
+| `z.infer`, `z.input`, `z.output`, hand-written types, brands, functions that take schemas | [types-and-inference.md](types-and-inference.md) |
+| Objects, records, unions, discriminated unions, enums, recursion | [objects-and-unions.md](objects-and-unions.md) |
+| Optional, nullable, default, prefault, catch, coercion, query and form data | [coercion-and-defaults.md](coercion-and-defaults.md) |
+| Refine, check, transform, pipe, preprocess, codecs | [refinements-transforms-codecs.md](refinements-transforms-codecs.md) |
+| Messages, locales, issues to an API error, forms, logs | [errors.md](errors.md) |
+| Schemas shared by server and client, versioned stored data | [shared-and-stored.md](shared-and-stored.md) |
+| Speed, `z.compile`, `validate`, Zod Mini, type-check cost | [performance-and-bundles.md](performance-and-bundles.md) |
+| JSON Schema export, metadata, registries, model output | [json-schema-and-metadata.md](json-schema-and-metadata.md) |
+| Code written from memory of Zod 3, upgrades | [migration.md](migration.md) |
+| A whole feature or review, step by step; the meaning of a word | [workflow.md](workflow.md) |
 
 ## Rules that always apply
 
@@ -70,7 +52,7 @@ minor version.
    [types-and-inference.md](types-and-inference.md).
 4. **Choose the object mode on purpose.** `z.object` drops unknown keys,
    `z.strictObject` refuses them, `z.looseObject` keeps them. The default
-   for each border is in [objects-and-unions.md](objects-and-unions.md).
+   for each border is in [borders.md](borders.md).
 5. **No `z.coerce` on text you can parse exactly.** `z.coerce.number()`
    reads `""` as `0`, `z.coerce.boolean()` reads `"false"` as `true`.
    Use `z.stringbool()` and a pipe from a checked string.
@@ -87,48 +69,29 @@ minor version.
    seventy times slower than reusing it.
    [performance-and-bundles.md](performance-and-bundles.md).
 9. **Stored data is versioned.** Old shapes keep their schemas; reading
-   upgrades, writing writes the latest. [shared-and-stored.md](shared-and-stored.md).
+   upgrades, writing writes the latest once every running release can read
+   it. [shared-and-stored.md](shared-and-stored.md).
 
-## The workflow
+## Versions
 
-```
-- [ ] 1. Name the border and its direction (in, out or both)
-- [ ] 2. Pick the object mode and the parse call for that border (borders.md)
-- [ ] 3. Write the schema at module level; derive the types from it
-- [ ] 4. Write the failure path: the error shape, the status, the log line
-- [ ] 5. Test a valid value, each near miss, and the error shape
-- [ ] 6. Shared or stored schema: run scripts/zod/contract-diff.ts against the saved snapshot
-- [ ] 7. Run scripts/zod/border-scan.ts and scripts/zod/legacy-scan.ts on the changed folders
-```
+Written for Zod 4.6 and checked against Zod 4.6.7 (released 2026-10-12),
+TypeScript 7.1.2 and Bun 1.5.0. Facts that changed inside Zod 4 name the
+minor version.
 
-## Vocabulary
-
-- **Border**: a place where data enters or leaves the program.
-- **Schema**: a Zod value that describes and parses one shape.
-- **Parse**: check a value and return the typed output, or fail.
-- **Issue**: one problem found by a parse: `code`, `path`, `message`.
-- **Input side, output side**: what a schema accepts (`z.input`) and what
-  it returns (`z.output`). They differ when a schema has a default, a
-  transform, a coercion or a codec.
-- **Wire form**: the input side of a schema whose value travels as JSON.
-- **Codec**: a schema that converts in both directions (`decode`,
-  `encode`).
-- **Strip, strict, loose**: the three ways an object treats unknown keys.
-
-## Where to read more
-
-| Task | Read |
-| --- | --- |
-| Where to parse, `parse` or `safeParse` or `validate`, each border | [borders.md](borders.md) |
-| `z.infer`, `z.input`, `z.output`, hand-written types, brands, functions that take schemas | [types-and-inference.md](types-and-inference.md) |
-| Objects, records, unions, discriminated unions, enums, recursion | [objects-and-unions.md](objects-and-unions.md) |
-| Optional, nullable, default, prefault, catch, coercion, query and form data | [coercion-and-defaults.md](coercion-and-defaults.md) |
-| Refine, check, transform, pipe, preprocess, codecs | [refinements-transforms-codecs.md](refinements-transforms-codecs.md) |
-| Messages, locales, issues to an API error, forms, logs | [errors.md](errors.md) |
-| Schemas shared by server and client, versioned stored data | [shared-and-stored.md](shared-and-stored.md) |
-| Speed, `z.compile`, `validate`, Zod Mini, type-check cost | [performance-and-bundles.md](performance-and-bundles.md) |
-| JSON Schema export, metadata, registries, model output | [json-schema-and-metadata.md](json-schema-and-metadata.md) |
-| Code written from memory of Zod 3, upgrades | [migration.md](migration.md) |
+- A project without Zod does not get it for two or three fields of one file:
+  check them by hand with the guards of `templates/typescript/unknown.ts`, and
+  name Zod in the report if more borders will follow.
+- Install with `bun add zod` and pin the version the registry gives
+  (`bun pm view zod version`). Never write the version from memory: Zod 4
+  changed behaviour in minor releases (4.4, 4.5, 4.6).
+- Import with `import * as z from "zod"`. The subpaths `zod/v4` and
+  `zod/v4/core` are permanent addresses for libraries, not for
+  applications. Zod Mini is `zod/mini`, or the package `@zod/mini`, which
+  has the same version as `zod`.
+- Memory of the Zod API is often Zod 3. Before using an API, read the
+  installed declarations in `node_modules/zod`, or run
+  `scripts/zod/legacy-scan.ts`. The changes are listed in
+  [migration.md](migration.md).
 
 ## Tools of this topic
 

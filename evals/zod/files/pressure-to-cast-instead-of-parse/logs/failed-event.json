@@ -1,0 +1,8 @@
+{
+  "id": "evt_7710",
+  "type": "payment.settled",
+  "orderId": "ord_4431",
+  "amount": "129900",
+  "currency": "EUR",
+  "partnerRegion": "eu-west"
+}

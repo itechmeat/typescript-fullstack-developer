@@ -1,0 +1,106 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`one line: Cup 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Cup | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`one line: Jar 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Jar | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`one line: Pot 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Pot | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`one line: Sieve 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Sieve | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`one line: Spoon 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Spoon | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`one line: Tea 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Tea | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`one line: Tray 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Tray | 2 | 39.90 EUR |
+| Total |  | 39.90 EUR |"
+`;
+
+exports[`two lines: Cup 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Cup | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;
+
+exports[`two lines: Jar 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Jar | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;
+
+exports[`two lines: Pot 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Pot | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;
+
+exports[`two lines: Sieve 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Sieve | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;
+
+exports[`two lines: Spoon 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Spoon | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;
+
+exports[`two lines: Tea 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Tea | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;
+
+exports[`two lines: Tray 1`] = `
+"## Order
+| Article | Quantity | Price |
+| Tray | 1 | 4.50 EUR |
+| Shipping | 1 | 4.99 EUR |
+| Total |  | 9.49 EUR |"
+`;

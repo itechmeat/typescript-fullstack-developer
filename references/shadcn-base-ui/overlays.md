@@ -47,7 +47,9 @@ Root            state, no element
 2. **`isolation: isolate` on the app root** keeps every popup above the
    page (setup.md). Popups opened later sit above earlier ones by DOM
    order. A `z-index` on a popup is not needed; a large one starts a race
-   with every other layer.
+   with every other layer. In a project whose root is not isolated, add that
+   one line together with the first overlay, and check that the token file is
+   imported; an overlay that a sticky header covers is not finished.
 3. **`keepMounted` on the portal** keeps a closed popup in the DOM
    (hidden), for content that must stay mounted or for animation libraries
    (animation.md). By default a closed popup is removed.

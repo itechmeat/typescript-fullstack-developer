@@ -1,0 +1,18 @@
+{
+  "name": "app",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "bun scripts/check-slices.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "hono": "5.0.5",
+    "typescript": "7.1.2"
+  }
+}

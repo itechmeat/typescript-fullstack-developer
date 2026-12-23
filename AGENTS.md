@@ -10,9 +10,9 @@ must meet.
 
 1. A composite skill: one topic per side of development (the language,
    the runtime, the frameworks, verification), each in its own folders.
-2. `SKILL.md` is a router, called the hub here. It holds the front matter,
-   how to use the skill and one table row per topic with a link. It holds
-   no rules of a topic. "The hub is compact" below has its conditions.
+2. `SKILL.md` is a digest of one page, called the hub here: the working order,
+   the traps that agents fall into, and a link to each topic. "Two layers"
+   below has its conditions.
 3. The rules of a topic live in `references/<topic>/`, starting with
    `overview.md`. Files to copy live in `templates/<topic>/`, static data
    in `assets/<topic>/`, programs in `scripts/<topic>/`, scenarios in
@@ -79,39 +79,51 @@ must meet.
     exclamation marks, a plain hyphen instead of a long dash. Every
     artifact of the repository is in English.
 
-## The hub is compact
+## Two layers: the digest and the reference book
 
-`SKILL.md` stays in the context for the rest of the session, and its
-description is in the context of sessions that never use the skill. Every
-sentence there must earn its place.
+The skill has two layers, and its effect depends on keeping them apart. `SKILL.md`
+is a digest of one page that settles most tasks alone. `references/` is a
+reference book that an agent opens only for what the digest does not settle. In
+the runs on development tasks this form did best of those that were tried: a table
+of links to long overviews, and the page without the book. Both sides fail in a known way: a digest
+that grows is skimmed, and agents then build what nobody asked for; a book that is
+not mentioned is never opened.
 
-1. **The description is short and balanced.** At most 500 characters, while
-   the format allows 1024. It says what the skill gives and when to use it,
-   in the words a user would type, with the main case first: agents cut a
-   long description at the end, and some show only its start. It names the
-   main tools and the kinds of work, not every topic and feature.
-2. **The rest of the hub is mostly links.** At most 6000 bytes in the whole
-   file. A topic is one table row: a link to its `overview.md` and a short
-   phrase that says when to open it. The hub links no other reference: the
-   overview has the table that says which file to read for what.
-3. **A link says when, not only what.** "A check about to be weakened"
-   sends an agent to the right file. "Information about gates" does not.
-4. **No filler.** No introduction, no praise, no reasons, no summary of what
-   a topic teaches, no advice an agent follows without being told. A
-   sentence stays only if an agent would do the work worse without it.
-5. **What always holds comes first.** A few steps for using the skill stand
-   above the topics, because an agent may keep only the start of the file
-   when a long session is compacted.
-6. **A new topic costs one row.** When a limit is reached, shorten the text
-   or move it into an overview. The limits are not raised to let a change
-   through.
-7. **A change of wording is tried, not argued.** After a change of the
-   description or of the rows, give a fresh agent a few requests that need
-   the skill without naming it and a few that do not, and look at which
-   files it opened. Compare with the text before the change.
+1. **The digest has four parts:** the working order, the traps, the way to the
+   topics, and a description that says when to use the skill. The limits are 500
+   characters for the description, 6000 bytes for the file and 400 bytes for one
+   trap. They are not raised to let a change through.
+2. **What may become a trap.** A fault that agents made in a run of the
+   evaluation, or a checked fact of a new version that contradicts what models
+   remember. It holds in any project, fits into two or three short sentences, and
+   says what to do. A rule that agents follow without being told stays out, however
+   true it is.
+3. **One in, one out.** A new trap needs room: shorten a neighbour, or move the
+   weakest one into its topic. No knowledge is deleted for room.
+4. **A new topic is a folder and one link.** It gets a trap only by rule 2. The
+   digest links the overview of each topic and no other reference.
+5. **The book says that it is optional.** The digest tells an agent to open one
+   file at a time, to its end, and only for a decision or an API that the traps do
+   not settle. Do not turn this into an order to read.
+6. **An overview begins with where to read more and the rules.** The order of a
+   whole feature and the vocabulary of the topic are in its `workflow.md`, because an
+   agent that opens an overview has a small question. A link says when to open a file,
+   not only what is in it.
+7. **The description names situations.** It also names the small, urgent and
+   configuration tasks, because agents skipped the skill there. The main case comes first: agents cut a long description at the end.
+8. **The digest is changed by measurement, not by argument.** Run the changed text
+   against the current one on the development tasks as `maintenance/evaluation.md`
+   says, on at least one small and one large model. The change stays when the share of
+   work done right does not fall and no model loses more than 5 points. A result
+   within chance is no reason for a longer text. A correction of a wrong fact does
+   not wait for a run.
+9. **The digest never learns the tasks.** No sentence is taken from a scenario or
+   fits only one. The reserve tasks are not read while the text is being changed.
+10. **Knowledge moves, it does not vanish.** After every move
+    `bun maintenance/moved-text.ts` shows that no line was lost.
 
-`scripts/validate-skill.ts` checks the limits and the links, and the laws in
-`tests/validate-skill.test.ts` check the script. The rest is judgement.
+`scripts/validate-skill.ts` checks the limits, the parts and the links, and the laws
+in `tests/validate-skill.test.ts` check the script. The rest is judgement.
 
 ## The skill is verified by its own method
 
@@ -221,6 +233,10 @@ silently: nobody sees it in the diff of the file that changed.
    was checked against.
 3. A rule that turned out wrong is fixed or removed. It is not left next
    to a newer line that contradicts it.
+4. `maintenance/evaluation.md` says how the effect of the skill is measured. A
+   change of the method changes that file first, before any run by the new
+   method. A new proof replaces the numbers under its Results. No other
+   history is kept there, and no result of development tasks is put there.
 
 ## What does not belong here
 

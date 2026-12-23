@@ -32,6 +32,17 @@ console.log(client.query(`EXPLAIN QUERY PLAN ${text}`).all(...(params as never[]
 | `SCAN t` | Every row of the table is read |
 | `USE TEMP B-TREE FOR ORDER BY` | The rows are sorted after reading: no index gives the order |
 
+Read the plan again after the change. A join in place of a query per row
+often leaves `SCAN` and `USE TEMP B-TREE` as they were, and on a database
+in the same process those two are the larger part of the time. When the
+measured time did not fall, the cause is still there: do not report it as
+fixed.
+
+Measure the far page too. With `OFFSET`, a join is made for each skipped row
+before it is dropped: row 10,000 of an indexed table took 3.2 ms with the join
+and 0.2 ms when the page was selected first (SQLite, 200,000 rows, run). Select
+the page in a subquery and join its rows, or load the set with `inArray`.
+
 Run on the template's table: the row-value condition of the page query
 used the whole index, the same condition written with `or()` and `and()`
 used only its first column ([queries.md](queries.md), pages by key).

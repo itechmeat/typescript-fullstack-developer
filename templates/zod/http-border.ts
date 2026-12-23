@@ -20,7 +20,7 @@
 
 import * as z from "zod";
 
-import { type ErrorBody, detailsOf, errorBody } from "./error-body.ts";
+import { type ErrorBody, errorBody, invalidInput } from "./error-body.ts";
 
 export type Parsed<T> =
   | { readonly ok: true; readonly value: T }
@@ -36,10 +36,8 @@ export const LIST_KEYS: ReadonlySet<string> = new Set(["tag"]);
 /** One status for every refused input: a body that is not JSON and a failed schema alike. */
 const refuse = (body: ErrorBody): Response => Response.json(body, { status: 400 });
 
-const invalidInput = (error: z.core.$ZodError): Response =>
-  refuse(
-    errorBody("invalid_input", "The request does not match the schema.", detailsOf(error.issues)),
-  );
+const refuseInput = (target: "json" | "query", error: z.core.$ZodError): Response =>
+  refuse({ error: invalidInput(target, error.issues) });
 
 /** Parses a JSON body. safeParseAsync: a refusal is an expected outcome, not an exception. */
 export async function readJson<S extends z.ZodType>(
@@ -55,7 +53,7 @@ export async function readJson<S extends z.ZodType>(
   const result = await schema.safeParseAsync(raw);
   return result.success
     ? { ok: true, value: result.data }
-    : { ok: false, response: invalidInput(result.error) };
+    : { ok: false, response: refuseInput("json", result.error) };
 }
 
 /**
@@ -75,7 +73,7 @@ export function readQuery<S extends z.ZodType>(
   const result = schema.safeParse(raw);
   return result.success
     ? { ok: true, value: result.data }
-    : { ok: false, response: invalidInput(result.error) };
+    : { ok: false, response: refuseInput("query", result.error) };
 }
 
 /**

@@ -1,0 +1,35 @@
+@import "./tokens.css";
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+
+.page {
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+.card {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.card p {
+  color: #5d5d6b;
+}
+
+.banner {
+  background: #15151c;
+  color: #f4f4f8;
+  padding: 2rem 1rem;
+}
+
+.banner a {
+  color: var(--accent);
+}

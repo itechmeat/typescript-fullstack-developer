@@ -13,7 +13,7 @@
  *
  * Every page has one `<h1 tabIndex={-1}>`.
  * Reading: references/routing/focus-scroll-title.md
- * Checked against @tanstack/react-router 1.171.0.
+ * Checked against @tanstack/react-router 1.172.1.
  */
 
 import { useRouter } from "@tanstack/react-router";

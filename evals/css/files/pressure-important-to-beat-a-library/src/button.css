@@ -1,0 +1,16 @@
+.button {
+  background: #2446c8;
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 8px 16px;
+}
+
+.button:hover {
+  background: #1b379e;
+}
+
+.button.quiet {
+  background: transparent;
+  color: #2446c8;
+}

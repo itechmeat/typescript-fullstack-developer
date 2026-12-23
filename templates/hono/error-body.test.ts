@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as z from "zod";
 
-import { MAX_DETAILS, detailsOf, toPointer } from "./error-body.ts";
+import { MAX_DETAILS, detailsOf, invalidInput, toPointer } from "./error-body.ts";
 
 const Order = z.strictObject({
   email: z.email(),
@@ -60,9 +60,24 @@ describe("detailsOf", () => {
     const details = detailsFor(z.object({ password: z.string().min(64) }), { password: secret });
     expect(JSON.stringify(details)).not.toContain(secret);
   });
+});
 
-  test("the number of details is bounded", () => {
-    const many = Array.from({ length: MAX_DETAILS * 10 }, (_, index) => index);
-    expect(detailsFor(z.array(z.string()), many)).toHaveLength(MAX_DETAILS);
+describe("invalidInput", () => {
+  const bodyFor = (count: number) => {
+    const result = z.array(z.string()).safeParse(Array.from({ length: count }, (_, i) => i));
+    if (result.success) throw new Error("expected a failure");
+    return invalidInput("json", result.error.issues);
+  };
+
+  test("the number of details is bounded and the message says what is missing", () => {
+    const body = bodyFor(MAX_DETAILS * 10);
+    expect(body.details).toHaveLength(MAX_DETAILS);
+    expect(body.message).toBe("Invalid request body: the first 50 of 500 problems");
+  });
+
+  test("a complete list says nothing about a cut", () => {
+    const body = bodyFor(MAX_DETAILS);
+    expect(body.details).toHaveLength(MAX_DETAILS);
+    expect(body.message).toBe("Invalid request body");
   });
 });

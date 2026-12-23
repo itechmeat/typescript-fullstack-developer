@@ -50,6 +50,14 @@ settings, so they are allowed everywhere.
 | Queue or socket message | `z.object`, versioned | `safeParse` | Producers deploy before consumers; a bad message goes to a dead letter, it does not crash the consumer |
 | Language model output | `z.strictObject` | `safeParse` | Output is untrusted; a failure feeds one retry. See [json-schema-and-metadata.md](json-schema-and-metadata.md) |
 
+**A border that is in use already** has senders and files that pass today.
+`z.strictObject` refuses the ones with an extra key, and nobody asked for
+that. Take `z.object` there, and name strict mode in the report.
+
+**A file that people edit by hand** fails in two ways: `JSON.parse` throws
+before the schema runs, and a value is wrong. Catch both. The message names
+the file and every bad field (`z.prettifyError(result.error)`).
+
 `z.looseObject` is for one case: a value that is passed on untouched, such
 as a proxy or a webhook relay, where dropping keys would lose data.
 

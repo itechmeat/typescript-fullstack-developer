@@ -3,7 +3,7 @@
 Read this when a change of the view should move: an item that opens into a
 page, a list that reorders, content that replaces its placeholder. The CSS
 side is in `references/css/motion.md`. Every line was run on React 19.3.1,
-TanStack Router 1.171.0 and Chromium 161.
+TanStack Router 1.172.1 and Chromium 161.
 
 ## Contents
 

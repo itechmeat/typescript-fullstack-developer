@@ -99,6 +99,12 @@ test("a removal that the server decides works on the list and the focus of that 
   expect(names(screen.container)).toEqual(["Biology"]);
 });
 
+test("a held Enter key removes one item and not the list", async () => {
+  const screen = await render(<Page />);
+  await press(screen.getByRole("button", { name: "Remove Algebra" }).element(), "{Enter>4/}");
+  expect(names(screen.container)).toEqual(["Biology", "Chemistry"]);
+});
+
 test("has no problem that axe can find, full and empty", async () => {
   const full = await render(<Page />);
   expect((await checkAccessibility(full.container)).problems).toEqual([]);

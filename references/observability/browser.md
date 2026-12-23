@@ -66,7 +66,7 @@ void reportVitals(reporter);
 ```
 
 `fullPath` of the last match in TanStack Router is the pattern:
-`/notes/$noteId` for `/notes/5?token=1` (checked with 1.171.0). It is what
+`/notes/$noteId` for `/notes/5?token=1` (checked with 1.172.1). It is what
 groups errors by page, and it holds no id.
 
 In the entry of the topic `react`, the body of `reportError` becomes

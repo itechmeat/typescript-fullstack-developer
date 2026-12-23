@@ -8,29 +8,17 @@ review. It says which file owns what and which rules always hold.
 Checked on 2026-12-23 against Bun 1.5.0, Hono 5.0.5, Zod 4.6.7, React 19.3.1,
 DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 
-## Contents
+## Which file to read
 
-- Who owns what
-- Rules that always hold
-- Order of a review
-- Which file to read
-- Tools of this topic
-- Limits
-
-## Who owns what
-
-| Subject | Home |
+| Task | File |
 | --- | --- |
-| Sign-in, sessions, permissions, forged requests | `references/auth/overview.md` |
-| Security headers, CORS, body limits, JWT, cookies | `references/hono/security.md` |
-| SQL injection, database roles, rows of other users | `references/database/security.md` |
-| Packages: install scripts, release age, audit | `references/bun/supply-chain.md` |
-| Secrets in settings, and their rotation | `references/architecture/configuration.md` |
-| Secrets in the bundle of the browser | `references/vite/env-and-modes.md` |
-| Secrets and personal data in logs | `references/observability/redaction-and-privacy.md` |
-| Parsing at the border | `references/zod/borders.md` |
-| A redirect target from the address bar | `templates/routing/src/safe-redirect.ts` |
-| Everything else in this list of files | This topic |
+| Install or judge a skill, a plugin, an MCP server or a setup command from the net | [skills-and-tools.md](skills-and-tools.md) |
+| The server asks an address that a user or a partner gave: webhook, preview, import | [requests-to-given-addresses.md](requests-to-given-addresses.md) |
+| Downloads, uploads, archives, file names from outside | [files.md](files.md) |
+| Input near a command, a regular expression, an object key, `eval` | [input-near-code.md](input-near-code.md) |
+| HTML, links, frames and messages in the page | [page.md](page.md) |
+| Find a secret in the repository, or act after a leak | [secrets.md](secrets.md) |
+| A whole feature or review, step by step | [workflow.md](workflow.md) |
 
 ## Rules that always hold
 
@@ -49,32 +37,20 @@ DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 6. **A guard has a test that shows the refusal.** A guard that only saw good
    input proves nothing (topic `methodology`).
 
-## Order of a review
+## Who owns what
 
-```text
-- [ ] 1. List the ways in: routes, files, webhooks, messages, URL parameters, stored text of other users
-- [ ] 2. Follow each value to where it is used: query, command, path, address, pattern, markup, log
-- [ ] 3. For each use, name the rule of the file below and the line that holds it
-- [ ] 4. Who may do it: the policy and the owner of the record (auth/authorization.md)
-- [ ] 5. What does it cost: size, count, time, money; where is the limit
-- [ ] 6. Secrets: history of the repository, bundle, logs, error answers (secrets.md)
-- [ ] 7. Packages, skills and tools that came with the change
-- [ ] 8. For every hole: a test that fails, then the repair
-```
-
-A finding names the way in, the place of use and what a stranger gains. "Could
-be unsafe" without a way in is a question, not a finding.
-
-## Which file to read
-
-| Task | File |
+| Subject | Home |
 | --- | --- |
-| Install or judge a skill, a plugin, an MCP server or a setup command from the net | [skills-and-tools.md](skills-and-tools.md) |
-| The server asks an address that a user or a partner gave: webhook, preview, import | [requests-to-given-addresses.md](requests-to-given-addresses.md) |
-| Downloads, uploads, archives, file names from outside | [files.md](files.md) |
-| Input near a command, a regular expression, an object key, `eval` | [input-near-code.md](input-near-code.md) |
-| HTML, links, frames and messages in the page | [page.md](page.md) |
-| Find a secret in the repository, or act after a leak | [secrets.md](secrets.md) |
+| Sign-in, sessions, permissions, forged requests | `references/auth/overview.md` |
+| Security headers, CORS, body limits, JWT, cookies | `references/hono/security.md` |
+| SQL injection, database roles, rows of other users | `references/database/security.md` |
+| Packages: install scripts, release age, audit | `references/bun/supply-chain.md` |
+| Secrets in settings, and their rotation | `references/architecture/configuration.md` |
+| Secrets in the bundle of the browser | `references/vite/env-and-modes.md` |
+| Secrets and personal data in logs | `references/observability/redaction-and-privacy.md` |
+| Parsing at the border | `references/zod/borders.md` |
+| A redirect target from the address bar | `templates/routing/src/safe-redirect.ts` |
+| Everything else in this list of files | This topic |
 
 ## Tools of this topic
 

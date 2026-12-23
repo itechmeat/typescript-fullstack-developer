@@ -96,7 +96,7 @@ Checked in 1.10.0:
 | --- | --- | --- |
 | `<Field.Error />` | Yes, the browser's text | Yes |
 | `<Field.Error match="valueMissing">Own text</Field.Error>` | Own text, only for that case | No |
-| `<Field.Error match="customError" />` | No | No, `errors` from `Form` is not a custom error |
+| `<Field.Error match="customError" />` | No | A message of `validate`: yes. `errors` from `Form`: no, it is not a custom error |
 | `<Field.Error match />` | Yes, for every invalid case | Yes |
 
 The default: **one `FieldError` without `match` per field.** It shows

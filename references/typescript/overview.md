@@ -8,49 +8,21 @@ This topic is the language: types, compiler options, modules, errors, async
 code, naming. Runtimes, frameworks, linters and test runners are topics of
 their own.
 
-## Contents
+## Where to read more
 
-- What good TypeScript is here
-- Versions
-- Rules that always apply
-- The workflow
-- Where to read more
-- Vocabulary
-- Tools of this topic
-
-## What good TypeScript is here
-
-The type checker is the first reviewer: it reads every line on every edit.
-Code is written so that the checker can refuse the wrong program, and
-nothing is done to make the checker look away. Three consequences run
-through every file of this topic:
-
-1. **Types say what is true.** A type that is wider than the truth
-   (`string` for five known words, optional fields for states that exclude
-   each other) moves the check from the compiler to the reader.
-2. **Borders are explicit.** Data from outside is `unknown` until it is
-   parsed. Inside, code trusts its types and does not check again.
-3. **An escape is a debt.** `any`, a cast, `!` and a suppression comment
-   each switch the checker off for one place. Each needs a reason that a
-   reviewer can check, and the count of them does not grow by accident.
-
-## Versions
-
-The rules are written for the newest released TypeScript and checked
-against TypeScript 7.1. Facts that depend on the version say so.
-
-- Use the newest released TypeScript in a new project. Pin the exact
-  version in `package.json`, taken from the registry at the time
-  (`bun pm view typescript version`), never from memory.
-- TypeScript 7 is a new compiler with the same language. It removed old
-  options and the old JavaScript compiler API. A tool that imports the
-  compiler (a framework checker, a documentation generator, a lint plugin
-  with type information) must name TypeScript 7 as supported. Check before
-  upgrading, and when one tool cannot follow, say so and keep the project
-  on the newest version that tool accepts. Details in
-  [compiler-config.md](compiler-config.md).
-- Before using an API of a library, read its installed declarations in
-  `node_modules`. Memory of an API is often one major version old.
+| Read | When |
+| --- | --- |
+| [compiler-config.md](compiler-config.md) | Creating or changing a `tsconfig`, an error about an option, several projects in one repository |
+| [upgrading.md](upgrading.md) | Upgrading TypeScript, an option reported as removed |
+| [type-design.md](type-design.md) | Modelling data: unions, closed sets, optional fields, readonly, `satisfies`, interface or type; it leads to brands and type-level patterns |
+| [escape-hatches.md](escape-hatches.md) | `any`, `unknown`, casts, `!`, suppression comments, narrowing, a compile error that seems to need a cast |
+| [functions-and-generics.md](functions-and-generics.md) | Signatures, overloads, generic parameters, inference, type-level code |
+| [modules.md](modules.md) | Imports and exports, file extensions, type-only imports, the public entry of a package, layers and cycles |
+| [errors.md](errors.md) | Returning a failure, throwing, catching, wrapping, error classes |
+| [async.md](async.md) | Promises, cancellation, timeouts, concurrency, resources that must be released |
+| [style.md](style.md) | Names, files, comments, constants |
+| [review.md](review.md) | Reviewing a change, refactoring, the mistakes agents make in TypeScript |
+| [workflow.md](workflow.md) | A whole feature or review, step by step; the meaning of a word |
 
 ## Rules that always apply
 
@@ -62,7 +34,8 @@ against TypeScript 7.1. Facts that depend on the version say so.
 2. No compiler option is relaxed to make code compile. A changed option is
    a change of policy for the whole project and is decided as one.
 3. No new `any`. A value of unknown shape has the type `unknown` and is
-   narrowed where it is used.
+   narrowed where it is used. The one exception, a constraint on "some
+   function", is in [escape-hatches.md](escape-hatches.md).
 4. No cast to silence an error. Narrow with a guard, parse at the border,
    or fix the declaration that is wrong.
 5. No `@ts-ignore` and no `@ts-nocheck`. `@ts-expect-error` with a reason
@@ -82,57 +55,23 @@ against TypeScript 7.1. Facts that depend on the version say so.
 12. When the rules of the project differ from this topic, the project
     wins. Say so in the report.
 
-## The workflow
+## Versions
 
-1. **Read the ground.** The `tsconfig` in force for the files of the task
-   (`tsc --showConfig`), the conventions of the nearest files, the
-   installed versions. For a project not seen before, run
-   `scripts/typescript/tsconfig-audit.ts` and report what it finds; do not
-   fix options that the task did not ask to fix.
-2. **Design the types first.** Write the types of the inputs, the outputs
-   and the failures before the bodies. Illegal states that can be made
-   impossible to write are made so here ([type-design.md](type-design.md)).
-3. **Write the code against those types.** When the compiler objects, the
-   first question is which of the two is wrong, the code or the type. The
-   answer is never a cast.
-4. **Check.** The type check, then the tests of the project. A statement
-   that the compiler should enforce gets a type test with a negative
-   control, as described in
-   [../formal-verification/type-level.md](../formal-verification/type-level.md).
-5. **Count the escapes.** Run `scripts/typescript/escape-hatch-scan.ts` on
-   the changed folders. Every new escape is either removed or named in the
-   report with its reason.
-6. **Review your own change** with [review.md](review.md) before calling it
-   done.
+The rules are written for the newest released TypeScript and checked
+against TypeScript 7.1. Facts that depend on the version say so.
 
-## Where to read more
-
-| Read | When |
-| --- | --- |
-| [compiler-config.md](compiler-config.md) | Creating or changing a `tsconfig`, an error about an option, several projects in one repository |
-| [upgrading.md](upgrading.md) | Upgrading TypeScript, an option reported as removed |
-| [type-design.md](type-design.md) | Modelling data: unions, closed sets, optional fields, readonly, brands, `satisfies`, interface or type |
-| [escape-hatches.md](escape-hatches.md) | `any`, `unknown`, casts, `!`, suppression comments, narrowing, a compile error that seems to need a cast |
-| [functions-and-generics.md](functions-and-generics.md) | Signatures, overloads, generic parameters, inference, type-level code |
-| [modules.md](modules.md) | Imports and exports, file extensions, type-only imports, the public entry of a package, layers and cycles |
-| [errors.md](errors.md) | Returning a failure, throwing, catching, wrapping, error classes |
-| [async.md](async.md) | Promises, cancellation, timeouts, concurrency, resources that must be released |
-| [style.md](style.md) | Names, files, comments, constants |
-| [review.md](review.md) | Reviewing a change, refactoring, the mistakes agents make in TypeScript |
-
-## Vocabulary
-
-- **Border**: a place where data enters the program from outside its type
-  system: the network, a file, the environment, a database row, the result
-  of `JSON.parse`, a message from another process, the output of a model.
-- **Parser**: a function that takes `unknown` and returns a precise type or
-  a failure. The only place where a border value gets its type.
-- **Guard**: a function whose return type is `value is T`.
-- **Closed set**: a fixed list of allowed values known when the code is
-  written.
-- **Escape**: `any`, a cast, a non-null assertion, a suppression comment.
-- **Contract**: what other modules or other packages rely on: an exported
-  name, its type, an error code, an option key.
+- Use the newest released TypeScript in a new project. Pin the exact
+  version in `package.json`, taken from the registry at the time
+  (`bun pm view typescript version`), never from memory.
+- TypeScript 7 is a new compiler with the same language. It removed old
+  options and the old JavaScript compiler API. A tool that imports the
+  compiler (a framework checker, a documentation generator, a lint plugin
+  with type information) must name TypeScript 7 as supported. Check before
+  upgrading, and when one tool cannot follow, say so and keep the project
+  on the newest version that tool accepts. Details in
+  [upgrading.md](upgrading.md).
+- Before using an API of a library, read its installed declarations in
+  `node_modules`. Memory of an API is often one major version old.
 
 ## Tools of this topic
 

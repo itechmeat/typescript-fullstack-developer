@@ -115,6 +115,10 @@ db.select().from(invoices)
    costs a thousand pages, and a row inserted while a client pages shifts
    every later page by one. `db-scan.ts` reports `.offset(` as a warning.
    A screen that needs "jump to page 7" over a small set may use it.
+6. **An endpoint that takes `?page=` already keeps it.** Clients use the
+   number, and a cursor is a new contract for the owner to decide. An index
+   in the order of the sort, with the id as its last column, makes the pages
+   fast enough and stable. Name the cursor in the report.
 
 ## Upserts
 

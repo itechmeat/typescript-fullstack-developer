@@ -1,7 +1,7 @@
 # Testing routes
 
 Read this when a route, a guard, a search schema or a link needs a test.
-Checked against TanStack Router 1.171.0, Vitest 5.1.2,
+Checked against TanStack Router 1.172.1, Vitest 5.1.2,
 `vitest-browser-react` 2.3.0 and Playwright 1.66.1.
 
 ## Contents

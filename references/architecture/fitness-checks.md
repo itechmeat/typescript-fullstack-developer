@@ -124,7 +124,7 @@ Installing safely is in [../bun/supply-chain.md](../bun/supply-chain.md).
 
 ## Dead code
 
-`bunx knip@6.57.0 --include files,dependencies,unlisted` lists files nothing imports and
+`bunx knip@6.58.0 --include files,dependencies,unlisted` lists files nothing imports and
 dependencies nothing uses, and exits 1 when it finds some. It needed no configuration for
 the workspace of this topic. Unused exports are in its full report; there it also names
 exports that are used only inside their own file, so read that list instead of gating on

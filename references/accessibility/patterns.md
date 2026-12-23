@@ -39,6 +39,11 @@ and the next Tab starts at the top of the page.
    if it is still in that row. After an `await` `event.currentTarget` is null
    and the list of the click is old.
 
+6. **Ignore a held key.** Enter repeats while it is pressed, and each repeat
+   clicks the button that has the focus now: the next "Remove". Without
+   `onKeyDown={(event) => event.repeat && event.preventDefault()}` the list
+   empties itself (run).
+
 `templates/accessibility/SubjectOrder.tsx` does all but the dialog.
 
 ## Order without dragging

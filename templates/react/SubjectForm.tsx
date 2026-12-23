@@ -12,7 +12,8 @@
  *    again, this check is for fast feedback only.
  * 4. React resets uncontrolled fields after an action that did not throw,
  *    also after a refused one. The refused values come back through
- *    `defaultValue`, so the user does not retype them.
+ *    `defaultValue`, so the user does not retype them. While the action runs
+ *    the inputs are `readOnly`: the reset would delete what is typed then.
  * 5. Each input has a visible label; an error is tied to its input with
  *    `aria-describedby` and `aria-invalid`; the form message is a live region,
  *    an `<output>` (role `status`) that is rendered before it has text.
@@ -75,7 +76,7 @@ export function SubjectForm({ userId, onCreated }: SubjectFormProps) {
   const id = useId();
   const createSubject = useCreateSubject(userId);
 
-  const [state, formAction] = useActionState(
+  const [state, formAction, isPending] = useActionState(
     async (_previous: FormState, formData: FormData): Promise<FormState> => {
       const values = readValues(formData);
       const parsed = NewSubject.safeParse(values);
@@ -108,6 +109,7 @@ export function SubjectForm({ userId, onCreated }: SubjectFormProps) {
         name="name"
         autoComplete="off"
         defaultValue={state.values.name}
+        readOnly={isPending}
         aria-invalid={nameError !== undefined}
         aria-describedby={nameError === undefined ? undefined : `${id}-name-error`}
       />

@@ -33,6 +33,13 @@ the state that matters, the actions that change it, and who may take which
 action when. A model checker then explores every order of actions up to a
 bound and reports a trace when a statement fails.
 
+**Where it lives.** A project that keeps models, or an owner who wants
+one, gets the files next to the code. In any other project the model is a tool
+of the work: write and check it in a folder outside the repository, and
+report the statement, the bounds, the result and what the model changed in the
+design. Offer to add it, in one line. A folder in a language that nobody there
+reads or runs goes stale, and the owner has to maintain it.
+
 A model is worth writing because it is small. Twenty lines of state and
 five actions cover what no test suite can enumerate. Leave out everything
 the statements do not mention: payload contents, formats, performance.

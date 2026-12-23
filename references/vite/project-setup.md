@@ -28,8 +28,9 @@ cd web && bun install
    only some strict checks and adds `@types/node`; replace its tsconfig
    files with the ones of `templates/vite/` and the project then compiles
    under the strict set of the topic `typescript`.
-3. Without a template: `bun add -d vite @vitejs/plugin-react vitest
-   typescript @types/node` and `bun add react react-dom`, then copy
+3. Without a template: `bun add -d vite@~8.4.5 @vitejs/plugin-react vitest
+   @vitest/browser-playwright playwright typescript @types/node @types/react
+   @types/react-dom` and `bun add react react-dom zod`, then copy
    `templates/vite/`. No `@types/bun` until a file runs on Bun (below).
 4. Pin the minor of Vite in a TypeScript project (`"vite": "~8.4.5"`).
    The Vite documentation allows incompatible changes to its type
@@ -105,7 +106,7 @@ The general strict options and their reasons are in the topic
    tsconfig and gets committed.
 6. **`types` is a closed list.** Only the packages named there add
    globals. The app gets `vite/client`, the tests `vite/client` and
-   `node`, the node config `bun`; a DOM global in config code, `process`
+   `node`, the node config `node`; a DOM global in config code, `process`
    in browser code or `Bun` in a test is then a type error (checked).
 7. **Every file is in a program's `include`.** A file in none is never
    checked and `bun check` still prints "No type errors". With the earlier

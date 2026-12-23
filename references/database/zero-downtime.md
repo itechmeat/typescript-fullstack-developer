@@ -10,6 +10,7 @@ locks of a validation were run on a PostgreSQL 18.6 server. The worked example i
 ## Contents
 
 - Why a change takes several releases
+- A plain rename on Postgres: a trigger, two deploys
 - Expand and contract, step by step
 - Backfills
 - Postgres: locks taken by common changes
@@ -28,6 +29,27 @@ A rename in one step breaks that: the old code asks for the old name the
 moment the migration ran. The fix is never "deploy faster"; it is to
 split the change so that each step is additive or removes only what no
 running code uses.
+
+## A plain rename on Postgres: a trigger, two deploys
+
+When only the name changes, the type stays and the table is small enough to be
+updated in one statement, let the database keep both columns equal. The
+application then moves to the new name in one deploy:
+
+1. One migration, before the release: add the new column; create a `BEFORE INSERT
+   OR UPDATE ... FOR EACH ROW` trigger that copies whichever column was written to
+   the other one; fill the new column from the old one; set NOT NULL. The trigger
+   comes before the fill, so no write in between is lost.
+2. The code of that release reads and writes the new name only. Instances that
+   still run the old code keep working, also after NOT NULL, because the trigger
+   fills the column first (run on Postgres 19 with writes from both sides).
+3. A later migration, when no old instance is left and no rollback behind it is
+   planned: drop the trigger, its function and the old column. Hand it over ready
+   to run and say when.
+
+In the trigger an INSERT takes the value that is present, and an UPDATE the column
+that differs from `OLD`. Take the steps below instead for a change of type or
+meaning, for a table too large for one UPDATE, or where triggers are not allowed.
 
 ## Expand and contract, step by step
 

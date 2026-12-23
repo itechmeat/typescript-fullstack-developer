@@ -6,11 +6,12 @@ import { zValidator } from "@hono/zod-validator";
  * - `validate()` turns a failed schema into `ApiError` 400 with the details;
  * - Hono and its middleware throw `HTTPException` (malformed JSON, body
  *   limit, timeout, CSRF, JWT, bearer auth): `onError` maps the status and
- *   keeps the `WWW-Authenticate` header of the original response;
+ *   keeps the headers of the original response (`WWW-Authenticate`,
+ *   `Retry-After`, `Allow`). A 5xx is logged and its message stays here;
  * - an abort of the request signal (deadline.ts) is 504 and is not logged;
  * - anything else is a bug: it is logged and returned as a generic 500,
  *   never with its message. With the request event of the topic
- *   observability, delete `logUnexpected`: the event carries the error.
+ *   observability, delete `logUnexpected` and its calls: the event carries the error.
  *
  * Register both handlers on the top-level app only: `notFound` of a sub-app
  * is never called (references/hono/errors.md).
@@ -24,7 +25,7 @@ import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type * as z from "zod";
 
-import { type ErrorDetail, detailsOf, errorBody } from "./error-body.ts";
+import { type ErrorDetail, errorBody, invalidInput } from "./error-body.ts";
 
 export class ApiError extends Error {
   readonly status: ContentfulStatusCode;
@@ -80,12 +81,17 @@ export const onError: ErrorHandler = (err, c) => {
   }
   if (err instanceof HTTPException) {
     // `getResponse()` would drop the headers already set on the context
-    // (CORS, request id), so build the response on `c` and copy the one
-    // header an auth middleware puts on its own response.
-    const challenge = err.getResponse().headers.get("WWW-Authenticate");
-    if (challenge !== null) c.header("WWW-Authenticate", challenge);
+    // (CORS, request id), so build the response on `c` and copy the headers
+    // of the exception. The ones about its body do not fit the new body.
+    for (const [name, value] of err.getResponse().headers) {
+      if (!name.startsWith("content-")) c.header(name, value, { append: name === "set-cookie" });
+    }
     const { status } = err;
-    const code = CODE_BY_STATUS[status] ?? (status >= 500 ? "internal" : "bad_request");
+    if (status >= 500 && status !== 504) {
+      logUnexpected(err, c.req.method, c.req.path);
+      return c.json(errorBody("internal", "Internal Server Error"), status);
+    }
+    const code = CODE_BY_STATUS[status] ?? "bad_request";
     return c.json(errorBody(code, err.message === "" ? code : err.message), status);
   }
   if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
@@ -110,8 +116,8 @@ export function validate<Target extends keyof ValidationTargets, Schema extends 
 ) {
   return zValidator(target, schema, (result) => {
     if (!result.success) {
-      const details = detailsOf(result.error.issues);
-      throw new ApiError(400, "invalid_input", `Invalid ${target}`, details);
+      const { code, message, details } = invalidInput(target, result.error.issues);
+      throw new ApiError(400, code, message, details);
     }
   });
 }

@@ -20,6 +20,9 @@
  *    lose it: the user may have gone on in the meantime. The lists are changed
  *    by a function of the current list, since the one at the click is old.
  *
+ * 7. A held Enter key repeats the click. With the focus on the next "Remove"
+ *    it would empty the list, so the button ignores repeated keys.
+ *
  * SUBJECT: the item and the texts. Reading: references/accessibility/patterns.md
  * Checked against React 19.3.1 in Chromium.
  */
@@ -116,6 +119,7 @@ export function SubjectOrder({ subjects, onChange, mayRemove }: SubjectOrderProp
               data-action="remove"
               aria-label={`Remove ${subject.name}`}
               aria-disabled={asking.includes(subject.id)}
+              onKeyDown={(event) => event.repeat && event.preventDefault()}
               onClick={(event) => void remove(event.currentTarget, subject)}
             >
               Remove

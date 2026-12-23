@@ -78,9 +78,13 @@ export function useCreateSubject(userId: string) {
   return useMutation({
     mutationFn: (input: NewSubject) =>
       fetchJson(BASE_URL, Subject, { method: "POST", body: input }),
-    onSuccess: (created) => {
+    onSuccess: async (created) => {
       queryClient.setQueryData(subjectOptions(userId, created.id).queryKey, created);
-      return queryClient.invalidateQueries({ queryKey: subjectKeys.lists(userId) });
+      const lists = { queryKey: subjectKeys.lists(userId) };
+      // A list that is still loading for the first time is not asked again by
+      // invalidateQueries, and its answer can be older than this write.
+      await queryClient.cancelQueries(lists);
+      await queryClient.invalidateQueries(lists);
     },
   });
 }
