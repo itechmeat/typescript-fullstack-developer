@@ -94,6 +94,40 @@ test("the close button has a name and closes the dialog", async () => {
   );
 });
 
+test("a title with srOnly takes no room and still names the dialog", async () => {
+  const screen = await render(
+    <Dialog defaultOpen>
+      <DialogContent>
+        <DialogTitle srOnly>Search</DialogTitle>
+      </DialogContent>
+    </Dialog>,
+  );
+
+  await expect.element(screen.getByRole("dialog", { name: "Search" })).toBeVisible();
+  const title = document.querySelector<HTMLElement>('[data-slot="dialog-title"]');
+  expect(title?.offsetWidth).toBe(1);
+});
+
+test("the popup is centred on a page that reads from right to left", async () => {
+  document.documentElement.dir = "rtl";
+  try {
+    const screen = await render(
+      <Dialog defaultOpen>
+        <DialogContent>
+          <DialogTitle>Rename</DialogTitle>
+        </DialogContent>
+      </Dialog>,
+    );
+    const popup = screen.getByRole("dialog", { name: "Rename" }).element();
+    await vi.waitFor(() => {
+      const box = popup.getBoundingClientRect();
+      expect(box.left + box.right).toBeCloseTo(document.documentElement.clientWidth, 0);
+    });
+  } finally {
+    document.documentElement.removeAttribute("dir");
+  }
+});
+
 function GuardedDialog() {
   const [open, setOpen] = useState(true);
   return (
@@ -120,6 +154,7 @@ test("a controlled dialog can refuse one reason to close and accept another", as
   const screen = await render(<GuardedDialog />);
   const dialog = screen.getByRole("dialog", { name: "Unsaved changes" });
   await expect.element(dialog).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Close" })).not.toBeInTheDocument();
 
   // The backdrop is outside the popup; its data-slot is a stable hook, a class name is not.
   const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');

@@ -62,7 +62,7 @@ DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 | `templates/security/safe-fetch.ts` and `templates/security/safe-fetch.test.ts` | A request to a given address, with its laws |
 | `templates/security/safe-path.ts` and `templates/security/safe-path.test.ts` | A path that stays under its folder, with its law |
 
-The templates run on Bun and need `fast-check` for the tests.
+The templates run on Bun and need `fast-check` 5 for the tests.
 
 ## Limits
 

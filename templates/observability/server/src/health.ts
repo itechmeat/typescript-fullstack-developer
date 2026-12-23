@@ -40,7 +40,8 @@ async function passes(check: ReadinessCheck, timeoutMs: number): Promise<void> {
       once: true,
     });
   });
-  await Promise.race([check(signal), late]);
+  // `Promise.try`: a check may throw before it returns a promise. `late` must have a handler then.
+  await Promise.race([late, Promise.try(check, signal)]);
 }
 
 export function healthRoutes({ log, checks, shutdown, timeoutMs = 1_000 }: HealthDeps) {

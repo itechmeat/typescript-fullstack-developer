@@ -2,12 +2,16 @@
  * Template: the public environment variables of a Vite app, parsed once at
  * startup. Place it at `src/client-env.ts` and call it from the entry:
  *
- *   const env = readPublicEnv(import.meta.env);
+ *   const env = readPublicEnv({
+ *     VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
+ *     VITE_RELEASE: import.meta.env.VITE_RELEASE,
+ *   });
  *
- * Every key is public: Vite writes the value into the bundle. A key without
- * the VITE_ prefix never arrives, so the module refuses such a schema at
- * import time instead of failing later in a user's browser. Secrets belong
- * on the server, never here.
+ * Name each key: the whole `import.meta.env` puts every VITE_ variable of the
+ * build machine into the bundle. Every key is public. A key without the VITE_
+ * prefix never arrives, so the module refuses such a schema when it is
+ * imported: `bun run test` fails, the type check and the build do not. Secrets
+ * belong on the server, never here.
  *
  * How to adapt: edit the SUBJECT block and keep `vite-env.d.ts` in step.
  * Keep `readPublicEnv` pure (it takes the source as an argument) so tests
@@ -25,8 +29,14 @@ export const PUBLIC_PREFIX = "VITE_";
 // SUBJECT: the public settings of the app ------------------------------------
 
 export const PublicEnvSchema = z.object({
-  /** Where the API is: a path on the same origin ("/api") or a full URL. */
-  VITE_API_BASE_URL: z.union([z.string().regex(/^\/[^/]/), z.url({ protocol: /^https?$/ })]),
+  /**
+   * Where the API is: a path on the same origin ("/api") or a full URL. A
+   * browser reads "/\\host" and "/<tab>/host" as "//host", another origin.
+   */
+  VITE_API_BASE_URL: z.union([
+    z.string().regex(/^\/[^/\\\s][^\\\s]*$/),
+    z.url({ protocol: /^https?$/ }),
+  ]),
   /** The release shown in the footer and sent with error reports. */
   VITE_RELEASE: z.string().min(1),
 });
@@ -35,7 +45,7 @@ export const PublicEnvSchema = z.object({
 
 export type PublicEnv = z.output<typeof PublicEnvSchema>;
 /**
- * `import.meta.env` or a plain record. `object`, not a record type: under
+ * The values of `import.meta.env` or a plain record. `object`, not a record type: under
  * `strictImportMetaEnv` the `ImportMetaEnv` interface has no index signature.
  */
 export type PublicEnvSource = object;

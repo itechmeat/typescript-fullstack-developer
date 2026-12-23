@@ -50,14 +50,14 @@ from the documentation.
 | `Blocked request. This host ("x") is not allowed.` | Add the exact host to `server.allowedHosts` | dev-server.md |
 | 403 for `/.env` or a file outside the workspace | Intended; `server.fs.allow` for a real folder | dev-server.md |
 | 502 for `/api/...`, `http proxy error` and `ECONNREFUSED` in the log | Start the backend; match the proxy `target` | dev-server.md |
-| The page reloads right after start; `new dependencies found` in the log | `optimizeDeps.include` | dependencies.md |
+| The page reloads right after start; `optimized dependencies changed. reloading` in the log | `optimizeDeps.include` | dependencies.md |
 | `504 (Outdated Optimize Dep)` | Reload; `include` the late package | dependencies.md |
 | `The file does not exist at "..." which is in the optimize deps directory` | `optimizeDeps.exclude` for that ESM package | dependencies.md |
 | `Could not Fast Refresh (export ...)`, then a full reload | One component per module, no mixed exports | dev-server.md |
 | `Module "fs" has been externalized for browser compatibility` | Browser build of the package, or move the code to the server | dependencies.md |
 | `Invalid hook call` | Two copies of React; fix versions, `resolve.dedupe` | dependencies.md |
 | `Element type is invalid ... got: object` or `x is not a function` from a package | CommonJS default import | dependencies.md |
-| `import.meta.env.X` is `undefined` | Add the `VITE_` prefix if it is public; restart | env-and-modes.md |
+| `import.meta.env.X` is `undefined` | Add the `VITE_` prefix if it is public | env-and-modes.md |
 | `Assets in public directory cannot be imported from JavaScript` | Move the file to `src/`, or use its root URL | assets-and-workers.md |
 | An edited file in `node_modules` has no effect | Patch through the package manager; `vite --force` | dependencies.md |
 
@@ -86,7 +86,7 @@ from the documentation.
 | Blank page, CORS error for `file:///...` | Serve the build over HTTP | build.md |
 | 404 for every asset under a sub-path | `base: "/sub/"` | build.md |
 | Source maps or `.vite/manifest.json` reachable on the site | Delete them from the deploy; `bundle-leak-scan.ts` | build.md |
-| Colours missing only in production | `light-dark()` lowered without `color-scheme` | css.md |
+| Colours missing only in production | `light-dark()` lowered without `color-scheme` in a stylesheet | css.md |
 | A style order differs from dev | CSS load order; use `@layer` | css.md |
 | Old image after deploy | Public files are not hashed; import it | assets-and-workers.md |
 

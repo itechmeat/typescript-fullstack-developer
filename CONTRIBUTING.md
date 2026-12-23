@@ -231,7 +231,9 @@ everywhere else. The files in `tests/` hold laws over generated input and
 the controls that show the checks cannot pass on nothing
 (`tests/scripts.test.ts` for the scripts shared by several topics, and
 one file per topic that has its own, such as `tests/css-scripts.test.ts`
-and `tests/pwa-scripts.test.ts`):
+and `tests/pwa-scripts.test.ts`). The files `tests/cases-<topic>.test.ts` hold
+violations and correct code that a script once judged wrongly: a repaired
+scanner gets its case there. The laws say:
 
 - text that is not code (comments, strings, template text, regular
   expressions) never changes what a scanner reports;

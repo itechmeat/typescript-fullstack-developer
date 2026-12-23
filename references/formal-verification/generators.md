@@ -11,8 +11,10 @@ covered.
 
 - **Cover the domain that the contract names.** `fc.string()` builds
   printable ASCII, including the empty string and characters that need
-  escaping. When the contract says "any text", ask for full Unicode with
-  `fc.string({ unit: "grapheme" })`.
+  escaping. When the contract says "any text", add
+  `fc.string({ unit: "binary" })` with `fc.oneof`: every code point, line
+  breaks and control characters included, so characters that need escaping
+  become rare in it. `unit: "grapheme"` builds printable text only.
 - **Make the interesting collisions likely.** Random strings almost never
   repeat or differ only by case. When the contract is about duplicates,
   mix a small alphabet into the generator:

@@ -8,7 +8,8 @@
  *    scripts/accessibility/page-audit.ts of the skill.
  * 2. It waits for transitions first. In the middle of a fade the text has a
  *    lower contrast, and the check fails now and then.
- * 3. It refuses an element without content: axe finds no problem in nothing.
+ * 3. It refuses an element that is empty or hidden, such as a closed dialog:
+ *    axe finds no problem in nothing.
  * 4. `undecided` holds what axe could not decide, such as text over a
  *    gradient. It is not a pass; a person looks at it.
  *
@@ -37,18 +38,35 @@ const lines = (results: readonly axe.Result[]) =>
   );
 
 async function transitionsEnded(): Promise<void> {
-  const ending = document
-    .getAnimations()
-    .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-    .map(async (animation) => animation.finished);
-  await Promise.allSettled(ending);
+  // The end of one animation may start the next one.
+  for (let round = 0; round < 5; round++) {
+    // An endless, a paused and a scroll-driven animation never finish by themselves.
+    const ending = document
+      .getAnimations()
+      .filter(
+        ({ playState, timeline, effect }) =>
+          playState === "running" &&
+          timeline === document.timeline &&
+          effect?.getComputedTiming().endTime !== Infinity,
+      );
+    if (ending.length === 0) return;
+    await Promise.allSettled(ending.map(async (animation) => animation.finished));
+  }
 }
 
 /** For a dialog or a menu pass `document.body`: a popup is rendered outside the container. */
 export async function checkAccessibility(root: Element): Promise<AccessibilityReport> {
-  if (root.querySelector("*") === null)
-    throw new Error("checkAccessibility: the element is empty, so nothing would be checked");
   await transitionsEnded();
-  const results = await axe.run(root, { runOnly: { type: "tag", values: WCAG_2_2_AA } });
+  const results = await axe.run(root, {
+    runOnly: { type: "tag", values: WCAG_2_2_AA },
+    elementRef: true,
+  });
+  // Some rules look at hidden elements too, and one at `body` when nothing is in it.
+  const sawSomething = [...results.passes, ...results.violations, ...results.incomplete].some(
+    ({ id, nodes }) =>
+      id !== "aria-hidden-body" && nodes.some(({ element }) => element?.checkVisibility()),
+  );
+  if (!sawSomething)
+    throw new Error("checkAccessibility: the element is empty or hidden, so nothing was checked");
   return { problems: lines(results.violations), undecided: lines(results.incomplete) };
 }

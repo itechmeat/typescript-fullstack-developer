@@ -7,7 +7,7 @@
  * migrations at import, a domain that imports the database, `drizzle-kit
  * push` in package scripts and SQLite without its pragmas.
  *
- *   bun db-scan.ts [--root <dir>] [--rules <file>] [--strict] [--json]
+ *   bun db-scan.ts [<dir> | --root <dir>] [--rules <file>] [--strict] [--json]
  *
  * It reads the rules from assets/database/scan-rules.json (next to this
  * script in the skill), every .ts, .tsx, .mts, .cts, .js and .mjs file
@@ -16,28 +16,45 @@
  *
  * Statements (the contract):
  *   1. Comments and regular expression literals never change what is
- *      reported. The text of string and template literals is read only by
+ *      reported. JSX text is not parsed: only the text before a closing tag
+ *      is known as text. The text of string and template literals is read only by
  *      a rule marked `"reads": "strings"` (a column name, a module name);
  *      the code inside `${ }` of a template literal is always code.
  *   2. A rule with onlyIfImports applies only to a file that imports one of
  *      those modules.
- *   3. No source file under the root is an input error, never a pass.
+ *   3. SQL built from strings, float money and queries in loops are not
+ *      reported in test files and their helpers (*.test.*, *.spec.*, folders
+ *      test, tests, e2e, __tests__, __mocks__). A statement whose only
+ *      substitutions are constants (`${TABLE_NAME}`) or calls of a function
+ *      that quotes an identifier (`${quoteIdentifier(name)}`) is not reported.
+ *   4. A loop over chunks or batches (`i += CHUNK_SIZE`, `const batch of`) is
+ *      not reported as a query in a loop, and a query in two nested loops is
+ *      reported once. A rule marked `"perFile"` gives one finding per file
+ *      with the number of places.
+ *   5. No source file under the root is an input error, never a pass. What is
+ *      not read is listed as `not read` (`notRead` with --json): a linked
+ *      folder, and the rest of a file after a comment or template that does
+ *      not close.
  *
  * A finding is a question to answer, not a verdict: the scan reads text
  * with patterns and cannot see types. Read the reference a finding names.
- * It changes nothing.
+ * A value that is built elsewhere and passed in by name is not seen, nor is a
+ * statement built in a file that gets its client from another module of the
+ * project and imports no database package itself. It changes nothing.
  *
  * Exit codes:
  *   0  no finding of severity error (and no finding at all with --strict)
  *   1  error findings (or any finding with --strict)
- *   2  input error (bad argument, missing root, no source file, unreadable
- *      rule list)
+ *   2  input error (bad argument, missing root, no source file, a source
+ *      file, package.json or rule list that cannot be read)
  *
  * Needs: Bun. No other dependency.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+
+import { isTestFile } from "../architecture/source.ts";
 
 type Severity = "error" | "warning";
 
@@ -56,6 +73,14 @@ interface Rule {
   readonly onlyIfImports?: readonly string[];
   /** "strings": the rule reads the text of string literals too (a column name, a module name). */
   readonly reads?: "code" | "strings";
+  /** The first argument is a column name; when it is missing, the key before the call stands in. */
+  readonly named?: boolean;
+  /** Paths that the rule leaves out. */
+  readonly exceptPath?: string;
+  /** False: test files and their helpers are left out. */
+  readonly tests?: boolean;
+  /** One finding per file, with the number of places. */
+  readonly perFile?: boolean;
 }
 
 interface Finding {
@@ -79,11 +104,11 @@ interface SourceFile {
 
 class InputError extends Error {}
 
-const USAGE = `Usage: bun db-scan.ts [options]
+const USAGE = `Usage: bun db-scan.ts [<dir>] [options]
 
 Scans a project for breaks of the rules of the topic database. Changes nothing.
 
-  --root <dir>    the project folder (default: the current directory)
+  --root <dir>    the project folder, also as <dir> (default: the current directory)
   --rules <file>  another rule list (default: assets/database/scan-rules.json of the skill)
   --strict        a warning also fails the run
   --json          print the findings as JSON
@@ -95,7 +120,19 @@ Exit codes: 0 no error finding, 1 error findings (or any finding with
 const CODE_FILE = /\.(ts|tsx|mts|cts|js|mjs)$/;
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 
+/** The project folder given without a name: one, and not next to --root. */
+function onlyFolder(argv: readonly string[], folders: readonly string[]): string | undefined {
+  const [folder] = folders;
+  if (folder === undefined) return undefined;
+  if (folders.length > 1 || argv.includes("--root"))
+    throw new InputError(`one project folder, as <dir> or as --root <dir>, not both: ${folder}`);
+  if (statSync(folder, { throwIfNoEntry: false })?.isFile() === true)
+    throw new InputError(`${folder} is a file: give the project folder, db-scan.ts <dir>`);
+  return resolve(folder);
+}
+
 function parseArgs(argv: readonly string[]) {
+  const folders: string[] = [];
   const options = {
     root: process.cwd(),
     rules: join(import.meta.dir, "../../assets/database/scan-rules.json"),
@@ -115,8 +152,10 @@ function parseArgs(argv: readonly string[]) {
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--json") options.json = true;
     else if (arg === "--help" || arg === "-h") options.help = true;
+    else if (arg !== undefined && /^[^-]/.test(arg)) folders.push(arg);
     else throw new InputError(`unknown argument: ${arg}`);
   }
+  options.root = onlyFolder(argv, folders) ?? options.root;
   return options;
 }
 
@@ -132,6 +171,7 @@ function isRule(value: unknown): value is Rule {
   const { id, severity, kind, message, fix, reference } = value;
   const optionalString = (key: string) =>
     value[key] === undefined || typeof value[key] === "string";
+  const optionalFlag = (key: string) => value[key] === undefined || typeof value[key] === "boolean";
   const optionalList = (key: string) => value[key] === undefined || isStringList(value[key]);
   return (
     typeof id === "string" &&
@@ -146,6 +186,10 @@ function isRule(value: unknown): value is Rule {
     optionalList("forbid") &&
     optionalList("requireAll") &&
     optionalList("onlyIfImports") &&
+    optionalString("exceptPath") &&
+    optionalFlag("named") &&
+    optionalFlag("tests") &&
+    optionalFlag("perFile") &&
     (value["reads"] === undefined || value["reads"] === "code" || value["reads"] === "strings")
   );
 }
@@ -162,6 +206,14 @@ function loadRules(file: string): Rule[] {
   return rules.map((rule: unknown) => {
     if (!isRule(rule))
       throw new InputError(`${file}: malformed rule ${JSON.stringify(rule).slice(0, 80)}`);
+    const { callee, pattern, pathPattern, exceptPath, forbid = [], requireAll = [] } = rule;
+    for (const source of [callee, pattern, pathPattern, exceptPath, ...forbid, ...requireAll]) {
+      try {
+        if (source !== undefined) RegExp(source);
+      } catch (error) {
+        throw new InputError(`${file}: rule ${rule.id}: ${String(error)}`);
+      }
+    }
     return rule;
   });
 }
@@ -170,9 +222,14 @@ function loadRules(file: string): Rule[] {
  * Blanks what is not code, keeping every line break and position:
  * comments, the text of string and template literals, regex literals. The
  * expressions inside `${ }` stay code, and the backticks and `${` `}` stay,
- * so a rule can still see that a template has a substitution.
+ * so a rule can still see that a template has a substitution. `unclosed`
+ * gets the position of a comment or template that hides the rest of the text.
  */
-export function blank(text: string, keepStrings = false): string {
+export function blank(
+  text: string,
+  keepStrings = false,
+  unclosed: (index: number) => void = () => undefined,
+): string {
   const out = text.split("");
   const hide = (from: number, to: number) => {
     for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
@@ -182,6 +239,9 @@ export function blank(text: string, keepStrings = false): string {
   };
   // A stack of open template literals and the brace depth inside each `${ }`.
   const templates: number[] = [];
+  let lastTemplate = 0;
+  // For each open "(": whether it is the head of a statement, so a regex may follow its ")".
+  const heads: boolean[] = [];
   let i = 0;
   let previous = "";
   const regexMayStart = () =>
@@ -223,6 +283,7 @@ export function blank(text: string, keepStrings = false): string {
       i = stop;
     } else if (ch === "/" && next === "*") {
       const end = text.indexOf("*/", i + 2);
+      if (end === -1) unclosed(i);
       const stop = end === -1 ? text.length : end + 2;
       hide(i, stop);
       i = stop;
@@ -234,6 +295,7 @@ export function blank(text: string, keepStrings = false): string {
       previous = ch;
     } else if (ch === "`") {
       templates.push(0);
+      lastTemplate = i;
       i++;
       scanTemplateText();
     } else if (ch === "/" && regexMayStart()) {
@@ -273,21 +335,41 @@ export function blank(text: string, keepStrings = false): string {
           i += word[0].length;
           continue;
         }
-        previous = ch;
+        if (ch === "(") heads.push(/^(if|while|for|with)$/.test(previous));
+        previous = ch === ")" && heads.pop() === true ? ";" : ch;
       }
       i++;
     }
   }
+  if (templates.length > 0) unclosed(lastTemplate);
   return out.join("");
 }
 
-function listFiles(root: string): string[] {
+/** The text of an element before its closing tag, without the characters that open a literal. */
+const plainJsxText = (text: string): string =>
+  text.replaceAll(/(?<=[^=]>)[^<>{}]*(?=<\/)|(?<=\})[^<>{};=\n]*(?=<\/)/g, (part) =>
+    part.replaceAll(/["'`/]/g, " "),
+  );
+
+/** Runs a read; a file or folder that cannot be read is an input error. */
+function reading<T>(path: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    throw new InputError(`cannot read ${path}: ${String(error)}`);
+  }
+}
+
+function listFiles(root: string, notRead: string[]): string[] {
   const found: string[] = [];
   const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of reading(dir, () => readdirSync(dir, { withFileTypes: true }))) {
       if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
       const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
+      const linked = entry.isSymbolicLink() && statSync(path, { throwIfNoEntry: false });
+      if (linked === undefined || (linked !== false && linked.isDirectory()))
+        notRead.push(`${relative(root, path)} (symbolic link)`);
+      else if (entry.isDirectory()) walk(path);
       else if (CODE_FILE.test(entry.name) && !entry.name.endsWith(".d.ts")) found.push(path);
     }
   };
@@ -311,13 +393,34 @@ function argumentsText(code: string, open: number): string | undefined {
   return undefined;
 }
 
-/** The index after the block or statement that follows position `from` (a loop body). */
+/** Code after a line break that goes on with the expression before it. */
+const GOES_ON = /^\s*(?:[.?:,)\]}*/%&|^<>=+-]|(?:in|of|instanceof|as|satisfies)\b)/;
+/** Code before a line break that is not complete. */
+const IS_OPEN = /(?:[=(,:?.*/%&|^<+[{-]|=>|\b(?:return|await|new|typeof|void|in|of|else))\s*$/;
+
+/**
+ * The index after the block, statement or expression that follows position
+ * `from` (a loop body). An expression ends at a semicolon, at a comma or a
+ * closing bracket of its own level, or at the line break that ends the statement.
+ */
 function bodyEnd(code: string, from: number): number {
   let i = from;
   while (i < code.length && /\s/.test(code[i]!)) i++;
   if (code[i] !== "{") {
-    const end = code.indexOf(";", i);
-    return end === -1 ? code.length : end;
+    for (let depth = 0, at = i; at < code.length; at++) {
+      const ch = code[at]!;
+      if ("([{".includes(ch)) depth++;
+      else if (")]}".includes(ch) && depth-- === 0) return at;
+      else if (depth === 0 && (ch === ";" || ch === ",")) return at;
+      else if (
+        depth === 0 &&
+        ch === "\n" &&
+        !IS_OPEN.test(code.slice(Math.max(i, at - 40), at)) &&
+        !GOES_ON.test(code.slice(at, at + 400))
+      )
+        return at;
+    }
+    return code.length;
   }
   let depth = 0;
   for (; i < code.length; i++) {
@@ -338,17 +441,23 @@ function importsOf(code: string, raw: string): Set<string> {
   return modules;
 }
 
+/** The names that stand before a column function: `import * as p`, `pgTable("t", (t) => ...)`. */
+const builderNames = (code: string): string =>
+  [...code.matchAll(/\*\s*as\s+([\w$]+)|Table\w*\s*\([^()]*,\s*\(?\s*([\w$]+)\s*\)?\s*=>/g)]
+    .map((match) => (match[1] ?? match[2] ?? "").replaceAll("$", "\\$"))
+    .join("|");
+
+/** A substitution that cannot carry a value from outside: a constant, or a quoted identifier. */
+const SAFE_PART =
+  /\$\{\s*(?:[A-Z][A-Z\d_]*|(?:[\w$]+\.)*(?:quote|escape)_?Ident\w*\([^(){}]*\))\s*\}/g;
+/** The head of a loop that sends its items in groups. */
+const IN_CHUNKS = /\+=\s*[\w$.]*(?:chunk|batch|size|limit)|(?:chunk|batch)\s+of\b/i;
+
 function checkFile(file: SourceFile, rules: readonly Rule[], findings: Finding[]): void {
+  const isTest = isTestFile(file.shown.replaceAll("\\", "/"));
+  const places = new Map<Rule, number[]>();
   const report = (rule: Rule, line: number) =>
-    findings.push({
-      rule: rule.id,
-      severity: rule.severity,
-      file: file.shown,
-      line,
-      message: rule.message,
-      fix: rule.fix,
-      reference: rule.reference,
-    });
+    places.set(rule, [...(places.get(rule) ?? []), line]);
   const imported = (prefixes: readonly string[]) =>
     [...file.imports].some((name) =>
       prefixes.some((prefix) => name === prefix || name.startsWith(`${prefix}/`)),
@@ -357,17 +466,36 @@ function checkFile(file: SourceFile, rules: readonly Rule[], findings: Finding[]
   for (const rule of rules) {
     const code = rule.reads === "strings" ? file.withStrings : file.code;
     if (rule.onlyIfImports !== undefined && !imported(rule.onlyIfImports)) continue;
+    if (isTest && rule.tests === false) continue;
+    if (rule.exceptPath !== undefined && new RegExp(rule.exceptPath).test(file.shown)) continue;
     if (rule.pathPattern !== undefined && !new RegExp(rule.pathPattern).test(file.shown)) continue;
     if (rule.kind === "line" && rule.pattern !== undefined) {
-      const pattern = new RegExp(rule.pattern);
-      code.split("\n").forEach((text, index) => {
-        if (pattern.test(text)) report(rule, index + 1);
-      });
+      // Over the whole text: a formatter breaks a statement over several lines.
+      for (const match of code.matchAll(new RegExp(rule.pattern, "gm"))) {
+        const start = match.index + match[0].search(/\S/);
+        if (file.code[start] === code[start]) report(rule, lineOf(code, start));
+      }
     } else if (rule.kind === "call" && rule.callee !== undefined) {
-      const call = new RegExp(`(?<![\\w.$])(?:${rule.callee})\\s*\\(`, "g");
+      const prefix = rule.named === true ? `(?:(?:${builderNames(file.code)})\\.)?` : "";
+      const call = new RegExp(`(?<![\\w.$])${prefix}(?:${rule.callee})(?:<[^();]*>)?\\s*\\(`, "g");
       for (const match of code.matchAll(call)) {
-        const args = argumentsText(code, match.index + match[0].length - 1);
-        if (args === undefined) continue;
+        const open = match.index + match[0].length - 1;
+        // Brackets count in code only: a string may hold a call, or half of a pair.
+        const length = argumentsText(file.code, open)?.length;
+        if (file.code[open] !== "(" || length === undefined) continue;
+        const written = code.slice(open + 1, open + 1 + length);
+        const after = code.slice(open + length + 2, open + length + 40);
+        // A method of a type or a class, not a call.
+        if (!match[0].includes(".") && /^\s*[:{]/.test(after)) continue;
+        const key = /([\w$]*)["']?\s*:\s*$/.exec(
+          code.slice(Math.max(0, match.index - 80), match.index),
+        )?.[1];
+        const args =
+          rule.named !== true
+            ? written.replaceAll(SAFE_PART, "")
+            : /^\s*["'`]/.test(written)
+              ? written
+              : `"${key ?? ""}", ${written}`;
         const conditions = (rule.forbid ?? []).length + (rule.requireAll ?? []).length;
         const forbidden = (rule.forbid ?? []).some((pattern) => new RegExp(pattern).test(args));
         const missing = (rule.requireAll ?? []).some((pattern) => !new RegExp(pattern).test(args));
@@ -376,19 +504,28 @@ function checkFile(file: SourceFile, rules: readonly Rule[], findings: Finding[]
     } else if (rule.kind === "loop" && rule.pattern !== undefined) {
       const query = new RegExp(rule.pattern);
       const loops =
-        /\b(?:for|while)\s*\(|\.(?:forEach|map|flatMap)\s*\(\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*=>/g;
+        /\b(?:for(?:\s+await)?|while)\s*\(|\bdo\s*(?=\{)|\.(?:forEach|map|flatMap)(?:<[^();]*>)?\s*\(\s*(?:async\s*)?(?:(?:\([^)]*\)|[\w$]+)\s*(?::[^=;]*)?=>|function\b[^(]*\([^)]*\)[^{;]*(?=\{))/g;
       for (const match of file.code.matchAll(loops)) {
         let start = match.index + match[0].length;
         if (match[0].startsWith("for") || match[0].startsWith("while")) {
           const head = argumentsText(file.code, match.index + match[0].length - 1);
-          if (head === undefined) continue;
+          if (head === undefined || IN_CHUNKS.test(head)) continue;
           start = match.index + match[0].length + head.length + 1;
         }
         const body = file.code.slice(start, bodyEnd(file.code, start));
         const hit = query.exec(body);
-        if (hit !== null) report(rule, lineOf(file.code, start + hit.index));
+        if (hit === null) continue;
+        const line = lineOf(file.code, start + hit.index);
+        if (places.get(rule)?.includes(line) !== true) report(rule, line);
       }
     }
+  }
+  for (const [rule, lines] of places) {
+    const isOne = rule.perFile === true && lines.length > 1;
+    const message = isOne ? `${rule.message} ${lines.length} places in this file.` : rule.message;
+    const { id, severity, fix, reference } = rule;
+    for (const line of isOne ? lines.toSorted((a, b) => a - b).slice(0, 1) : lines)
+      findings.push({ rule: id, severity, file: file.shown, line, message, fix, reference });
   }
 }
 
@@ -401,7 +538,7 @@ function checkProject(
   const byId = new Map(
     rules.filter((rule) => rule.kind === "project").map((rule) => [rule.id, rule]),
   );
-  const report = (id: string, file: string, line: number) => {
+  const report = (id: string, file: string, line: number, detail = "") => {
     const rule = byId.get(id);
     if (rule !== undefined)
       findings.push({
@@ -409,7 +546,7 @@ function checkProject(
         severity: rule.severity,
         file,
         line,
-        message: rule.message,
+        message: `${rule.message}${detail}`,
         fix: rule.fix,
         reference: rule.reference,
       });
@@ -417,16 +554,17 @@ function checkProject(
 
   const manifest = join(root, "package.json");
   if (existsSync(manifest)) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(manifest, "utf8"));
-      const scripts = isRecord(parsed) ? parsed["scripts"] : undefined;
-      if (isRecord(scripts))
-        for (const [name, command] of Object.entries(scripts))
-          if (typeof command === "string" && /\bdrizzle-kit\s+push\b/.test(command))
-            report("kit-push-in-scripts", `package.json (${name})`, 0);
-    } catch (error) {
-      console.error(`db-scan: cannot read ${manifest}: ${String(error)}`);
-    }
+    const parsed = reading(
+      manifest,
+      (): unknown => JSON.parse(readFileSync(manifest, "utf8")) as unknown,
+    );
+    const scripts = isRecord(parsed) ? parsed["scripts"] : undefined;
+    // A version and options with their values may stand before the command.
+    const push = /\bdrizzle-kit(?:@\S+)?(?:\s+-\S+(?:\s+(?!push\b)[^-\s&|;]\S*)?)*\s+push\b/;
+    if (isRecord(scripts))
+      for (const [name, command] of Object.entries(scripts))
+        if (typeof command === "string" && push.test(command))
+          report("kit-push-in-scripts", `package.json (${name})`, 0);
   }
 
   const opener = files.find(
@@ -438,7 +576,8 @@ function checkProject(
     const missing = ["foreign_keys", "busy_timeout", "journal_mode"].filter(
       (name) => !new RegExp(`PRAGMA\\s+${name}`, "i").test(text),
     );
-    if (missing.length > 0) report("sqlite-pragmas-missing", opener.shown, 0);
+    if (missing.length > 0)
+      report("sqlite-pragmas-missing", opener.shown, 0, ` ${missing.join(", ")}.`);
   }
 }
 
@@ -458,11 +597,16 @@ function main(): number {
     if (!existsSync(options.root) || !statSync(options.root).isDirectory())
       throw new InputError(`not a folder: ${options.root}`);
     const rules = loadRules(options.rules);
-    const files: SourceFile[] = listFiles(options.root).map((path) => {
-      const raw = readFileSync(path, "utf8");
-      const code = blank(raw);
+    const notRead: string[] = [];
+    const files: SourceFile[] = listFiles(options.root, notRead).map((path) => {
+      const text = reading(path, () => readFileSync(path, "utf8"));
+      const raw = path.endsWith("x") ? plainJsxText(text) : text;
+      const shown = relative(options.root, path);
+      const code = blank(raw, false, (index) =>
+        notRead.push(`${shown}:${lineOf(raw, index)} to the end (does not close)`),
+      );
       return {
-        shown: relative(options.root, path),
+        shown,
         code,
         withStrings: blank(raw, true),
         imports: importsOf(code, raw),
@@ -486,7 +630,7 @@ function main(): number {
     if (options.json)
       console.log(
         JSON.stringify(
-          { root: options.root, files: files.length, errors, warnings, findings },
+          { root: options.root, files: files.length, errors, warnings, notRead, findings },
           null,
           2,
         ),
@@ -496,7 +640,9 @@ function main(): number {
         console.log(
           `${f.line > 0 ? `${f.file}:${f.line}` : f.file}  ${f.severity}  ${f.rule}\n  ${f.message}\n  fix: ${f.fix} (${f.reference})`,
         );
-      console.log(`${files.length} files, ${errors} errors, ${warnings} warnings`);
+      for (const place of notRead) console.log(`not read: ${place}`);
+      const rest = notRead.length > 0 ? `, ${notRead.length} not read` : "";
+      console.log(`${files.length} files, ${errors} errors, ${warnings} warnings${rest}`);
     }
     return errors > 0 || (options.strict && warnings > 0) ? 1 : 0;
   } catch (error) {

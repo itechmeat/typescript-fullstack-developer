@@ -3,16 +3,17 @@
  *
  * Data written months ago is still read today. Each shape the program ever
  * wrote keeps its own schema, frozen. Reading parses any known version and
- * upgrades it step by step to the latest; writing always writes the latest,
- * with its version number. A document of an unknown version is refused,
- * never guessed.
+ * upgrades it step by step to the latest; writing writes the latest, with its
+ * version number. A document of an unknown version is refused, never guessed.
  *
  * Use it for JSON columns, files, cache entries, local storage and queued
  * messages that outlive one deployment.
  *
  * How to adapt: edit the SUBJECT block. To change the shape: add a schema
  * for the next version, one upgrade step, one fixture test. Never edit an
- * old version's schema.
+ * old version's schema. When old code still runs beside the new, or a rollback
+ * is possible, it takes two releases: the first reads the new version and
+ * still writes the old one, the second writes the new one.
  *
  * Reading: references/zod/shared-and-stored.md
  * Checked against Zod 4.6.7, TypeScript 7.1.2, Bun 1.5.0.
@@ -77,5 +78,5 @@ export function readProfile(raw: unknown): Profile {
 
 /** The only way a profile is written: checked against the latest schema. */
 export function writeProfile(profile: Profile): string {
-  return JSON.stringify(Latest.parse(profile));
+  return JSON.stringify(z.encode(Latest, profile));
 }

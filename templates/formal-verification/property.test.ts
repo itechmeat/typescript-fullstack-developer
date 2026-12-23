@@ -61,10 +61,18 @@ function normalizeTagsDedupeFirst(tags: readonly string[]): string[] {
     .toSorted();
 }
 
+/** Keeps the order of the input, so a shuffled list gives another result. */
+function normalizeTagsUnsorted(tags: readonly string[]): string[] {
+  return [...new Set(tags.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== ""))];
+}
+
 // GENERATORS: cover the whole input domain the contract names ----------------
 
+// Any text: `fc.string()` builds printable ASCII and so often `&` and `=`,
+// the "binary" unit builds every code point and so rarely one of them.
+const text = fc.oneof(fc.string(), fc.string({ unit: "binary" }));
 const fields = fc
-  .uniqueArray(fc.tuple(fc.string(), fc.string()), { selector: ([key]) => key })
+  .uniqueArray(fc.tuple(text, text), { selector: ([key]) => key })
   .map((pairs) => new Map(pairs));
 
 // Random strings almost never differ only by case or by spaces, and those
@@ -147,8 +155,14 @@ describe("tag normalization", () => {
     );
   });
 
-  // A counterexample that was found once stays as a named example.
-  test("regression: tags that differ only by case are one tag", () => {
-    expect(normalizeTags(["A", "a"])).toEqual(["a"]);
+  test("order independence catches the variant that does not sort", async () => {
+    expect(await counterexampleOf(orderIndependent(normalizeTagsUnsorted), 1)).toContain(
+      "Counterexample",
+    );
+  });
+
+  // The cases that the contract names. No law above says what a tag becomes.
+  test("tags that differ only by case or by spaces are one tag, an empty one is none", () => {
+    expect(normalizeTags(["A", "a", " a", "a ", " "])).toEqual(["a"]);
   });
 });

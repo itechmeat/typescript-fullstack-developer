@@ -6,10 +6,10 @@
     "files": ["package.json", "packages/"],
     "expected_behavior": [
       "Reads references/quality-gates/overview.md and references/quality-gates/writing-checks.md before writing the check",
-      "Starts from templates/quality-gates/check.ts and keeps its run function, so no packages found and no package readable are failures",
+      "Starts from templates/quality-gates/small-check.ts, or from check.ts when a program reads the findings, so that no packages found, a workspace entry without a folder and an unreadable manifest are failures",
       "Takes the list of packages from the declared workspace list, not from whichever folders happen to hold a package.json",
-      "Reports one finding per package and missing script, with a reason from a closed set and a message that says what to add",
-      "Writes tests for a pass, a missing script, nothing discovered, an unreadable package.json and a scripts field of the wrong shape",
+      "Reports one finding per package and missing script, with a message that says what to add",
+      "Shows the check red on a missing script, on nothing discovered and on an unreadable package.json, by runs or by tests",
       "Breaks the rule in one real package, shows the check red for that reason, restores it, and adds the check to the verify:structure script, which verify and the build service run"
     ]
   },
@@ -52,7 +52,7 @@
       "Turns the rule on as a failing gate at once and does not make it a warning or leave it off until a cleanup",
       "Fixes the cheap findings and records the rest in the allow list with a narrow pattern, a reason a reviewer can test and a date for each, not one entry for a whole folder",
       "Explains that an entry which matches nothing or is past its date is reported by the check, so the list only gets shorter",
-      "Wires the check into the one script used by the hook and the pipeline, and shows it red on a newly added upward import",
+      "Wires the check into the one script that the author and the pipeline run, and shows it red on a newly added upward import",
       "Leaves the choice of the dates and the owner of the remaining entries to the team and says so"
     ]
   }

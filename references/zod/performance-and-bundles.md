@@ -50,13 +50,14 @@ again on every call, which costs about seventy times the parse.
 3. Derived schemas (`.pick()`, `.partial()`, `.extend()`) are new schemas:
    derive them once at module level, not per request.
 
-`scripts/zod/border-scan.ts` reports schema factories called inside
-function bodies (rule `schema-in-function`).
+`scripts/zod/border-scan.ts` reports composed schemas built inside function
+bodies, and any schema built and parsed with in one expression (rule
+`schema-in-function`).
 
 ## The cheap call for the job
 
 1. A yes or no with the value used as it is: `validate` (Zod 4.6). It
-   stops at the first problem and builds no error.
+   stops at the first wrong type and builds no error.
 2. A refusal that is common (filtering, routing, a fallback between
    formats): `safeParse`, and read `.error` only when it is used. Since
    Zod 4.5 a failed `safeParse` takes no stack trace, and since 4.6 it

@@ -17,18 +17,24 @@
  * Without an option it checks the registry:
  *   broken        the registry itself is wrong: an owner pattern that
  *                 matches no file, a proof or a journey that does not
- *                 exist, two paths with one id, an empty command
+ *                 exist, an owner file that cannot be read, two paths with
+ *                 one id, an empty command
  *   unconfirmed   a path has no digest yet
  *   drifted       the owner files changed since the proofs were last
  *                 confirmed. The model may no longer describe the code
  *
- * --confirm <id> runs the command of that path. Only when it passes, the
- * new digest is written into the registry. The changed digest is a line
+ * The digest covers the names and contents of the owner files, names that
+ * start with a dot included. It leaves out .git, node_modules, .DS_Store,
+ * the registry and the proofs, and reads CRLF as LF.
+ *
+ * --confirm <id> runs the command of that path. Only when it passes, and
+ * the owner files are the same after it as before, the new digest is
+ * written into the registry. The changed digest is a line
  * in the diff, so a reviewer sees that the proofs were run against the
  * new code, and by whom.
  *
  * --touched and --base answer another question: which paths does a change
- * touch? They print the ids and the commands to run, so a change runs the
+ * touch, deleted and moved files included? They print the ids and the commands to run, so a change runs the
  * proofs of the paths it touches and a change that touches none stays
  * fast. --base compares with the merge base of the given ref and includes
  * uncommitted changes; it needs git.
@@ -41,7 +47,8 @@
  *   0  check: every path is confirmed against the current code;
  *      --confirm: the proofs passed and the digest was written;
  *      --touched, --base: the list was printed
- *   1  check: findings; --confirm: the command of the path failed
+ *   1  check: findings; --confirm: the command of the path failed or
+ *      changed the owner files
  *   2  input error (no registry, bad JSON, unknown id, bad argument, not
  *      a git repository for --base)
  *
@@ -51,7 +58,14 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 const USAGE = `Usage:
@@ -107,9 +121,7 @@ function readRegistry(file: string): { raw: Record<string, unknown>; paths: Path
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    throw new InputError(
-      `${file} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new InputError(`${file} is not valid JSON: ${messageOf(error)}`);
   }
   if (!isRecord(raw) || !Array.isArray(raw["paths"]))
     throw new InputError(`${file} must hold an object with a "paths" list`);
@@ -134,9 +146,17 @@ function readRegistry(file: string): { raw: Record<string, unknown>; paths: Path
   return { raw, paths };
 }
 
+const LEFT_OUT = new Set(["node_modules", ".git", ".DS_Store"]);
+
+/** The pattern without `./` in front and `/` behind. The root itself is the empty string. */
+function cleanPattern(pattern: string): string {
+  return pattern.replace(/^\.(\/|$)/, "").replace(/\/+$/, "");
+}
+
 /** `**` crosses folders, `*` stays inside one name. A pattern without a star also covers everything below it. */
 function globToRegExp(pattern: string): RegExp {
-  const clean = pattern.replace(/^\.\//, "").replace(/\/+$/, "");
+  const clean = cleanPattern(pattern);
+  if (clean === "") return /^/;
   let source = "";
   for (let index = 0; index < clean.length; index += 1) {
     const char = clean.charAt(index);
@@ -149,13 +169,38 @@ function globToRegExp(pattern: string): RegExp {
   return new RegExp(`^${source}(?:/.*)?$`);
 }
 
-function walk(root: string, dir: string, into: string[]): void {
-  for (const name of readdirSync(dir).toSorted()) {
-    if (name === "node_modules" || name.startsWith(".")) continue;
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) walk(root, path, into);
-    else into.push(relative(root, path).split("\\").join("/"));
-  }
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Every file at or below `path`. A link is followed once, so a link to a parent folder ends. */
+function walk(root: string, path: string, into: string[], seen = new Set<string>()): void {
+  if (statSync(path).isDirectory()) {
+    const real = realpathSync(path);
+    if (seen.has(real)) return;
+    seen.add(real);
+    for (const name of readdirSync(path).toSorted())
+      if (!LEFT_OUT.has(name)) walk(root, join(path, name), into, seen);
+  } else into.push(relative(root, path).split("\\").join("/"));
+}
+
+/** The files a pattern matches. Only the folder in front of its first star is searched. */
+function filesOf(root: string, pattern: string): string[] {
+  const clean = cleanPattern(pattern);
+  const star = clean.indexOf("*");
+  const start = join(root, star < 0 ? clean : clean.slice(0, clean.lastIndexOf("/", star) + 1));
+  if (!existsSync(start)) return [];
+  const files: string[] = [];
+  walk(root, start, files);
+  const matcher = globToRegExp(pattern);
+  return files.filter((file) => matcher.test(file));
+}
+
+/** The content with LF line ends, so a checkout under Windows has the same digest. A binary file stays as it is. */
+function contentOf(path: string): Buffer {
+  const bytes = readFileSync(path);
+  if (bytes.includes(0) || !bytes.includes("\r\n")) return bytes;
+  return Buffer.from(bytes.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
 }
 
 /** One digest over the names and contents of the files, in a fixed order. */
@@ -164,7 +209,7 @@ function digestOf(root: string, files: readonly string[]): string {
   for (const file of files.toSorted()) {
     hash.update(file);
     hash.update("\0");
-    hash.update(readFileSync(join(root, file)));
+    hash.update(contentOf(join(root, file)));
     hash.update("\0");
   }
   return `sha256:${hash.digest("hex")}`;
@@ -173,38 +218,49 @@ function digestOf(root: string, files: readonly string[]): string {
 interface Resolved {
   readonly entry: PathEntry;
   readonly ownerFiles: readonly string[];
+  /** Empty when there is a problem. */
+  readonly digest: string;
   readonly problems: readonly string[];
 }
 
-function resolveEntries(
-  root: string,
-  paths: readonly PathEntry[],
-  allFiles: readonly string[],
-): Resolved[] {
-  const seen = new Set<string>();
-  return paths.map((entry) => {
-    const problems: string[] = [];
-    if (seen.has(entry.id)) problems.push(`the id "${entry.id}" is used twice`);
-    seen.add(entry.id);
-    const ownerFiles = new Set<string>();
-    for (const pattern of entry.owners) {
-      const matcher = globToRegExp(pattern);
-      const matched = allFiles.filter((file) => matcher.test(file));
+function resolveEntry(root: string, registry: string, entry: PathEntry): Resolved {
+  const problems: string[] = [];
+  const owners = new Set<string>();
+  for (const pattern of entry.owners) {
+    try {
+      const matched = filesOf(root, pattern);
       if (matched.length === 0) problems.push(`the owner pattern ${pattern} matches no file`);
-      for (const file of matched) ownerFiles.add(file);
+      for (const file of matched) owners.add(file);
+    } catch (error) {
+      problems.push(`the owner pattern ${pattern} cannot be read: ${messageOf(error)}`);
     }
-    for (const proof of [...entry.proofs, entry.journey]) {
-      if (!existsSync(join(root, proof))) problems.push(`${proof} does not exist`);
-      // A proof that is also an owner would change the digest whenever the proof is improved.
-      ownerFiles.delete(proof);
+  }
+  // The registry holds the digest, so it cannot be part of it.
+  owners.delete(registry);
+  for (const proof of [...entry.proofs, entry.journey]) {
+    if (!existsSync(join(root, proof))) problems.push(`${proof} does not exist`);
+    // A proof that is also an owner would change the digest whenever the proof is improved.
+    owners.delete(proof);
+  }
+  const ownerFiles = [...owners].toSorted();
+  let digest = "";
+  if (problems.length === 0) {
+    try {
+      digest = digestOf(root, ownerFiles);
+    } catch (error) {
+      problems.push(`an owner file cannot be read: ${messageOf(error)}`);
     }
-    return { entry, ownerFiles: [...ownerFiles].toSorted(), problems };
-  });
+  }
+  return { entry, ownerFiles, digest, problems };
 }
 
 function changedAgainst(root: string, base: string): string[] {
   const git = (args: readonly string[]): { ok: boolean; out: string } => {
-    const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    const run = spawnSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    });
     return { ok: run.status === 0, out: run.stdout ?? "" };
   };
   if (!git(["rev-parse", "--is-inside-work-tree"]).ok)
@@ -216,13 +272,13 @@ function changedAgainst(root: string, base: string): string[] {
   const top = git(["rev-parse", "--show-toplevel"]).out.trim();
   const names = new Set<string>();
   for (const args of [
-    ["diff", "--name-only", "--no-renames", mergeBase.out.trim()],
-    ["ls-files", "--others", "--exclude-standard"],
+    ["diff", "--name-only", "-z", "--no-relative", "--no-renames", mergeBase.out.trim()],
+    ["ls-files", "-z", "--others", "--exclude-standard"],
   ]) {
     const result = git(args);
     if (!result.ok) throw new InputError(`git ${args.join(" ")} failed`);
-    for (const line of result.out.split("\n")) {
-      if (line.trim() === "") continue;
+    for (const line of result.out.split("\0")) {
+      if (line === "") continue;
       // `git diff` prints paths from the top of the repository, `ls-files` from the current folder.
       const absolute = args[0] === "diff" ? join(top, line) : join(root, line);
       names.add(relative(root, absolute).split("\\").join("/"));
@@ -276,9 +332,7 @@ function main(): number {
   // The registry sits in verification/ by convention; paths in it are relative to the folder above.
   const root = resolve(dirname(registryFile), typeof raw["root"] === "string" ? raw["root"] : "..");
   if (!existsSync(root)) throw new InputError(`the root ${root} does not exist`);
-  const allFiles: string[] = [];
-  walk(root, root, allFiles);
-  const resolved = resolveEntries(root, paths, allFiles);
+  const registryName = relative(root, registryFile).split("\\").join("/");
 
   // Which paths does a set of files touch?
   const files =
@@ -288,20 +342,24 @@ function main(): number {
         ? changedAgainst(root, base)
         : undefined;
   if (files !== undefined) {
-    const hit = resolved.filter(({ entry, ownerFiles }) => {
+    // The names are compared with the patterns: a deleted owner file is not on the disk any more.
+    const hit = paths.filter((entry) => {
+      const owners = entry.owners.map(globToRegExp);
       const proofFiles = new Set([...entry.proofs, entry.journey]);
-      return files.some((file) => ownerFiles.includes(file) || proofFiles.has(file));
+      return files.some(
+        (file) => proofFiles.has(file) || owners.some((matcher) => matcher.test(file)),
+      );
     });
-    const registryChanged = files.includes(relative(root, registryFile).split("\\").join("/"));
+    const registryChanged = files.includes(registryName);
     // A change to the registry itself may have re-scoped every path, so every path runs.
-    const selected = registryChanged ? resolved : hit;
+    const selected = registryChanged ? paths : hit;
     if (json) {
       console.log(
         JSON.stringify(
           {
             files: files.length,
             registryChanged,
-            touched: selected.map(({ entry }) => ({ id: entry.id, run: entry.run })),
+            touched: selected.map(({ id, run }) => ({ id, run })),
           },
           null,
           2,
@@ -312,10 +370,20 @@ function main(): number {
         `${files.length} changed file(s)${registryChanged ? ", the registry among them: every path is selected" : ""}`,
       );
       if (selected.length === 0) console.log("no critical path is touched");
-      for (const { entry } of selected) console.log(`${entry.id}\t${entry.run}`);
+      for (const { id, run } of selected) console.log(`${id}\t${run}`);
     }
     return 0;
   }
+
+  const seen = new Set<string>();
+  const resolved = paths.map((entry) => {
+    const result = resolveEntry(root, registryName, entry);
+    if (!seen.has(entry.id)) {
+      seen.add(entry.id);
+      return result;
+    }
+    return { ...result, problems: [`the id "${entry.id}" is used twice`, ...result.problems] };
+  });
 
   if (confirm !== undefined) {
     const target = resolved.find(({ entry }) => entry.id === confirm);
@@ -333,7 +401,13 @@ function main(): number {
       );
       return 1;
     }
-    const digest = digestOf(root, target.ownerFiles);
+    const { digest } = target;
+    if (resolveEntry(root, registryName, target.entry).digest !== digest) {
+      console.log(
+        `the owner files changed while the proofs of "${confirm}" ran, so they were not proved. The digest was not changed. Run it again`,
+      );
+      return 1;
+    }
     const rawPaths = raw["paths"];
     const rawEntry: unknown = Array.isArray(rawPaths)
       ? rawPaths.find((entry: unknown) => isRecord(entry) && entry["id"] === confirm)
@@ -347,7 +421,7 @@ function main(): number {
   }
 
   const findings: Finding[] = [];
-  for (const { entry, ownerFiles, problems } of resolved) {
+  for (const { entry, digest, problems } of resolved) {
     for (const problem of problems)
       findings.push({ kind: "broken", id: entry.id, detail: problem });
     if (problems.length > 0) continue;
@@ -357,7 +431,7 @@ function main(): number {
         id: entry.id,
         detail: `no digest yet. Run: bun drift-lock.ts --confirm ${entry.id}`,
       });
-    } else if (entry.confirmed !== digestOf(root, ownerFiles)) {
+    } else if (entry.confirmed !== digest) {
       findings.push({
         kind: "drifted",
         id: entry.id,

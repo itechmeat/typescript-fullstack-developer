@@ -6,7 +6,7 @@
 # - The image tag pins the Bun version of production. Keep it equal to .bun-version.
 # - `bun ci` fails when bun.lock does not match package.json.
 # - `--init` (or `init: true` in Compose) plus the SIGTERM handler of server.ts
-#   make `docker stop` drain requests instead of waiting 10 s and killing.
+#   make `docker stop` drain requests, up to the deadline in server.ts.
 # - The built server reads its pages relative to the working directory, so the
 #   last WORKDIR is the output folder.
 #
@@ -25,6 +25,8 @@ RUN bun ci
 COPY . .
 RUN bun run typecheck && bun run test
 ENV NODE_ENV=production
+# .env files are not in the context: declare every PUBLIC_ variable of the front
+# end here (ARG PUBLIC_X) and pass it with --build-arg.
 RUN bun build.ts
 
 FROM base AS release

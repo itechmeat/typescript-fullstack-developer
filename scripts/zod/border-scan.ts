@@ -3,13 +3,16 @@
  * Finds places where data crosses a border without a Zod schema, and the
  * Zod traps that let wrong data through a schema.
  *
- *   bun border-scan.ts [paths...] [--env-module <file>]... [--skip <rule>]... [--json]
+ *   bun border-scan.ts [paths...] [--root <dir>] [--env-module <file>]... [--skip <rule>]... [--json]
  *
  * Rules:
- *   json-cast            `.json() as T`, `.json<T>()`, `JSON.parse(...) as T`:
+ *   json-cast            `.json() as T`, `.json<T>()`, `JSON.parse(...) as T`,
+ *                        `<T>JSON.parse(...)`, also through `as unknown as T`
+ *                        and on a member (`(await res.json()).user as T`):
  *                        outside data gets a type with no check
  *   env-read             `process.env`, `Bun.env`, `import.meta.env` read
- *                        outside the env module: settings are not checked
+ *                        outside the env module, `env` taken from process
+ *                        or its import included: settings are not checked
  *                        once at startup. The five constants of Vite,
  *                        import.meta.env.BASE_URL, DEV, PROD, MODE and SSR,
  *                        are not settings: the build writes them, always
@@ -25,51 +28,64 @@
  *                        function declaration or expression, or a method,
  *                        with or without a return type. The blocks of if,
  *                        else, for, while, do, switch, try, catch and
- *                        finally are not. A getter of a recursive schema
- *                        and the function given to z.lazy (Zod 4 calls it
- *                        once) are not reported
+ *                        finally are not. Reported are the composed
+ *                        schemas (z.object, z.array, z.union, z.enum and
+ *                        their kin) and any schema, .extend() and .partial()
+ *                        included, that is parsed with in the same
+ *                        expression: `z.email().safeParse(x)`. Another one,
+ *                        such as `const s = z.string()`, is not reported.
+ *                        A getter of a recursive schema and the function
+ *                        given to z.lazy (Zod 4 calls it once) are not
+ *                        reported, nor is a named factory: a function whose
+ *                        own name ends in Schema
  *
  * paths         files or folders. Default: the current folder. Folders
  *               named node_modules, dist, build, coverage, out and folders
  *               that start with a dot are skipped, and so are declaration
  *               files.
+ * --root        start in this folder: the default paths, the paths and files
+ *               named here and what is read next to the project count from it.
  * --env-module  a file allowed to read the environment. Repeatable. By
  *               default every file named env.ts, env.*.ts (any JS or TS
- *               extension) is allowed.
+ *               extension) is allowed. The config file of a tool
+ *               (*.config.*) is always allowed: it runs without the app.
  * --skip        a rule not to run. Repeatable.
  * --json        print one JSON object instead of text.
  *
- * Test files (*.test.*, *.spec.*, files under a tests folder) are checked
- * only for json-cast and coerce-boolean. A tests folder counts only inside
- * the project: in the path from the current folder, or from the scanned
- * path when the file lies outside the current folder; a folder above the
- * project that happens to be called tests does not make every file a test.
+ * Test files (*.test.*, *.spec.*, *.journey.*, files under a folder named
+ * test, tests, __tests__ or e2e) and stories are checked only for
+ * coerce-boolean: a test casts an answer to assert on it. Such a folder counts only inside the project: in the path
+ * from the current folder, or from the scanned path when the file lies outside
+ * the current folder; a folder above the project that happens to be called
+ * tests does not make every file a test.
  *
- * Setting a variable (`process.env.TZ = "UTC"`) is a write, not a read, and
- * is not reported as env-read; a read on the same line still is.
+ * Setting or deleting a variable (`process.env.TZ = "UTC"`) is a write, not
+ * a read, and is not reported as env-read; a read on the same line still is.
  *
- * The scan blanks comments, the text of strings and template literals and
- * regular expression literals first, so such text never changes a
- * finding; the code inside `${ }` stays code. The pattern rules read the
- * result line by line; schema-in-function follows the brackets of the
- * whole file. It does not run the compiler, so it can miss a form split
- * over lines and it can report a function that builds a schema once on
- * purpose (a factory called at module level). Read each line; skip a rule
- * for the project with --skip when its findings are all intended.
+ * The scan blanks comments, the text of strings, template literals and JSX
+ * and regular expression literals first, so such text never changes a
+ * finding; the code inside `${ }` and `{ }` stays code. Zod is known by the
+ * names the file imports it under, and by `z`. The scan does not run the
+ * compiler. It misses a type given by an annotation
+ * (`const u: User = JSON.parse(raw)`), a cast on a later line (`data as User`)
+ * and a member of Zod imported under another name (`custom as check`); it can
+ * report a function that builds a schema once on purpose (a factory called at
+ * module level). Read each line; skip a rule for the project with --skip when
+ * its findings are all intended.
  *
  * Exit codes:
  *   0  no finding
  *   1  at least one finding (each is listed)
- *   2  input error (missing path, no JavaScript or TypeScript file under
- *      the paths, unknown rule, bad argument)
+ *   2  input error (missing or unreadable path, no JavaScript or TypeScript
+ *      file under the paths, unknown rule, bad argument)
  *
  * Needs only Bun. It reads files and changes nothing.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-const USAGE = `Usage: bun border-scan.ts [paths...] [--env-module <file>]... [--skip <rule>]... [--json]
+const USAGE = `Usage: bun border-scan.ts [paths...] [--root <dir>] [--env-module <file>]... [--skip <rule>]... [--json]
 
 Lists data that crosses a border without a schema and Zod traps.
 
@@ -96,15 +112,6 @@ function isRuleId(value: string | undefined): value is RuleId {
   return RULES.some((rule) => rule === value);
 }
 
-/** The rules that read the code line by line, in the order they are checked. */
-const PATTERN_RULES = [
-  "json-cast",
-  "env-read",
-  "coerce-boolean",
-  "custom-without-check",
-  "report-input",
-] as const satisfies readonly RuleId[];
-
 const MESSAGES: Record<RuleId, string> = {
   "json-cast": "outside data gets a type without a check: parse it with a schema",
   "env-read": "environment read outside the env module: read it once through the env schema",
@@ -125,40 +132,58 @@ interface Finding {
 
 class InputError extends Error {}
 
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const SKIPPED_FOLDERS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+const TOOL_CONFIG = /\.config\.[cm]?[jt]s$/;
 const ENV_FILE = /^env(\.[\w-]+)?\.[cm]?[jt]sx?$/;
 const TEST_FILE = /\.(test|spec|journey)\.[cm]?[jt]sx?$/;
+const TEST_FOLDERS = new Set(["test", "tests", "__tests__", "e2e"]);
 
-const PATTERNS: Record<(typeof PATTERN_RULES)[number], RegExp> = {
-  "json-cast":
-    /\.json\(\s*\)\s*\)?\s*as\s+(?!const\b|unknown\b)|\.json<\s*[A-Za-z_[{]|JSON\.parse\([^;]*\)\s*\)?\s*as\s+(?!const\b|unknown\b)/,
-  "env-read":
-    /\b(process\.env|Bun\.env|import\.meta\.env(?!\.(?:BASE_URL|DEV|PROD|MODE|SSR)(?![\w$])))\b/,
-  "coerce-boolean": /\bz\.coerce\.boolean\(/,
-  "custom-without-check": /\bz\.custom(<[^>]*>)?\(\s*\)/,
-  "report-input": /\breportInput\s*:\s*true\b/,
-};
-const SCHEMA_CALL =
-  /\bz\.(object|strictObject|looseObject|array|tuple|union|discriminatedUnion|xor|intersection|record|enum|codec|pipe)\(/;
-
-function collect(path: string, into: string[]): void {
-  const stat = statSync(path);
-  if (stat.isFile()) {
-    if (SOURCE_FILE.test(path) && !DECLARATION_FILE.test(path)) into.push(path);
+/** Adds the source files under a path; a file or folder that is reached twice counts once. */
+function collect(path: string, seen: Set<string>, into: string[]): void {
+  let names: string[];
+  try {
+    const real = realpathSync(path);
+    if (seen.has(real)) return;
+    seen.add(real);
+    if (!statSync(real).isDirectory()) {
+      if (SOURCE_FILE.test(path) && !DECLARATION_FILE.test(path)) into.push(path);
+      return;
+    }
+    names = readdirSync(real).toSorted();
+  } catch (error) {
+    // A link to nothing holds no code. Anything else is code that was not read.
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw new InputError(`cannot read ${path}: ${errorText(error)}`);
+    console.error(`skipped: ${path} is a link to nothing`);
     return;
   }
-  for (const name of readdirSync(path).toSorted()) {
+  for (const name of names) {
     if (name.startsWith(".") || SKIPPED_FOLDERS.has(name)) continue;
-    collect(join(path, name), into);
+    collect(join(path, name), seen, into);
   }
 }
 
-/** A character after which a slash starts a regular expression, not a division. */
-const REGEX_MAY_FOLLOW = /[=(,:;!&|?{}[\n+\-*%<>~^]/;
-const KEYWORD_BEFORE_REGEX =
-  /\b(return|typeof|case|do|else|in|of|void|delete|throw|new|await|yield)$/;
+function readSource(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    throw new InputError(`cannot read ${file}: ${errorText(error)}`);
+  }
+}
+
+/** A character after which a slash starts a regular expression, and `<` a JSX tag. */
+const VALUE_MAY_FOLLOW = /[=(,:;!&|?{}[\n+\-*%<>~^]/;
+const KEYWORD_BEFORE_VALUE =
+  /\b(return|typeof|case|do|else|in|of|void|delete|throw|new|await|yield|default)$/;
+/** What stands before a string that names a module. */
+const BEFORE_MODULE = /(?:\bfrom|\bimport|\b(?:import|require)\s*\()\s*$/;
+/** The tag of a JSX element or fragment; `<T,>` and `<T extends X>` open the types of an arrow function. */
+const JSX_TAG = /^<(?:>|([A-Za-z_$][\w$.:-]*)(?!\s*(?:,|=|extends\b))(\s*>)?)/;
 
 /** Replaces every character but a line break with a space. */
 function blank(piece: string): string {
@@ -166,111 +191,185 @@ function blank(piece: string): string {
 }
 
 /**
- * Blanks comments, the text of strings and template literals, and regular
- * expression literals; keeps the quotes, the code inside `${ }` and every
- * line break, so offsets and line numbers do not move.
+ * Blanks comments, regular expression literals, the text of strings and
+ * template literals and, with `jsx`, the text between tags. Keeps the
+ * quotes, the code inside `${ }` and `{ }`, every line break (so offsets do
+ * not move) and the strings that are names: a module, a key, `x["name"]`.
  */
-export function blankNoise(text: string): string {
+export function blankNoise(text: string, jsx: boolean): string {
   let out = "";
   let index = 0;
-  /** One entry per open template literal: the depth of braces inside its current `${`. */
-  const templates: number[] = [];
-  /** Blanks template text from `index` up to the closing backtick or the next `${`. */
-  const templateText = (): void => {
-    let end = index;
-    while (end < text.length) {
-      const char = text[end];
-      if (char === "\\") end += 2;
-      else if (char === "`") {
-        out += `${blank(text.slice(index, end))}\``;
-        index = end + 1;
-        templates.pop();
-        return;
-      } else if (char === "$" && text[end + 1] === "{") {
-        out += `${blank(text.slice(index, end))}\${`;
-        index = end + 2;
-        templates[templates.length - 1] = 0;
-        return;
-      } else end += 1;
-    }
-    out += blank(text.slice(index));
-    index = text.length;
+  const keep = (to: number): void => {
+    out += text.slice(index, to);
+    index = Math.min(to, text.length);
   };
-  while (index < text.length) {
-    const char = text.charAt(index);
-    const next = text[index + 1];
-    if (char === "/" && next === "/") {
-      const end = text.indexOf("\n", index);
-      const stop = end === -1 ? text.length : end;
-      out += blank(text.slice(index, stop));
-      index = stop;
-    } else if (char === "/" && next === "*") {
-      const end = text.indexOf("*/", index + 2);
-      const stop = end === -1 ? text.length : end + 2;
-      out += blank(text.slice(index, stop));
-      index = stop;
-    } else if (char === '"' || char === "'") {
-      let end = index + 1;
-      while (end < text.length && text[end] !== char && text[end] !== "\n")
+  const hide = (to: number): void => {
+    out += blank(text.slice(index, to));
+    index = Math.min(to, text.length);
+  };
+  const find = (what: string, from: number): number => {
+    const at = text.indexOf(what, from);
+    return at === -1 ? text.length : at;
+  };
+  const valueMayFollow = (): boolean => {
+    const before = out.slice(-200).replace(/[ \t]+$/, "");
+    return VALUE_MAY_FOLLOW.test(before.at(-1) ?? "\n") || KEYWORD_BEFORE_VALUE.test(before);
+  };
+  const isName = (value: string, after: number): boolean => {
+    const before = out.slice(-80);
+    if (BEFORE_MODULE.test(before)) return true;
+    if (!/^[\w$]+$/.test(value)) return false;
+    const rest = text.slice(after, after + 80);
+    return /[{,]\s*$/.test(before)
+      ? /^\s*:/.test(rest)
+      : /[\w$)\]]\s*(?:\?\.\s*)?\[\s*$/.test(before) && /^\s*\]/.test(rest);
+  };
+  const string = (quote: string): void => {
+    let end = index + 1;
+    while (end < text.length && text[end] !== quote && text[end] !== "\n")
+      end += text[end] === "\\" ? 2 : 1;
+    const name = isName(text.slice(index + 1, end), end + 1);
+    keep(index + 1);
+    if (name) keep(end);
+    else hide(end);
+    if (text[index] === quote) keep(index + 1);
+  };
+  const braces = (): void => {
+    keep(index + 1);
+    code(true);
+    keep(index + 1);
+  };
+  const template = (): void => {
+    keep(index + 1);
+    while (index < text.length) {
+      let end = index;
+      while (end < text.length && text[end] !== "`" && !text.startsWith("${", end))
         end += text[end] === "\\" ? 2 : 1;
-      const stop = Math.min(end, text.length);
-      out += `${char}${blank(text.slice(index + 1, stop))}${text[stop] === char ? char : ""}`;
-      index = text[stop] === char ? stop + 1 : stop;
-    } else if (char === "`") {
-      templates.push(0);
-      out += char;
-      index += 1;
-      templateText();
-    } else if (char === "{" && templates.length > 0) {
-      templates[templates.length - 1] = (templates.at(-1) ?? 0) + 1;
-      out += char;
-      index += 1;
-    } else if (char === "}" && templates.length > 0 && templates.at(-1) === 0) {
-      out += char;
-      index += 1;
-      templateText();
-    } else if (char === "}" && templates.length > 0) {
-      templates[templates.length - 1] = (templates.at(-1) ?? 0) - 1;
-      out += char;
-      index += 1;
-    } else if (char === "/") {
-      let back = out.length - 1;
-      while (back >= 0 && (out[back] === " " || out[back] === "\t")) back -= 1;
-      const last = out[back] ?? "\n";
-      const regex =
-        REGEX_MAY_FOLLOW.test(last) ||
-        KEYWORD_BEFORE_REGEX.test(out.slice(Math.max(0, back - 8), back + 1));
-      if (!regex) {
-        out += char;
-        index += 1;
-        continue;
+      hide(end);
+      const inserted = text[index] === "$";
+      keep(index + 1);
+      if (!inserted) return;
+      braces();
+    }
+  };
+  const regex = (): void => {
+    let end = index + 1;
+    let inClass = false;
+    while (end < text.length && text[end] !== "\n" && (inClass || text[end] !== "/")) {
+      if (text[end] === "[") inClass = true;
+      else if (text[end] === "]") inClass = false;
+      end += text[end] === "\\" ? 2 : 1;
+    }
+    keep(index + 1);
+    hide(end);
+    if (text[index] === "/") keep(index + 1);
+  };
+  const startsElement = (): boolean => {
+    const tag = JSX_TAG.exec(text.slice(index, index + 200));
+    if (tag === null || !valueMayFollow()) return false;
+    // `<T>(value: T) => ...` in a type looks like a tag that is never closed.
+    const [, name = "", closed] = tag;
+    return (name !== "" && closed === undefined) || text.includes(`</${name}`, index);
+  };
+  const element = (): void => {
+    keep(index + 1);
+    while (index < text.length && text[index] !== ">") {
+      const char = text.charAt(index);
+      if (char === '"' || char === "'") {
+        keep(index + 1);
+        hide(find(char, index));
+        keep(index + 1);
+      } else if (char === "{") braces();
+      else if (text.startsWith("/*", index)) hide(find("*/", index + 2) + 2);
+      else if (text.startsWith("//", index)) hide(find("\n", index));
+      else if (text.startsWith("/>", index)) {
+        keep(index + 2);
+        return;
+      } else if (char === "<" && out.trimEnd().endsWith("=")) element();
+      else {
+        // The type arguments of a component: `<List<Item<Id>> items={items}>`.
+        let depth = 0;
+        do {
+          if (text[index] === "<") depth += 1;
+          else if (text[index] === ">" && text[index - 1] !== "=") depth -= 1;
+          keep(index + 1);
+        } while (depth > 0 && index < text.length);
       }
-      let end = index + 1;
-      let inClass = false;
-      while (end < text.length && text[end] !== "\n") {
-        const at = text[end];
-        if (at === "\\") end += 2;
-        else {
-          if (at === "[") inClass = true;
-          else if (at === "]") inClass = false;
-          else if (at === "/" && !inClass) break;
-          end += 1;
+    }
+    keep(index + 1);
+    while (index < text.length) {
+      const next = text.slice(index).search(/[<{]/);
+      hide(next === -1 ? text.length : index + next);
+      if (text[index] === "{") braces();
+      else if (text.startsWith("</", index)) {
+        keep(find(">", index) + 1);
+        return;
+      } else if (index < text.length) element();
+    }
+  };
+  /** Reads code; a nested call stops at the `}` that closes it. */
+  const code = (nested: boolean): void => {
+    let depth = 0;
+    while (index < text.length) {
+      const char = text.charAt(index);
+      if (text.startsWith("//", index)) hide(find("\n", index));
+      else if (text.startsWith("/*", index)) hide(find("*/", index + 2) + 2);
+      else if (char === '"' || char === "'") string(char);
+      else if (char === "`") template();
+      else if (char === "/" && valueMayFollow()) regex();
+      else if (char === "<" && jsx && startsElement()) element();
+      else {
+        if (char === "{") depth += 1;
+        else if (char === "}") {
+          if (nested && depth === 0) return;
+          depth -= 1;
         }
+        keep(index + 1);
       }
-      const stop = Math.min(end, text.length);
-      out += `/${blank(text.slice(index + 1, stop))}${text[stop] === "/" ? "/" : ""}`;
-      index = text[stop] === "/" ? stop + 1 : stop;
-    } else {
-      out += char;
-      index += 1;
+    }
+  };
+  code(false);
+  return out;
+}
+
+/** Files that may hold JSX. */
+const JSX_FILE = /\.(?:[jt]sx|[cm]?js)$/;
+
+const ZOD_MODULE = `["'](?:zod|zod/mini|zod/v4|zod/v4-mini|zod/v4/mini|@zod/mini)["']`;
+const ZOD_IMPORT = new RegExp(
+  `\\bimport\\s*([^;'"()]*?)\\s*from\\s*${ZOD_MODULE}|` +
+    `([\\w$]+|\\{[^{}]*\\})\\s*=\\s*(?:await\\s+import|require)\\s*\\(\\s*${ZOD_MODULE}`,
+  "g",
+);
+
+const oneOf = (names: Iterable<string>): string => [...names].join("|").replaceAll("$", "\\$");
+
+/**
+ * A pattern for "a member of Zod": `z.`, every other name the file gives to
+ * the module, and the place before a member that is imported by its own name.
+ */
+function zodMember(code: string): string {
+  const spaces = new Set(["z"]);
+  const members = new Set<string>();
+  for (const [, imported = "", assigned = ""] of code.matchAll(ZOD_IMPORT)) {
+    const clause = imported || assigned;
+    const whole = /^(?:type\s+)?(?:\*\s*as\s+)?([\w$]+)/.exec(clause)?.[1];
+    if (whole !== undefined) spaces.add(whole);
+    for (const item of /\{([^}]*)\}/.exec(clause)?.[1]?.split(",") ?? []) {
+      const [name = "", local = name] = item.trim().split(/\s+as\s+|\s*:\s*/);
+      if (name === "z" || name === "default") spaces.add(local);
+      else if (/^[\w$]+$/.test(name) && local === name) members.add(name);
     }
   }
-  return out;
+  const member = members.size > 0 ? `|(?<![\\w$.])(?=(?:${oneOf(members)})\\b)` : "";
+  return `(?:\\b(?:${oneOf(spaces)})\\s*\\.\\s*${member})`;
 }
 
 /** Keywords whose parenthesised head opens a block that is not a function body. */
 const BLOCK_HEAD = /\b(if|for|while|switch|catch|with)\s*(await\s*)?$/;
-const LAZY_CALL = /\bz\.lazy\s*$/;
+/** A class that extends a call, `class A extends mixin(B) {`: its body is no function body. */
+const CLASS_HEAD = /\bclass\b[^;{}]*\bextends\b[^;{}]*$/;
+const GETTER = /\bget\s+(?:#?[\w$]+|"[^"]*"|'[^']*'|\[[^\]]*\])$/;
 /** How far back a head is looked for: no parameter list or return type is longer. */
 const REACH = 4000;
 
@@ -338,8 +437,8 @@ function classifyBrace(code: string, open: number): { fn: boolean; getter: boole
   const paren = openingParen(code, close);
   if (paren < 0) return none;
   const head = code.slice(Math.max(0, paren - 200), paren).trimEnd();
-  if (BLOCK_HEAD.test(head)) return none;
-  return { fn: true, getter: /\bget\s+[\w$]+$/.test(head), head: paren };
+  if (BLOCK_HEAD.test(head) || CLASS_HEAD.test(head)) return none;
+  return { fn: true, getter: GETTER.test(head), head: paren };
 }
 
 interface Frame {
@@ -354,14 +453,44 @@ interface Frame {
   readonly lazy: boolean;
 }
 
-/** Line numbers (1-based) where a schema is built inside a function body, getters and z.lazy excluded. */
-function schemasInFunctions(code: string): number[] {
-  const calls = new Map<number, number>();
-  for (const match of code.matchAll(new RegExp(SCHEMA_CALL.source, "g"))) calls.set(match.index, 0);
+/** Whether code without semicolons ends a statement at the line break at `at`. */
+function endsStatement(code: string, at: number): boolean {
+  const before = code.slice(Math.max(0, at - 200), at).trimEnd();
+  const after = code.slice(at, at + 400).trimStart();
+  return (
+    /(?:[\w$)\]}"'`]|[^\s=]>)$/.test(before) &&
+    !/\b(?:return|typeof|await|new|in|of|instanceof|as|satisfies|extends|keyof|is|case|yield)$/.test(
+      before,
+    ) &&
+    /^(?!(?:in|of|instanceof|as|satisfies|is|extends)\b)[A-Za-z_$"'@]/.test(after)
+  );
+}
+
+/** `function userSchema(`, `const userSchema = (`: a function that exists to build a schema. */
+const FACTORY =
+  /\b(?:function\s+[\w$]*[sS]chema\s*(?:<[^()]*>\s*)?|(?:const|let)\s+[\w$]*[sS]chema\s*(?::[^=;]*)?=\s*(?:async\s*)?(?:<[^()]*>\s*)?)(?=\()/g;
+
+/** The offsets where the body of each named factory starts and ends. */
+function factoriesIn(code: string): (readonly [number, number])[] {
+  return [...code.matchAll(FACTORY)].flatMap((match) => {
+    const parameters = closing(code, match.index + match[0].length);
+    if (parameters < 0) return [];
+    const body = /^\s*(?::[^={;]*)?(=>\s*)?([({])?/.exec(code.slice(parameters + 1));
+    if (body === null || (body[1] === undefined && body[2] !== "{")) return [];
+    const start = parameters + 1 + body[0].length;
+    if (body[2] !== undefined) return [[start, closing(code, start - 1)] as const];
+    const end = code.slice(start).search(/;|\n\s*\n|\n(?=\S)/);
+    return [[start, end < 0 ? code.length : start + end] as const];
+  });
+}
+
+/** The given schema calls that run inside a function body, getters and z.lazy excluded. */
+function insideFunctions(code: string, zod: string, calls: ReadonlySet<number>): number[] {
+  const lazyCall = new RegExp(`${zod}lazy\\s*$`);
   const stack: Frame[] = [];
-  const found = new Set<number>();
-  let line = 1;
-  // An `=>` frame ends where its expression ends: at `,` or `;` of its level, or at a closing bracket.
+  const found: number[] = [];
+  // An `=>` frame ends where its expression ends: at `,` or `;` of its level, at a closing bracket
+  // or at a line break that ends the statement.
   const endExpressions = (): void => {
     while (stack.at(-1)?.kind === "=>") stack.pop();
   };
@@ -371,16 +500,15 @@ function schemasInFunctions(code: string): number[] {
   };
   for (let index = 0; index < code.length; index += 1) {
     const char = code.charAt(index);
-    if (char === "\n") line += 1;
     if (calls.has(index) && stack.some((frame) => frame.fn) && !stack.some((frame) => frame.once))
-      found.add(line);
+      found.push(index);
     if (char === "(" || char === "[") {
       stack.push({
         kind: char,
         start: index,
         fn: false,
         once: false,
-        lazy: char === "(" && LAZY_CALL.test(code.slice(Math.max(0, index - 40), index)),
+        lazy: char === "(" && lazyCall.test(code.slice(Math.max(0, index - 40), index)),
       });
     } else if (char === "{") {
       const { fn, getter, head } = classifyBrace(code, index);
@@ -400,21 +528,202 @@ function schemasInFunctions(code: string): number[] {
       stack.pop();
     } else if (char === "," || char === ";") {
       endExpressions();
+    } else if (char === "\n") {
+      if (stack.at(-1)?.kind === "=>" && endsStatement(code, index)) endExpressions();
     } else if (char === "=" && code[index + 1] === ">") {
       index += 1;
-      const rest = /^\s*/.exec(code.slice(index + 1))?.[0] ?? "";
-      for (const ch of rest) if (ch === "\n") line += 1;
-      index += rest.length;
+      while (/\s/.test(code.charAt(index + 1))) index += 1;
       // A block body is classified at its `{`; an expression body is a frame of its own.
       if (code[index + 1] !== "{")
         stack.push({ kind: "=>", start: index, fn: true, once: insideLazyCall(), lazy: false });
     }
   }
-  return [...found].toSorted((a, b) => a - b);
+  return found;
 }
 
-/** `process.env.X = ...` and `Bun.env["X"] = ...`: the target of an assignment, not a read. */
-const ENV_WRITE = /\b(?:process\.env|Bun\.env)(?:\.[\w$]+|\[[^\]]*\])\s*=(?![=>])/g;
+/** The offset of the bracket that closes the one at `open`, or -1. */
+function closing(code: string, open: number): number {
+  let depth = 0;
+  for (let index = open; index < code.length; index += 1) {
+    const char = code.charAt(index);
+    if ("([{".includes(char)) depth += 1;
+    else if (")]}".includes(char)) {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+/** The offset after the type arguments at `open`, or `open` when there are none. */
+function afterTypes(code: string, open: number): number {
+  if (code[open] !== "<") return open;
+  let depth = 0;
+  for (let index = open; index < code.length && index - open < REACH; index += 1) {
+    if (code[index] === "<") depth += 1;
+    else if (code[index] === ">" && code[index - 1] !== "=") {
+      depth -= 1;
+      if (depth === 0) return index + 1;
+    }
+  }
+  return open;
+}
+
+/** What stands before a `(` that only groups and calls no function. */
+const GROUPS = /(?:^|[^\w$)\]>\s]|=>|\b(?:return|await|typeof|case|yield|of|in|else|default))\s*$/;
+/** `as T`; `as const` and a single `as unknown` claim nothing. */
+const CLAIM = /^\s*as\s+(?!const\b)(?!unknown\b(?!\s*\)?\s*as\b))/;
+/** `<T>` before the call, its receiver and its `await`. */
+const CLAIM_BEFORE =
+  /(?:[=(,:?;{[&|>]|\breturn)\s*<(?!unknown>)[A-Za-z_$[{][^;()=]*>\s*\(?\s*(?:await\s+)?[\w$.]*$/;
+
+/** The offset after the value read from a call that ends before `from`: `.catch()`, members, grouping brackets. */
+function afterValue(code: string, from: number): number {
+  let at = from;
+  for (;;) {
+    const rest = code.slice(at, at + 200);
+    const step =
+      /^\s*!(?!=)/.exec(rest) ??
+      /^\s*\??\.\s*[\w$]+(?![\w$])(?!\s*(?:[(<`]|\?\.\s*\())/.exec(rest) ??
+      /^\s*(?:\?\.\s*)?\[[^\]]*\]/.exec(rest);
+    const rescue = /^\s*\??\.\s*catch\s*(?=\()/.exec(rest);
+    const group = /^\s*(?=\))/.exec(rest);
+    if (step !== null) at += step[0].length;
+    else if (rescue !== null) {
+      const end = closing(code, at + rescue[0].length);
+      if (end < 0) return at;
+      at = end + 1;
+    } else if (group !== null) {
+      const close = at + group[0].length;
+      const open = openingParen(code, close);
+      if (open < 0 || !GROUPS.test(code.slice(Math.max(0, open - 40), open))) return at;
+      at = close + 1;
+    } else return at;
+  }
+}
+
+/** Outside data that gets a type: from a cast, or from the type argument of `.json<T>()`. */
+function jsonCasts(code: string, jsx: boolean): number[] {
+  const found: number[] = [];
+  for (const match of code.matchAll(/\bJSON\s*\.\s*parse\s*(?=\()|\.\s*json\s*(?=[<(])/g)) {
+    const types = match.index + match[0].length;
+    const open = afterTypes(code, types);
+    const close = code[open] === "(" ? closing(code, open) : -1;
+    if (close < 0) continue;
+    // With an argument, `.json(value)` sends data.
+    if (match[0].startsWith(".") && code.slice(open + 1, close).trim() !== "") continue;
+    const typed = open > types && !/^<\s*unknown\s*>$/.test(code.slice(types, open));
+    const before = code.slice(Math.max(0, match.index - 300), match.index);
+    const at = afterValue(code, close + 1);
+    if (typed || CLAIM.test(code.slice(at, at + 200)) || (!jsx && CLAIM_BEFORE.test(before)))
+      found.push(match.index);
+  }
+  return found;
+}
+
+const ENV =
+  /\b(?:process|Bun|import\s*\.\s*meta)\s*(?:\??\.\s*env(?![\w$])|(?:\?\.)?\s*\[\s*["']env["']\s*\])/g;
+/** `const { env } = process`. */
+const ENV_TAKEN =
+  /\{\s*(?:[^{}]*,\s*)?env\s*(?::\s*(?:[\w$]+|\{[^{}]*\})\s*)?(?:,[^{}]*)?\}\s*=\s*(?:process|Bun)(?![\w$]|\s*[.?([])/g;
+/** `import { env } from "node:process"`. */
+const ENV_IMPORTED =
+  /\bimport\s*(?!type\b)(?:[\w$]+\s*,\s*)?\{\s*(?:[^{}]*,\s*)?env\s*(?:as\s[^{}]*|,[^{}]*)?\}\s*from\s*["'](?:node:process|process|bun)["']/g;
+const ENV_MEMBER = /^\s*(?:\??\.\s*([\w$]+)|(?:\?\.)?\s*\[\s*(?:["']([\w$]*)["']|[^\]]*)\s*\])/;
+const VITE_CONSTANTS = new Set(["BASE_URL", "DEV", "PROD", "MODE", "SSR"]);
+
+/** Reads of the environment. Setting or deleting a variable is none, nor is a constant of Vite. */
+function envReads(code: string): number[] {
+  const found = [...code.matchAll(ENV_TAKEN), ...code.matchAll(ENV_IMPORTED)].map(
+    (match) => match.index,
+  );
+  for (const match of code.matchAll(ENV)) {
+    const before = code.slice(Math.max(0, match.index - 400), match.index);
+    const end = match.index + match[0].length;
+    const rest = code.slice(end, end + 400);
+    const member = ENV_MEMBER.exec(rest);
+    if (member !== null) {
+      if (/\bdelete\s+$/.test(before)) continue;
+      if (/^\s*=(?![=>])/.test(rest.slice(member[0].length))) continue;
+    }
+    if (match[0].startsWith("import")) {
+      const taken = /\{([^{}]*)\}\s*=\s*$/.exec(before)?.[1]?.split(",") ?? [];
+      const names =
+        member === null
+          ? taken.map((part) => part.split(/[:=]/)[0]?.trim() ?? "").filter((name) => name !== "")
+          : [member[1] ?? member[2] ?? ""];
+      if (names.length > 0 && names.every((name) => VITE_CONSTANTS.has(name))) continue;
+    }
+    found.push(match.index);
+  }
+  return found;
+}
+
+/** `z.custom<T>()` whose first argument is missing or undefined. */
+function customsWithoutCheck(code: string, zod: string): number[] {
+  return [...code.matchAll(new RegExp(`${zod}custom\\s*(?=[<(])`, "g"))]
+    .filter((match) =>
+      /^\s*\(\s*(?:undefined\s*)?[,)]/.test(
+        code.slice(afterTypes(code, match.index + match[0].length)).slice(0, 200),
+      ),
+    )
+    .map((match) => match.index);
+}
+
+const COMPOSED =
+  "object|strictObject|looseObject|array|tuple|union|discriminatedUnion|xor|intersection|" +
+  "record|partialRecord|looseRecord|map|set|enum|templateLiteral|codec|pipe";
+const DERIVED = "extend|safeExtend|pick|omit|partial|exactPartial|required|catchall";
+const PARSE = /^(?:parse|safeParse|parseAsync|safeParseAsync|validate|decode|encode)$/;
+
+/** Whether the chain of members and calls at `from` builds something and parses with it at once. */
+function parsesAtOnce(code: string, from: number): boolean {
+  let at = from;
+  let built = false;
+  for (;;) {
+    const name = /^\s*(?:\.\s*)?([\w$]+)\s*/.exec(code.slice(at, at + 200));
+    if (name === null) return false;
+    if (built && PARSE.test(name[1] ?? "")) return true;
+    at = afterTypes(code, at + name[0].length);
+    if (code[at] === "(") {
+      const close = closing(code, at);
+      if (close < 0) return false;
+      at = close + 1;
+      built = true;
+    }
+    if (!/^\s*\./.test(code.slice(at, at + 200))) return false;
+  }
+}
+
+/** Where a schema is built: a composed one, or any that is parsed with in the same expression. */
+function schemaCalls(code: string, zod: string): Set<number> {
+  const calls = new Set<number>();
+  for (const match of code.matchAll(new RegExp(`${zod}(?:${COMPOSED})\\s*\\(`, "g")))
+    calls.add(match.index);
+  for (const match of code.matchAll(new RegExp(`${zod}(?=[a-z])`, "g")))
+    if (parsesAtOnce(code, match.index + match[0].length)) calls.add(match.index);
+  for (const match of code.matchAll(new RegExp(`(?<=[\\w$]\\s*)\\.\\s*(?:${DERIVED})\\s*\\(`, "g")))
+    if (parsesAtOnce(code, match.index)) calls.add(match.index);
+  return calls;
+}
+
+const offsets = (code: string, pattern: string): number[] =>
+  [...code.matchAll(new RegExp(pattern, "g"))].map((match) => match.index);
+
+/** One finder per rule: the offsets of its findings in the blanked code. */
+const FINDERS: Record<RuleId, (code: string, zod: string, jsx: boolean) => number[]> = {
+  "json-cast": (code, _, jsx) => jsonCasts(code, jsx),
+  "env-read": envReads,
+  "coerce-boolean": (code, zod) => offsets(code, `${zod}coerce\\s*\\.\\s*boolean\\s*\\(`),
+  "custom-without-check": customsWithoutCheck,
+  "report-input": (code) => offsets(code, `\\breportInput\\b["']?\\s*:\\s*true\\b`),
+  "schema-in-function": (code, zod) => {
+    const factories = factoriesIn(code);
+    return insideFunctions(code, zod, schemaCalls(code, zod)).filter(
+      (at) => !factories.some(([start, end]) => at >= start && at <= end),
+    );
+  },
+};
 
 function scanFile(
   file: string,
@@ -423,37 +732,50 @@ function scanFile(
   active: ReadonlySet<RuleId>,
   envModules: ReadonlySet<string>,
 ): Finding[] {
-  const original = readFileSync(file, "utf8");
+  const original = readSource(file);
   const originalLines = original.split("\n");
-  const code = blankNoise(original);
-  const lines = code.split("\n");
+  const jsx = JSX_FILE.test(file);
+  const code = blankNoise(original, jsx);
+  const zod = zodMember(code);
   const isTest =
-    TEST_FILE.test(file) || inProject.split(sep).some((part) => part === "tests" || part === "e2e");
+    TEST_FILE.test(file) ||
+    /\.stories\.[cm]?[jt]sx?$/.test(file) ||
+    inProject.split(sep).some((part) => TEST_FOLDERS.has(part));
   const isEnvModule =
     envModules.has(file) || (envModules.size === 0 && ENV_FILE.test(basename(file)));
   const findings: Finding[] = [];
-  const add = (rule: RuleId, line: number): void => {
-    findings.push({
-      file: shown,
-      line,
-      rule,
-      message: MESSAGES[rule],
-      text: (originalLines[line - 1] ?? "").trim(),
-    });
-  };
-  lines.forEach((line, index) => {
-    for (const rule of PATTERN_RULES) {
-      if (!active.has(rule)) continue;
-      if (isTest && rule !== "json-cast" && rule !== "coerce-boolean") continue;
-      if (rule === "env-read" && isEnvModule) continue;
-      const subject = rule === "env-read" ? line.replace(ENV_WRITE, " ") : line;
-      if (PATTERNS[rule].test(subject)) add(rule, index + 1);
+  for (const rule of active) {
+    if (isTest && rule !== "coerce-boolean") continue;
+    if (rule === "env-read" && (isEnvModule || TOOL_CONFIG.test(file))) continue;
+    const at = FINDERS[rule](code, zod, jsx).map(
+      (offset) => code.slice(0, offset).split("\n").length,
+    );
+    for (const line of new Set(at)) {
+      findings.push({
+        file: shown,
+        line,
+        rule,
+        message: MESSAGES[rule],
+        text: (originalLines[line - 1] ?? "").trim(),
+      });
     }
-  });
-  if (active.has("schema-in-function") && !isTest) {
-    for (const line of schemasInFunctions(code)) add("schema-in-function", line);
   }
   return findings.toSorted((a, b) => a.line - b.line);
+}
+
+/**
+ * Goes into the folder of --root before a path is read, so every path and
+ * default means what it means when the script is started there.
+ */
+function enterRoot(argv: readonly string[]): void {
+  const at = argv.indexOf("--root");
+  if (at === -1) return;
+  const root = argv[at + 1];
+  if (root === undefined || root.startsWith("--")) throw new InputError("--root needs a folder");
+  if (argv.includes("--root", at + 1)) throw new InputError("--root is given twice");
+  if (statSync(root, { throwIfNoEntry: false })?.isDirectory() !== true)
+    throw new InputError(`--root ${root} is not a folder: files go into [paths...]`);
+  process.chdir(root);
 }
 
 function main(argv: readonly string[]): number {
@@ -465,10 +787,12 @@ function main(argv: readonly string[]): number {
   const envModules = new Set<string>();
   const skipped = new Set<RuleId>();
   let json = false;
+  enterRoot(argv);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--json") json = true;
+    if (arg === "--root") index += 1;
+    else if (arg === "--json") json = true;
     else if (arg === "--env-module") {
       const value = argv[++index];
       if (value === undefined || !existsSync(value))
@@ -484,11 +808,12 @@ function main(argv: readonly string[]): number {
   if (paths.length === 0) paths.push(".");
   const active = new Set(RULES.filter((rule) => !skipped.has(rule)));
   const files: string[] = [];
+  const seen = new Set<string>();
   const rootOf = new Map<string, string>();
   for (const path of paths) {
     if (!existsSync(path)) throw new InputError(`${path} does not exist`);
     const before = files.length;
-    collect(resolve(path), files);
+    collect(resolve(path), seen, files);
     for (const file of files.slice(before)) rootOf.set(file, resolve(path));
   }
   if (files.length === 0)
@@ -519,7 +844,6 @@ try {
 } catch (error) {
   if (error instanceof InputError) {
     console.error(`input error: ${error.message}\n\n${USAGE}`);
-    process.exit(2);
-  }
-  throw error;
+  } else console.error(`error: ${errorText(error)}`);
+  process.exit(2);
 }

@@ -36,7 +36,7 @@
     --gray-100: oklch(0.97 0 none);
     --gray-200: oklch(0.922 0 none);
     --gray-400: oklch(0.708 0 none);
-    --gray-500: oklch(0.556 0 none);
+    --gray-500: oklch(0.54 0 none);
     --gray-700: oklch(0.371 0 none);
     --gray-800: oklch(0.269 0 none);
     --gray-900: oklch(0.205 0 none);
@@ -65,7 +65,7 @@
     --accent-foreground: var(--foreground);
     --destructive: light-dark(var(--red-600), var(--red-400));
     --border: light-dark(var(--gray-200), oklch(1 0 none / 12%));
-    --input: light-dark(var(--gray-200), oklch(1 0 none / 16%));
+    --input: light-dark(var(--gray-500), var(--gray-400));
     --ring: light-dark(var(--brand-500), var(--brand-300));
     --overlay: light-dark(oklch(0 0 none / 40%), oklch(0 0 none / 60%));
 

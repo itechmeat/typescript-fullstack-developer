@@ -11,7 +11,8 @@
 import { compose } from "./compose.ts";
 import { readConfig } from "./platform/config.ts";
 
-const GRACE_MS = 10_000;
+// Below the 10 s after which `docker stop` kills the process.
+const GRACE_MS = 8_000;
 
 const config = readConfig();
 const { app, settled, close } = compose(config);
@@ -19,12 +20,15 @@ const server = Bun.serve({
   hostname: config.HOST,
   port: config.PORT,
   fetch: app.fetch,
-  // Above the budget of a request, so that the budget answers first. 255 is the limit of Bun.
+  // Above the budget of a request, so that the budget answers first. 255 is the limit of Bun and of the schema.
   idleTimeout: Math.min(255, Math.ceil(config.REQUEST_TIMEOUT_MS / 1000) + 5),
 });
 console.log(`listening on ${server.url.href}`);
 
+let stopping = false;
 async function stop(): Promise<void> {
+  if (stopping) return;
+  stopping = true;
   const deadline = Bun.sleep(GRACE_MS);
   await Promise.race([server.stop(), deadline]);
   await server.stop(true);
@@ -32,5 +36,6 @@ async function stop(): Promise<void> {
   await close();
   process.exit(0);
 }
-process.once("SIGTERM", () => void stop());
-process.once("SIGINT", () => void stop());
+// `on`, not `once`: without a handler a second signal ends the process and cuts the open requests.
+process.on("SIGTERM", () => void stop());
+process.on("SIGINT", () => void stop());

@@ -8,9 +8,14 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import type { ErrorPlace } from "./error-reporter.ts";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { requestId } from "hono/request-id";
+
+import { errorCodeOf, type ErrorPlace, fingerprintOf } from "./error-reporter.ts";
 import { memoryLog } from "./logger.ts";
 import { createObservedApp, type ObservedAppDeps } from "./observed-app.ts";
+import { requestEvent, type RequestEventEnv } from "./request-event.ts";
 
 function setUp(overrides: Partial<ObservedAppDeps> = {}) {
   const { log, lines } = memoryLog();
@@ -91,6 +96,41 @@ test("a refusal is no error: level info, a code, no stack, no report", async () 
   expect(reported).toEqual([]);
 });
 
+test("a used-up time budget is a failure without a stack and without a report", async () => {
+  const { app, events, reported } = setUp({
+    // What deadline.ts of the topic hono throws. A timeout that the request did not cause is a defect.
+    findNote: () => Promise.reject(new HTTPException(504, { message: "too late" })),
+  });
+  expect((await app.request("/api/notes/n1/translation")).status).toBe(504);
+  expect(events()[0]).toMatchObject({ level: "error", fields: { outcome: "failed" } });
+  expect(events()[0]?.fields).not.toHaveProperty("err");
+  expect(reported).toEqual([]);
+});
+
+test("the route is the one that answers, not a later one that matches too", async () => {
+  const { log, lines } = memoryLog();
+  const reporter = { report: () => {}, flush: async () => {} };
+  const app = new Hono<RequestEventEnv>()
+    .use(requestId())
+    .use(requestEvent({ log, reporter, quietRoutes: ["/health"] }))
+    .get("/health", (c) => c.text("ok"))
+    .get("/notes/new", (c) => c.text("new"))
+    .get("/notes/:id", (c) => c.text("one"))
+    .get("*", (c) => c.text("the front end"));
+  for (const path of ["/health", "/notes/new", "/notes/5", "/about"]) await app.request(path);
+  expect(lines.map((line) => line.fields["route"])).toEqual(["/notes/new", "/notes/:id", "/*"]);
+});
+
+test("a wrong method and a mistyped address do not write a token of the path", async () => {
+  const { app, events } = setUp();
+  const token = "s3cr3tS3cr3tS3cr3t";
+  await app.request(`/api/notes/${token}/translation`, { method: "POST" });
+  await app.request(`/api/notes/${token}/translation/`);
+  expect(events().map((line) => line.fields["status"])).toEqual([405, 404]);
+  expect(events()[1]?.fields).toMatchObject({ path: "/api/notes/*/translation/" });
+  expect(JSON.stringify(events())).not.toContain(token);
+});
+
 test("the path is written only when no route matched, and never the query", async () => {
   const { app, events } = setUp();
   await app.request("/api/notes/n1/translation?token=s3cr3t");
@@ -108,12 +148,16 @@ test("a quiet route is logged only when it fails", async () => {
   expect(events()[0]?.fields).toMatchObject({ route: "/ready", status: 503, outcome: "failed" });
 });
 
-test("a client that leaves is an outcome, not an error", async () => {
+test.each([
+  ["is an outcome, not an error", undefined, { level: "info", fields: { outcome: "aborted" } }, 0],
+  ["hides no defect", new Error("late"), { level: "error", fields: { outcome: "failed" } }, 1],
+])("a client that leaves %s", async (_, defect, line, reports) => {
   const reached = Promise.withResolvers<void>();
   const { app, lines, reported } = setUp({
     findNote: async () => {
       reached.resolve();
       await Bun.sleep(50);
+      if (defect !== undefined) throw defect;
       return undefined;
     },
   });
@@ -125,6 +169,39 @@ test("a client that leaves is an outcome, not an error", async () => {
   leaving.abort();
   await call.catch(() => {});
   while (lines.length === 0) await Bun.sleep(5);
-  expect(lines[0]).toMatchObject({ level: "info", fields: { outcome: "aborted" } });
-  expect(reported).toEqual([]);
+  expect(lines[0]).toMatchObject(line);
+  expect(reported).toHaveLength(reports);
+});
+
+test("a request without a Host header, as in HTTP/1.0, gets its answer and its event", async () => {
+  const { app, events } = setUp();
+  using server = Bun.serve({ port: 0, fetch: app.fetch });
+  const answer = Promise.withResolvers<string>();
+  await Bun.connect({
+    hostname: "127.0.0.1",
+    port: Number(server.port),
+    socket: {
+      open: (socket) => void socket.write("GET /nothing-here HTTP/1.0\r\n\r\n"),
+      data: (socket, data) => {
+        answer.resolve(data.toString());
+        socket.end();
+      },
+    },
+  });
+  expect(await answer.promise).toContain(" 404 ");
+  expect(events()).toHaveLength(1);
+});
+
+test("equal failures have one fingerprint, whatever the message says", () => {
+  const fail = (code: string, message: string) => Object.assign(new Error(message), { code });
+  const place = { source: "http.request", name: "GET /api/notes/:id" };
+  const first = fingerprintOf(fail("disk-full", "note 1"), place);
+  expect(fingerprintOf(fail("disk-full", "note 2"), place)).toBe(first);
+  expect(fingerprintOf(fail("no-access", "note 1"), place)).not.toBe(first);
+  const unreadable = Object.defineProperty(new Error("x"), "code", {
+    get: () => {
+      throw new Error("no");
+    },
+  });
+  expect(errorCodeOf(unreadable)).toBe("Error");
 });

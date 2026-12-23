@@ -2,7 +2,7 @@
 
 Read this when adding passkeys, an authenticator app or backup codes, or
 when deciding who must use a second factor. The flows were run with
-`@better-auth/passkey` 1.7.31 in the Chromium of Playwright 1.66.1 with its
+`@better-auth/passkey` 1.7.32 in the Chromium of Playwright 1.66.1 with its
 virtual authenticator. Advice marked "read" is from the guides of MDN and
 web.dev and from NIST SP 800-63B-4.
 
@@ -113,7 +113,7 @@ that sign in with a password.
 | Enable | Asks for the password; returns the `totpURI` for the QR code and 10 backup codes. Nothing is active yet |
 | Confirm | The first right code activates it and gives the session a new token |
 | Sign in | The right password answers `twoFactorRedirect: true` and sets a cookie for 10 minutes. There is no session yet |
-| Wrong codes | After 5 the attempt is over; the user starts again with the password |
+| Wrong codes | After 5 the attempt is over; the user starts again with the password. After 10 in a row, over all attempts, 429 `ACCOUNT_TEMPORARILY_LOCKED` for 15 minutes, also for the right code and the backup codes (option `accountLockout`) |
 | Storage | The secret and the backup codes are encrypted with the secret of the server |
 
 1. Draw the QR code on the page. A web service that draws it for you
@@ -144,7 +144,7 @@ The library does not record how a session was made. The template does, in
 | A code of the app or a backup code after the password | `two-factor` |
 | A passkey, with user verification required | `two-factor` |
 | A password alone, a code by mail after it, a trusted device, a provider, a link | `one-factor` |
-| Confirming the enrolment inside a session | stays `one-factor` |
+| Confirming the enrolment, or changing the password, inside a session | `one-factor`, also when it was `two-factor`: the library makes a new session |
 
 1. The server writes the field when the session is created. A client cannot
    set it (`input: false`, checked).
@@ -157,7 +157,7 @@ The library does not record how a session was made. The template does, in
    `hooks.before`: roles, invitations, removal of members, deletion. For an account with
    a second factor also those that weaken it: switching it off, new backup codes,
    a new passkey, and `/two-factor/get-totp-uri`. That one returns the secret of the
-   authenticator app for the password alone (run with 1.7.31): unguarded, an old session
+   authenticator app for the password alone (run with 1.7.32): unguarded, an old session
    and the password are enough to compute codes and sign in with "both" factors. After an upgrade or with a new plugin read its list of endpoints again.
 
 `session-guards.test.ts` holds the refusals: an administrator who has

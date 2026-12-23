@@ -16,7 +16,7 @@ import { inspect } from "node:util";
 import { DrizzleQueryError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 
-import { databaseErrors, DatabaseError } from "./database-error.ts";
+import { databaseErrors, DatabaseError, toSafeError } from "./database-error.ts";
 import { accounts } from "./schema.ts";
 import { isAccountId, isInvoiceId } from "./subject-port.ts";
 import { createInvoiceRepository, systemDeps } from "./subject-repository.ts";
@@ -57,6 +57,39 @@ test("E1, E2: a failed query leaves with its code and without its parameters", a
   });
 });
 
+test("E1: an error of COMMIT, which Drizzle does not wrap, leaves without its detail", async () => {
+  const raw = Object.assign(new Error("duplicate key value"), {
+    errno: "23505",
+    severity: "ERROR",
+    constraint: "accounts_email_unique",
+    detail: `Key (email)=(${OPAQUE}) already exists.`,
+  });
+  const safe = await thrownBy(databaseErrors("accounts.save", () => Promise.reject(raw)));
+  expect(everything(safe)).not.toContain(OPAQUE);
+  expect(safe).toMatchObject({ code: "23505", context: { constraint: "accounts_email_unique" } });
+});
+
+test("E1: the code and the constraint are found in the fields of every PostgreSQL driver", () => {
+  const constraint = "accounts_email_unique";
+  // Bun.SQL, then `pg` and PGlite, then postgres.js.
+  const refusals = [
+    { errno: "23505", code: "ERR_POSTGRES_SERVER_ERROR", constraint },
+    { code: "23505", constraint },
+    { code: "23505", constraint_name: constraint },
+  ];
+  for (const fields of refusals) {
+    const raw = Object.assign(new Error("duplicate key value"), { severity: "ERROR" }, fields);
+    expect(toSafeError(raw, "accounts.save")).toMatchObject({
+      code: "23505",
+      context: { constraint },
+    });
+  }
+  // A server that is not reached: Node puts a number into `errno`.
+  const lost = Object.assign(new Error("connect"), { errno: -111, code: "ECONNREFUSED" });
+  const wrapped = new DrizzleQueryError("select 1", [], lost);
+  expect(toSafeError(wrapped, "accounts.save")).toMatchObject({ code: "ECONNREFUSED" });
+});
+
 test("E2: the repository passes no error of the driver on", async () => {
   const database = createTestDatabase();
   const repository = createInvoiceRepository(database.db, systemDeps);
@@ -65,7 +98,7 @@ test("E2: the repository passes no error of the driver on", async () => {
   const id = Bun.randomUUIDv7();
   if (!isInvoiceId(id) || !isAccountId(id)) throw new Error("UUIDv7 is not an id");
   const calls = [
-    ["invoices.get", () => repository.get(id)],
+    ["invoices.get", () => repository.get(id, id)],
     ["invoices.listByAccount", () => repository.listByAccount(id, { limit: 1 })],
   ] as const;
   for (const [operation, call] of calls) {

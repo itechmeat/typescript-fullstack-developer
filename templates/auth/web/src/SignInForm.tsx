@@ -61,7 +61,8 @@ const textOf = (form: FormData, name: string): string => {
 
 async function offersPasskeysInField(): Promise<boolean> {
   if (typeof PublicKeyCredential === "undefined") return false;
-  return PublicKeyCredential.isConditionalMediationAvailable();
+  // Older browsers have passkeys without this question.
+  return (await PublicKeyCredential.isConditionalMediationAvailable?.()) ?? false;
 }
 
 export function SignInForm({ actions, onSignedIn }: Props) {
@@ -91,7 +92,13 @@ export function SignInForm({ actions, onSignedIn }: Props) {
       onSecondFactor={() => setStep("code")}
     />
   ) : (
-    <CodeStep actions={actions} onSignedIn={onSignedIn} />
+    <>
+      <CodeStep actions={actions} onSignedIn={onSignedIn} />
+      {/* After five wrong codes, or ten minutes, the server refuses every code of this attempt. */}
+      <button type="button" onClick={() => setStep("password")}>
+        Start again
+      </button>
+    </>
   );
 }
 

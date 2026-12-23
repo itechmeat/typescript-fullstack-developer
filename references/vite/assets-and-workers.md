@@ -74,8 +74,9 @@ root of `dist` unchanged.
 
 1. **Reference its files by absolute path**: `public/robots.txt` is
    `/robots.txt`. Never write `/public/robots.txt`, and never import a
-   public file from JavaScript: the dev server warns
-   `Assets in public directory cannot be imported from JavaScript`.
+   public file from JavaScript: for a path through `public/` the dev server
+   warns `Assets in public directory cannot be imported from JavaScript`,
+   `import x from "/file.svg"` passes silently, a script fails.
 2. **No hash, no processing.** A changed file keeps its name; caches keep
    the old copy until they expire. Serve public files with a short cache
    lifetime.

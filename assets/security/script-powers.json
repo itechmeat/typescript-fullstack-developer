@@ -33,8 +33,8 @@
       "why": "Writes declaration files next to the CSS modules, with --write."
     },
     "database/migration-audit.ts": {
-      "powers": ["starts"],
-      "why": "Starts git to read the base branch."
+      "powers": ["starts", "network"],
+      "why": "Starts git to read the base branch; with --db it reads the applied migrations from the database you name."
     },
     "database/schema-drift.ts": {
       "powers": ["writes", "starts", "loads", "environment"],
@@ -94,7 +94,7 @@
     },
     "typescript/escape-hatch-scan.ts": {
       "powers": ["writes"],
-      "why": "Writes the baseline file: with --update, and when a count went down."
+      "why": "Writes the baseline file, only with --update."
     },
     "typescript/tsconfig-audit.ts": {
       "powers": ["starts"],

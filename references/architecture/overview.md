@@ -81,8 +81,8 @@ Paths are from the root of the skill. Scripts print their usage with
 | --- | --- |
 | `scripts/architecture/scaffold.ts` | Creates the workspace: API, front end, contract package, configuration and checks. `--list` shows each file and its source |
 | `scripts/architecture/workspace-check.ts` | Packages: allowed edges, apps nobody imports, deep imports, undeclared dependencies, one version per dependency, packages that no test run or type check reaches |
-| `scripts/architecture/slice-graph.ts` | Slices: prints who uses whom, refuses undeclared edges and rings |
-| `scripts/architecture/decision-check.ts` | Decision records: form, links, and that the check each one names exists and runs in the gate |
+| `scripts/architecture/slice-graph.ts` | Slices: prints who uses whom, refuses undeclared edges and rings. Follows relative paths, `imports` and the `paths` of tsconfig |
+| `scripts/architecture/decision-check.ts` | Decision records: form, links, that the check each one names exists, and that a named script runs in the gate |
 | `scripts/architecture/duplicate-exports.ts` | The same function written twice, one exported name declared twice |
 | `scripts/architecture/source.ts` | What the four checks share. Copy it with them |
 | `assets/architecture/architecture.schema.json` | The schema of `architecture.json` |

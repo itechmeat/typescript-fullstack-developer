@@ -149,7 +149,7 @@ run again. Go on only when the exit code is 0.
 | --- | --- | --- |
 | PASS | No violation within the bounds | A control or witness that passes: the rule is not what protects the statement, or the bound is too small |
 | FAIL | A counterexample was found | An invariant that fails: read the trace first |
-| INCONCLUSIVE | The checker gave no answer: timeout, tool error, wrong name | Always a problem. Never report it as PASS |
+| INCONCLUSIVE | The checker gave no answer: timeout, tool error, wrong name, or a deadlock (no execution can take another step before `maxSteps`) | Always a problem. Never report it as PASS |
 
 ## Reading a counterexample
 
@@ -184,8 +184,8 @@ bunx --bun quint test --main model model.qnt
 
 - `quint run` executes random traces. It finds shallow violations in
   milliseconds and proves nothing when it finds none.
-- `quint test` executes definitions that start with `run`, which script
-  one scenario:
+- `quint test` executes the `run` definitions whose name ends with `Test`,
+  which script one scenario. It skips any other name without a word:
 
   ```quint
   run handoverTest =

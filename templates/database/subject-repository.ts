@@ -14,6 +14,8 @@
  *   concurrency); a duplicate number by ON CONFLICT DO NOTHING, so no error
  *   text is parsed. Constraint errors that remain are mapped by their code,
  *   and any other failure leaves as a `DatabaseError` without parameters.
+ * - Every statement names the account: an invoice of another account is not
+ *   found, whatever id the caller sends.
  * - Lists are paged by key, `(created_at, id)` after the cursor, which the
  *   index `invoices_account_created_idx` serves; never by OFFSET.
  * - The clock and the identifiers come in as parameters, so tests fix them.
@@ -122,21 +124,25 @@ function decodeCursor(cursor: Cursor): { readonly at: number; readonly id: strin
   return { at: Number(at), id };
 }
 
+/** The condition of every statement on one invoice. */
+const owned = (accountId: AccountId, id: string) =>
+  and(eq(invoices.id, id), eq(invoices.accountId, accountId));
+
 const isConstraint = (error: unknown, code: string): boolean =>
   error instanceof SQLiteError && error.code === code;
 
 // ------------------------------------------------------------------------------
 
 export function createInvoiceRepository(db: Db, deps: RepositoryDeps): InvoiceRepository {
-  const load = (id: string): Invoice | undefined => {
+  const load = (accountId: AccountId, id: string): Invoice | undefined => {
     const row = db.query.invoices
-      .findFirst({ where: eq(invoices.id, id), with: { lines: true } })
+      .findFirst({ where: owned(accountId, id), with: { lines: true } })
       .sync();
     return row === undefined ? undefined : toInvoice(row, row.lines);
   };
 
   return {
-    get: databaseErrors("invoices.get", async (id) => load(id)),
+    get: databaseErrors("invoices.get", async (accountId, id) => load(accountId, id)),
 
     add: databaseErrors("invoices.add", async (invoice): Promise<SaveResult> => {
       const id = deps.newId();
@@ -176,7 +182,7 @@ export function createInvoiceRepository(db: Db, deps: RepositoryDeps): InvoiceRe
           return { ok: false, refusal: "unknown-account" };
         throw error;
       }
-      const stored = load(id);
+      const stored = load(invoice.accountId, id);
       if (stored === undefined) throw new Error(`invoice ${id} vanished after insert`);
       return { ok: true, invoice: stored };
     }),
@@ -196,14 +202,16 @@ export function createInvoiceRepository(db: Db, deps: RepositoryDeps): InvoiceRe
                 version: sql`${invoices.version} + 1`,
                 updatedAt: deps.now(),
               })
-              .where(and(eq(invoices.id, invoice.id), eq(invoices.version, invoice.version)))
+              .where(
+                and(owned(invoice.accountId, invoice.id), eq(invoices.version, invoice.version)),
+              )
               .returning({ id: invoices.id })
               .all();
             if (updated.length === 0) {
               const exists = tx
                 .select({ id: invoices.id })
                 .from(invoices)
-                .where(eq(invoices.id, invoice.id))
+                .where(owned(invoice.accountId, invoice.id))
                 .get();
               return exists === undefined ? "not-found" : "stale-version";
             }
@@ -222,7 +230,7 @@ export function createInvoiceRepository(db: Db, deps: RepositoryDeps): InvoiceRe
           return { ok: false, refusal: "duplicate-number" };
         throw error;
       }
-      const stored = load(invoice.id);
+      const stored = load(invoice.accountId, invoice.id);
       if (stored === undefined) throw new Error(`invoice ${invoice.id} vanished after save`);
       return { ok: true, invoice: stored };
     }),
@@ -230,7 +238,7 @@ export function createInvoiceRepository(db: Db, deps: RepositoryDeps): InvoiceRe
     listByAccount: databaseErrors(
       "invoices.listByAccount",
       async (accountId: AccountId, page): Promise<Page<InvoiceSummary>> => {
-        const limit = Math.min(Math.max(Math.trunc(page.limit), 1), MAX_PAGE);
+        const limit = Math.min(Math.max(Math.trunc(page.limit) || 1, 1), MAX_PAGE);
         const after = page.after === undefined ? undefined : decodeCursor(page.after);
         const rows = db
           .select()

@@ -10,8 +10,10 @@
  *    updates the input at once, the list re-renders with the deferred value,
  *    and the old list stays on screen (dimmed) while the new one loads,
  *    instead of the fallback replacing it on every keystroke.
- * 4. Keys are the ids from the data. The loading and empty states are
- *    announced (`<output>`, whose role is `status`), the failure is an alert.
+ * 4. Keys are the ids from the data. The loading and empty states are text in
+ *    an `<output>` (role `status`), the failure is an alert. An `<output>` that
+ *    enters the page with its text is often not announced: where the user must
+ *    hear it, keep an empty one outside the boundary and fill it.
  *
  * SUBJECT: the region. Reading: references/react/data-fetching.md,
  * references/react/async-rendering.md, references/react/accessibility.md
@@ -81,7 +83,7 @@ export function SubjectSearch({ userId }: Pick<SubjectListProps, "userId">) {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <ErrorBoundary resetKeys={[deferredQuery]} onReset={reset} fallback={loadFailed}>
+      <ErrorBoundary resetKeys={[userId, deferredQuery]} onReset={reset} fallback={loadFailed}>
         <Suspense
           fallback={
             <p>

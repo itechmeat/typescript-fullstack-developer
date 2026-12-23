@@ -33,14 +33,17 @@ export function subjectListOptions() {
 
 export function useCreateSubject() {
   const queryClient = useQueryClient();
+  const refresh = async (): Promise<void> => {
+    // Without the cancel a first load that is under way is kept, with the state before this write.
+    await queryClient.cancelQueries({ queryKey: subjectKeys.all });
+    await queryClient.invalidateQueries({ queryKey: subjectKeys.all });
+  };
   return useMutation({
     mutationFn: (input: NewSubjectInput) =>
       fetchJson(SUBJECTS_PATH, Subject, { method: "POST", body: input }),
-    onSuccess: async () => {
-      // Without the cancel a first load that is under way is kept, with the state before this write.
-      await queryClient.cancelQueries({ queryKey: subjectKeys.all });
-      await queryClient.invalidateQueries({ queryKey: subjectKeys.all });
-    },
+    onSuccess: refresh,
+    // After a timeout or a lost answer the subject may exist. The text of the failure does not wait for the list.
+    onError: () => void refresh(),
   });
 }
 
@@ -49,8 +52,13 @@ const TEXT_BY_CODE: Partial<Record<ReadErrorCode, string>> = {
   subject_name_taken: "Another subject has this name.",
 };
 
+const MAYBE_CREATED = "It may have been created. Look at the list before you try again.";
+
 /** The text for a failed creation. The code decides, never the message of the server. */
 export function createFailureText(error: unknown): string {
-  const code = error instanceof HttpError ? errorCodeOf(error.body) : "unknown";
-  return TEXT_BY_CODE[code] ?? "The subject was not created. Try again.";
+  if (!(error instanceof HttpError)) return MAYBE_CREATED;
+  // A 4xx is a refusal: nothing was written. A 5xx says nothing about the write.
+  const other =
+    error.status < 500 ? "The subject was not created. Try again later." : MAYBE_CREATED;
+  return TEXT_BY_CODE[errorCodeOf(error.body)] ?? other;
 }

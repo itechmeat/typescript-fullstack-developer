@@ -40,9 +40,9 @@ architecture decision for the owner, not a step of a feature task.
 
 ## Directives in a Vite app
 
-1. Do not write `"use client"` at the top of files. Vite 8.4.5 warns
-   "module level directive may not be preserved" and drops it in the
-   build (checked). It documents nothing and invites the reader to look
+1. Do not write `"use client"` at the top of files. Vite 8.4.5 drops
+   it in the build, without a warning when `@vitejs/plugin-react` is in the
+   config (checked). It documents nothing and invites the reader to look
    for a server that does not exist.
 2. Do not write `"use server"`. It has no effect without a Server
    Components bundler, and a function the reader believes runs on the

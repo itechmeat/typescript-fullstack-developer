@@ -15,12 +15,14 @@
 #   tests: `verify:fast` (format, lint, type check) and `verify:structure`
 #   when the project has one. The tests are not run through `bun run verify`
 #   here because they are split into shards and merged, which one script
-#   cannot do; the merge job is the test result of the gate.
+#   cannot do; the merge job is the test result of the gate. Vitest does not
+#   notice a missing blob, so that job also fails when a shard did.
 # - Each action is pinned to a full commit hash; the comment names its
 #   release. Raise them together: take the hash of the newest release tag
 #   of the major.
 #
-# SUBJECT: the shard count, the Node version.
+# SUBJECT: the shard count (never more than the number of test files, or
+# every shard fails), the Node version.
 #
 # Reading: references/vitest/ci-and-flaky.md
 
@@ -28,6 +30,7 @@ name: test
 
 on:
   push:
+    # SUBJECT: the default branch of the repository. With a wrong name this run never starts.
     branches: [main]
   pull_request:
 
@@ -90,6 +93,14 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: failures-${{ matrix.shard }}
+          path: .vitest/attachments/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   merge:
     if: ${{ !cancelled() }}
     needs: [test]
@@ -115,7 +126,7 @@ jobs:
           path: .vitest/blob/
           merge-multiple: true
 
-      - run: bun run test --merge-reports --coverage --reporter=default --reporter=junit
+      - run: bun run test --merge-reports --coverage --reporter=default --reporter=github-actions --reporter=junit
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -125,3 +136,6 @@ jobs:
             .vitest/junit/
             coverage/
           include-hidden-files: true
+
+      - if: ${{ !cancelled() && needs.test.result != 'success' }}
+        run: exit 1

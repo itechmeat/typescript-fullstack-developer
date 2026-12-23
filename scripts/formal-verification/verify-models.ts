@@ -11,6 +11,9 @@
  *
  * Expected words: an invariant PASS, its control FAIL, its witness FAIL.
  * A control or a witness that passes is as bad as an invariant that fails.
+ * A deadlock (no execution can take another step) is INCONCLUSIVE: the
+ * checker reports it like a counterexample, whatever the invariant says.
+ * A check without an answer is run once more, unless it ran out of time.
  *
  * Exit codes:
  *   0  every check has its expected word
@@ -18,8 +21,10 @@
  *   2  input error found before the checker started
  *
  * Needs: Quint installed in the project (`@informalsystems/quint` in
- * node_modules) and Java 17 or newer on PATH for the Apalache checker.
+ * node_modules, here or in a folder above) and Java 17 or newer on PATH for the Apalache checker.
  * Checks run one at a time: the checker server uses one fixed port.
+ * A folder with a .qnt file and no checks.json is an input error, unless a
+ * model of another folder imports from it.
  */
 
 import { spawnSync } from "node:child_process";
@@ -34,7 +39,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /** The folder that holds one sub-folder per protocol, unless --dir says otherwise. */
 const DEFAULT_DIR = "verification";
@@ -42,8 +47,9 @@ const DEFAULT_DIR = "verification";
 const DEFAULT_TIMEOUT_SECONDS = 600;
 /** Where a counterexample is saved inside the protocol folder with --save-traces. */
 const TRACES_DIR = "traces";
-/** How many trailing output lines explain an INCONCLUSIVE check. */
-const REASON_LINES = 6;
+/** The server of a finished check holds the port a moment longer; the next check would connect to it and lose it. */
+const PORT_RELEASE_MS = 500;
+const OLDEST_JAVA = 17;
 
 const KINDS = ["invariant", "control", "witness"] as const;
 type Kind = (typeof KINDS)[number];
@@ -215,24 +221,29 @@ function readChecks(protocolDir: string, protocol: string): Check[] {
   return checks;
 }
 
-/** The Quint command line entry of the project, or an input error that says how to install it. */
+/** The Quint command line entry, looked up in node_modules from the root upwards, as an import is. */
 function findQuint(root: string): string {
-  const cli = join(root, "node_modules", "@informalsystems", "quint", "dist", "src", "cli.js");
-  if (!existsSync(cli)) {
-    throw new InputError(
-      `Quint is not installed in ${root}. Run: bun add -d @informalsystems/quint`,
-    );
+  for (let folder = root; ; folder = dirname(folder)) {
+    const cli = join(folder, "node_modules/@informalsystems/quint/dist/src/cli.js");
+    if (existsSync(cli)) return cli;
+    if (dirname(folder) === folder) break;
   }
-  return cli;
+  throw new InputError(
+    `Quint is not installed in ${root} or a folder above. Run: bun add -d @informalsystems/quint`,
+  );
 }
 
 function checkJava(): void {
   const java = spawnSync("java", ["-version"], { encoding: "utf8" });
   if (java.error !== undefined || java.status !== 0) {
     throw new InputError(
-      "Java was not found on PATH. The Apalache checker needs Java 17 or newer.",
+      `Java was not found on PATH. The Apalache checker needs Java ${OLDEST_JAVA} or newer.`,
     );
   }
+  // "17.0.2", "25", and "1.8.0_392" for Java 8.
+  const major = /version "(?:1\.)?(\d+)/.exec(`${java.stderr}${java.stdout}`)?.[1];
+  if (major !== undefined && Number(major) < OLDEST_JAVA)
+    throw new InputError(`Java ${OLDEST_JAVA} or newer is needed, found ${major}`);
 }
 
 /**
@@ -277,31 +288,64 @@ function runCheck(
   args.push(join(protocolDir, check.file));
 
   const started = Date.now();
-  // The same runtime that runs this script runs Quint, so no Node is needed under Bun.
-  const run = spawnSync(process.execPath, args, {
-    // The checker writes its own output folders into the working directory.
-    cwd: workDir,
-    encoding: "utf8",
-    timeout: options.timeoutSeconds * 1000,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const seconds = Math.round((Date.now() - started) / 100) / 10;
-  const output = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
-  const base = { protocol, id: check.id, kind: check.kind, expected, seconds };
-
-  // The exit code alone is not enough: a wrong module or definition name also exits with 1.
-  if (run.status === 0 && output.includes("[ok]")) return { ...base, word: "PASS" };
-  if (run.status === 1 && output.includes("[violation]")) {
-    if (trace === undefined || !existsSync(trace)) return { ...base, word: "FAIL" };
-    stabilizeTrace(trace);
-    return { ...base, word: "FAIL", trace };
+  let word: Word = "INCONCLUSIVE";
+  let reason = "";
+  for (let attempt = 1; attempt <= 2 && word === "INCONCLUSIVE"; attempt++) {
+    Bun.sleepSync(PORT_RELEASE_MS);
+    // The same runtime that runs this script runs Quint, so no Node is needed under Bun.
+    const run = spawnSync(process.execPath, args, {
+      // The checker writes its own output folders into the working directory.
+      cwd: workDir,
+      encoding: "utf8",
+      timeout: options.timeoutSeconds * 1000,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const output = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
+    if (run.error !== undefined) {
+      reason = `the checker did not finish: ${run.error.message}`;
+      break;
+    }
+    if (output.includes("reached a deadlock")) {
+      reason =
+        "reached a deadlock: no execution can take another step before maxSteps. When the protocol may end, add an action that changes nothing";
+      break;
+    }
+    // The exit code alone is not enough: a wrong module or definition name also exits with 1.
+    if (run.status === 0 && output.includes("[ok]")) word = "PASS";
+    else if (run.status === 1 && output.includes("[violation]")) word = "FAIL";
+    else reason = output.trim() || `exit code ${run.status}`;
   }
-  const lines = output.split("\n").filter((line) => line.trim() !== "");
-  const reason =
-    run.error !== undefined
-      ? `the checker did not finish: ${run.error.message}`
-      : lines.slice(-REASON_LINES).join(" | ") || `exit code ${run.status}`;
-  return { ...base, word: "INCONCLUSIVE", reason };
+  const seconds = Math.round((Date.now() - started) / 100) / 10;
+  const base = { protocol, id: check.id, kind: check.kind, expected, seconds, word };
+  if (word === "INCONCLUSIVE") {
+    // The trace of a deadlock is not the trace of a violation.
+    if (trace !== undefined) rmSync(trace, { force: true });
+    return { ...base, reason };
+  }
+  if (word === "PASS" || trace === undefined || !existsSync(trace)) return base;
+  stabilizeTrace(trace);
+  return { ...base, trace };
+}
+
+/** Folders whose models would be left out without a word: no checks.json, or one that lies too deep. */
+function refuseUnlisted(base: string, protocols: readonly string[]): void {
+  const files = readdirSync(base, { recursive: true, encoding: "utf8" })
+    .map((file) => file.split("\\").join("/"))
+    .filter((file) => !/(^|\/)(node_modules|_apalache-out|\.[^/]*)\//.test(file));
+  const deep = files.find((file) => /\/.+\/checks\.json$/.test(file));
+  if (deep !== undefined)
+    throw new InputError(`${deep} is not read: checks.json belongs in ${base}/<protocol>`);
+  const models = files.filter((file) => file.endsWith(".qnt"));
+  for (const model of models) {
+    const folder = model.split("/")[0] ?? model;
+    if (folder === model || protocols.includes(folder)) continue;
+    const isImported = models.some(
+      (other) =>
+        !other.startsWith(`${folder}/`) &&
+        readFileSync(join(base, other), "utf8").includes(`/${folder}/`),
+    );
+    if (!isImported) throw new InputError(`${folder} has no checks.json in ${base}`);
+  }
 }
 
 function protocolsOf(options: Options): string[] {
@@ -316,6 +360,7 @@ function protocolsOf(options: Options): string[] {
       throw new InputError(`${options.only} has no checks.json in ${base}`);
     return [options.only];
   }
+  refuseUnlisted(base, all);
   if (all.length === 0) throw new InputError(`no protocol folder with a checks.json in ${base}`);
   return all;
 }
@@ -354,7 +399,7 @@ function main(): number {
         console.log(
           `${result.word.padEnd(12)} ${protocol}/${check.id} (${check.kind}, ${result.seconds}s) ${verdict}`,
         );
-        if (result.reason !== undefined) console.log(`             ${result.reason}`);
+        if (result.reason !== undefined) console.log(result.reason.replace(/^/gm, " ".repeat(13)));
       }
     }
   }

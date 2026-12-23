@@ -81,7 +81,7 @@ const note = await c.var.facts.measure("db", () => notes.find(noteId));
 ## The route pattern
 
 ```ts
-matchedRoutes(c).findLast((route) => route.method !== "ALL")?.path;
+matchedRoutes(c).find((route) => route.method !== "ALL")?.path;
 ```
 
 1. **`routePath(c)` is wrong in a middleware.** It returns the pattern of
@@ -89,10 +89,14 @@ matchedRoutes(c).findLast((route) => route.method !== "ALL")?.path;
    and reported `/*` for every route (checked, `@hono/otel` 1.4.1).
 2. **It must be read after `next()`.** Before it, the match of the handler is
    there too, but a 404 and a 405 cannot be told apart from a hit.
-3. **No match gives `unmatched`** and the path, cut to 200 characters. Then
-   a broken link can be found. The path of a known route is never written:
-   `/reset/<token>` is an address with a secret in it.
-4. **A route of `app.all()` is not seen,** because middleware has the method
+3. **No match gives `unmatched`,** and a 404 also the path, so that a broken
+   link can be found. `/reset/<token>` is an address with a secret in it, and
+   with a slash too many it is a 404: parts of 16 or more characters with a
+   digit are written as `*`. A 405 has no path.
+4. **The first match is the one that answers,** also with a `*` for the front
+   end at the end. Register middleware with `app.use()`: one registered with
+   `app.get()` is taken for the route.
+5. **A route of `app.all()` is not seen,** because middleware has the method
    `ALL` too. Name the methods: `app.on(["GET", "POST"], path, handler)`.
 
 ## The outcome
@@ -110,7 +114,9 @@ matchedRoutes(c).findLast((route) => route.method !== "ALL")?.path;
 2. **A defect stays a defect.** When the handler threw something else than an
    abort, the outcome is `failed`, also when the client has left.
 3. **504 of the time budget is `failed` without a stack.** Nothing in the
-   code is broken; the number of them is the news.
+   code is broken; the number of them is the news. The limit of one outgoing
+   call is not the signal of the request, so `onError` answers 500 for it:
+   catch it and throw `new ApiError(504, "timeout", ...)`.
 
 ## The request id
 

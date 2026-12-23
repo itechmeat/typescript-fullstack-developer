@@ -1,87 +1,100 @@
 {
-  "$comment": "Options and import paths that Vitest 5.1 no longer honours, read by scripts/vitest/vitest-audit.ts. Each entry was run or read in Vitest 5.1.2. `effect` is what happens when the old form is left in place; `use` is the replacement.",
+  "$comment": "Options and import paths that Vitest 5.1 no longer honours, read by scripts/vitest/vitest-audit.ts. Each entry was run or read in Vitest 5.1.2. `option` is the path of the option under `test`; `projects[].` stands for an inline project; with `value` only that value counts. `since` is the major from which the entry holds: an older project gets an error as a warning and no warning. `effect` is what happens when the old form is left in place; `use` is the replacement.",
   "checkedAgainst": "vitest 5.1.2",
   "configRules": [
     {
       "id": "removed-workspace",
-      "pattern": "\\bworkspace\\s*:",
+      "option": "workspace",
+      "since": 4,
       "severity": "error",
       "effect": "Vitest refuses to start: the option was removed in Vitest 4",
       "use": "test.projects"
     },
     {
       "id": "removed-environment-match-globs",
-      "pattern": "\\benvironmentMatchGlobs\\b",
+      "option": "environmentMatchGlobs",
+      "since": 4,
       "severity": "error",
       "effect": "silently ignored, so every file runs in the default environment",
       "use": "one project per environment in test.projects"
     },
     {
       "id": "removed-pool-match-globs",
-      "pattern": "\\bpoolMatchGlobs\\b",
+      "option": "poolMatchGlobs",
+      "since": 4,
       "severity": "error",
       "effect": "silently ignored, so every file runs in the default pool",
       "use": "one project per pool in test.projects"
     },
     {
       "id": "removed-pool-options",
-      "pattern": "\\bpoolOptions\\b",
+      "option": "poolOptions",
+      "since": 4,
       "severity": "error",
       "effect": "ignored after a DEPRECATED line at startup",
       "use": "the top-level options isolate, maxWorkers and execArgv"
     },
     {
       "id": "removed-min-workers",
-      "pattern": "\\bminWorkers\\b",
+      "option": "minWorkers",
+      "since": 4,
       "severity": "error",
       "effect": "silently ignored",
       "use": "maxWorkers alone"
     },
     {
       "id": "removed-coverage-all",
-      "pattern": "\\ball\\s*:\\s*(true|false)",
+      "option": "coverage.all",
+      "since": 4,
       "severity": "warn",
       "effect": "not an option of coverage any more; the compiler refuses it, the runner ignores it",
       "use": "coverage.include with the source files"
     },
     {
       "id": "removed-sequential",
-      "pattern": "\\bsequential\\s*:",
+      "option": "sequential",
+      "since": 5,
       "severity": "error",
       "effect": "removed in Vitest 5",
       "use": "concurrent: false"
     },
     {
       "id": "deprecated-cache-dir",
-      "pattern": "\\bcache\\s*:\\s*\\{[^}]*\\bdir\\b",
+      "option": "cache.dir",
+      "since": 5,
       "severity": "warn",
       "effect": "no effect, a DEPRECATED line at startup",
       "use": "Vite's cacheDir"
     },
     {
       "id": "deprecated-experimental-fs-module-cache",
-      "pattern": "experimental\\s*:\\s*\\{[^}]*\\bfsModuleCache\\b",
+      "option": "experimental.fsModuleCache",
+      "since": 5,
       "severity": "warn",
       "effect": "works with a DEPRECATED line; the option is stable since Vitest 5 and on by default",
       "use": "the top-level fsModuleCache, or nothing"
     },
     {
       "id": "deprecated-browser-api",
-      "pattern": "browser\\s*:\\s*\\{[^{}]*\\bapi\\s*:",
+      "option": "browser.api",
+      "since": 5,
       "severity": "warn",
       "effect": "no effect since Vitest 5",
       "use": "the top-level api option"
     },
     {
       "id": "deprecated-trace-view-enabled",
-      "pattern": "traceView\\s*:\\s*\\{[^}]*\\benabled\\b",
+      "option": "browser.traceView.enabled",
+      "since": 5,
       "severity": "warn",
       "effect": "deprecated in Vitest 5.1",
       "use": "browser.traceView.mode: 'failure-only' (the default), 'on' or 'off'"
     },
     {
       "id": "redundant-extends-true",
-      "pattern": "\\bextends\\s*:\\s*true\\b",
+      "option": "projects[].extends",
+      "value": "true",
+      "since": 5,
       "severity": "warn",
       "effect": "inline projects inherit the root config by default since Vitest 5",
       "use": "nothing; write extends: false only to stop the inheritance"
@@ -91,54 +104,63 @@
     {
       "id": "removed-entry-coverage",
       "module": "vitest/coverage",
+      "since": 5,
       "severity": "error",
       "use": "vitest/node"
     },
     {
       "id": "removed-entry-reporters",
       "module": "vitest/reporters",
+      "since": 5,
       "severity": "error",
       "use": "vitest/node"
     },
     {
       "id": "removed-entry-environments",
       "module": "vitest/environments",
+      "since": 5,
       "severity": "error",
       "use": "vitest/runtime"
     },
     {
       "id": "removed-entry-snapshot",
       "module": "vitest/snapshot",
+      "since": 5,
       "severity": "error",
       "use": "vitest/runtime"
     },
     {
       "id": "removed-entry-runners",
       "module": "vitest/runners",
+      "since": 5,
       "severity": "error",
       "use": "TestRunner from vitest"
     },
     {
       "id": "removed-entry-suite",
       "module": "vitest/suite",
+      "since": 5,
       "severity": "error",
       "use": "static methods of TestRunner from vitest"
     },
     {
       "id": "removed-entry-mocker",
       "module": "vitest/mocker",
+      "since": 4,
       "severity": "error",
       "use": "the @vitest/mocker package"
     },
     {
       "id": "old-browser-context",
       "module": "@vitest/browser/context",
+      "since": 4,
       "severity": "warn",
       "use": "vitest/browser"
     },
     {
       "id": "community-webdriverio",
       "module": "@vitest/browser-webdriverio",
+      "since": 5,
       "severity": "warn",
       "use": "@vitest/browser-playwright, or the community WebdriverIO provider"
     }

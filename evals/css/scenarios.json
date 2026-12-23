@@ -45,7 +45,7 @@
     "expected_behavior": [
       "Uses scroll-driven animations (animation-timeline: view() and scroll()) inside @media (prefers-reduced-motion: no-preference) and @supports, and says that a 0s duration token would not stop them",
       "Writes the visible state as the base style with keyframes that only have from, so unsupported browsers and reduced motion show the content",
-      "Hides the progress bar where scroll timelines are not supported",
+      "Hides the progress bar where scroll timelines are not supported and where motion is reduced",
       "Runs scripts/css/baseline-check.ts and reports the Baseline status of scroll-driven animations with the date, and runs css-audit.ts",
       "Animates only opacity and translate, never on the first screen or on text being read"
     ]

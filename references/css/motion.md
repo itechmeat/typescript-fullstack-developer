@@ -32,9 +32,9 @@ motion:
    block above stops them all. A literal `300ms` in a module keeps moving;
    `css-audit.ts` reports it (`literal-duration`) and reports a project
    that animates without any reduced-motion block (`reduced-motion-missing`).
-2. **A zero duration does not stop a scroll-driven animation.** Checked: a
-   scroll-linked bar with a `0s` duration jumped to its end state and still
-   followed the scroll. Scroll-driven animations go inside
+2. **A zero duration does not stop a scroll-driven animation.** Checked: with
+   a `0s` duration a `scroll()` bar stood at its end state at every position,
+   and a `view()` reveal still jumped once on entry. Scroll-driven animations go inside
    `@media (prefers-reduced-motion: no-preference)` (below).
 3. **View transitions read the tokens too.** The view-transition
    pseudo-elements inherit custom properties from `:root`: an
@@ -173,8 +173,9 @@ In React it is started by React or by the router:
 3. **Write `animation-timeline` after `animation`**: the shorthand resets the
    timeline.
 4. **A progress indicator must hide where it cannot work**: a bar frozen at
-   zero or full says something false.
-   `@supports not (animation-timeline: scroll()) { .progress { display: none; } }`.
+   zero or full says something false. `.progress { display: none; }` is the
+   base; `display: block` stands with the animation inside the motion query and
+   `@supports (animation-timeline: scroll())`.
 5. **Never on the text being read and never on the first screen**: content
    that moves while it is read, or that waits for a scroll to appear, costs
    more than it gives.

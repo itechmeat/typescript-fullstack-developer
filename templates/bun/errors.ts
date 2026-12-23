@@ -83,7 +83,11 @@ export function toErrorResponse(error: unknown): Response {
 export async function readJson(request: Request): Promise<unknown> {
   try {
     return await request.json();
-  } catch {
-    throw badRequest("The body must be JSON");
+  } catch (error) {
+    // A client that left counts as a bad request; anything else is a fault of the server.
+    if (error instanceof SyntaxError || request.signal.aborted) {
+      throw badRequest("The body must be JSON");
+    }
+    throw error;
   }
 }

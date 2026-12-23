@@ -115,7 +115,7 @@ usage with `--help`; exit 2 means an input error):
 
 | Script | Does | Exit codes |
 | --- | --- | --- |
-| `scripts/bun/audit-project.ts` | Lists every place where a project breaks a rule of this topic: lockfiles, scripts, Bun types, `bunfig.toml`, CI, Dockerfiles, version pinning | 0 no error, 1 errors (or any finding with `--strict`) |
+| `scripts/bun/audit-project.ts` | Lists every place where a project breaks a rule of this topic: lockfiles, scripts, Bun types, `bunfig.toml`, GitHub Actions, Dockerfiles, version pinning; its header names what it does not read | 0 no error, 1 errors (or any finding with `--strict`) |
 | `scripts/bun/builtin-scan.ts` | Lists dependencies, and with `--imports` imported packages, that a Bun built-in replaces | 0 none, 1 found |
 | `scripts/bun/env-files.ts` | Shows which `.env` files load for a `NODE_ENV` and which file wins for each key, without printing values | 0 no warning, 1 warnings |
 

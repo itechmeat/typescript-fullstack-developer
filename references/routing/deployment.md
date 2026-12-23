@@ -27,7 +27,7 @@ The fallback is for pages only:
 | --- | --- | --- |
 | `/subjects/s1` | `index.html`, 200 | |
 | `/api/unknown` | 404 as JSON | HTML with 200: `fetch` fails at the first `<` |
-| `/assets/old-chunk.js` | 404 | HTML with 200: "wrong MIME type", and the reload after a deploy does not start |
+| `/assets/old-chunk.js` | 404 | HTML with 200: the browser reports a "wrong MIME type" in place of a missing file |
 
 Vite does the fallback in development and in `vite preview`, so a missing
 fallback shows only on the real server. `vite preview` also answers a missing
@@ -77,7 +77,9 @@ For an app at `https://example.com/app/`:
    it and leave the app.
 5. The API is at `/api` whatever the base is. Do not build its address from
    `BASE_URL`.
-6. The fallback of the server is for `/app/*`.
+6. The fallback of the server is for `/app/*`, and the files in `dist` have no
+   `app` folder. Take the prefix off, or each asset is a 404 (run):
+   `serveStatic({ root: "./dist", rewriteRequestPath: (path) => path.replace(/^\/app/, "") })`.
 
 ## Caching
 
@@ -100,7 +102,8 @@ bun <skill>/scripts/routing/fallback-check.ts http://127.0.0.1:3000 --base /app/
 ```
 
 It asks for the index, a deep address, a missing asset and an unknown API
-path, and exits 1 when one of the answers is wrong.
+path, and exits 1 when one of the answers is wrong. Pass `--no-api` when the
+API has another origin.
 
 ## Mistakes agents make
 

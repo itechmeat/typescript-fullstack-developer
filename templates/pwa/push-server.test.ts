@@ -79,7 +79,7 @@ beforeAll(() => {
         body: Buffer.from(await request.arrayBuffer()),
       });
       if (path === "/moved") return Response.redirect("/internal", 307);
-      return new Response(null, { status: path === "/gone" ? 410 : 201 });
+      return new Response(null, { status: /^\/\d+$/.test(path) ? Number(path.slice(1)) : 201 });
     },
   });
 });
@@ -100,7 +100,7 @@ test("a message reaches the push service encrypted, signed and with a TTL", asyn
     vapid,
     { send },
   );
-  expect(report).toEqual({ delivered: 1, removed: 0, retryLater: 0 });
+  expect(report).toEqual({ delivered: 1, removed: 0, retryLater: 0, refused: 0 });
   const request = received.find((r) => r.path === "/ok");
   expect(request?.headers.get("content-encoding")).toBe("aes128gcm");
   expect(request?.headers.get("ttl")).toBe(String(24 * 60 * 60));
@@ -114,15 +114,49 @@ test("a message reaches the push service encrypted, signed and with a TTL", asyn
   });
 });
 
-test("a subscription the push service reports gone is deleted", async () => {
+test("gone subscriptions are deleted, and only what can change is tried again", async () => {
+  const keys = browserKeys();
+  const store = createMemorySubscriptionStore();
+  for (const status of [404, 410, 403, 413, 429, 503])
+    await store.upsert("u1", {
+      endpoint: `${SERVICE}/${status}`,
+      keys: { p256dh: keys.p256dh, auth: keys.authText },
+    });
+  const report = await sendToUser(store, "u1", message, vapid, { send });
+  expect(report).toEqual({ delivered: 0, removed: 2, retryLater: 2, refused: 2 });
+  expect((await store.forUser("u1")).length).toBe(4);
+});
+
+test("a key that is no point on the curve is not stored and stops nobody else", async () => {
+  const keys = browserKeys();
+  const store = createMemorySubscriptionStore();
+  const good = { p256dh: keys.p256dh, auth: keys.authText };
+  const bad = { endpoint: `${SERVICE}/bad`, keys: { ...good, p256dh: "A".repeat(87) } };
+  expect(PushSubscriptionSchema.safeParse(bad).success).toBe(false);
+  await store.upsert("u1", bad);
+  await store.upsert("u1", { endpoint: `${SERVICE}/ok`, keys: good });
+  const report = await sendToUser(store, "u1", message, vapid, { send });
+  expect(report).toMatchObject({ delivered: 1, removed: 1 });
+});
+
+test("different tags get different topics, and a request has a time limit", async () => {
   const keys = browserKeys();
   const store = createMemorySubscriptionStore();
   await store.upsert("u1", {
-    endpoint: `${SERVICE}/gone`,
+    endpoint: `${SERVICE}/ok`,
     keys: { p256dh: keys.p256dh, auth: keys.authText },
   });
-  expect((await sendToUser(store, "u1", message, vapid, { send })).removed).toBe(1);
-  expect(await store.forUser("u1")).toEqual([]);
+  const topics = new Set<string | null>();
+  const tags = ["chat:1:23", "chat:12:3", "\u6D88\u606F", "\u0437\u0430\u043A\u0430\u0437"];
+  for (const tag of tags)
+    await sendToUser(store, "u1", { ...message, tag }, vapid, {
+      send: async (_url, init) => {
+        topics.add(new Headers(init.headers).get("topic"));
+        expect(init.signal).toBeInstanceOf(AbortSignal);
+        return new Response(null, { status: 201 });
+      },
+    });
+  expect(topics.size).toBe(tags.length);
 });
 
 test("only a known push service is called, and it cannot send the request on", async () => {
@@ -136,7 +170,7 @@ test("only a known push service is called, and it cannot send the request on", a
   await add(`${SERVICE}/ok`);
   received.length = 0;
   const report = await sendToUser(store, "u1", message, vapid, { send });
-  expect(report).toEqual({ delivered: 1, removed: 1, retryLater: 1 });
+  expect(report).toEqual({ delivered: 1, removed: 1, retryLater: 1, refused: 0 });
   expect(received.map((r) => r.path)).toEqual(["/moved", "/ok"]);
 });
 

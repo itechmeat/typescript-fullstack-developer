@@ -26,6 +26,8 @@
  *    does not record how a session was made, lets the client decide whether
  *    a new password ends the other sessions, and answers a sign-out with 200
  *    when the session was not deleted (session-guards.ts).
+ * 9. `onAPIError.throw`: by default the library prints refusals and unexpected
+ *    errors straight to the console, past `log`.
  *
  * Mail is handed over without waiting: the answer for a known address must
  * not be slower than for an unknown one. It is best effort
@@ -33,7 +35,7 @@
  *
  * SUBJECT: the name of the app, the providers, the plugins in use.
  * Reading: references/auth/overview.md, references/auth/sessions.md
- * Checked against better-auth 1.7.31 on Bun 1.5.0.
+ * Checked against better-auth 1.7.32 on Bun 1.5.0.
  */
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
@@ -101,6 +103,8 @@ export function createAuth(deps: AuthDeps) {
     baseURL: config.origin,
     basePath: "/api/auth",
     logger: libraryLogger(log),
+    // An unexpected error reaches `onError` of the app.
+    onAPIError: { throw: true },
     secrets: config.secrets,
     trustedOrigins: config.trustedOrigins,
     database: drizzleAdapter(db, { provider: "sqlite", schema }),

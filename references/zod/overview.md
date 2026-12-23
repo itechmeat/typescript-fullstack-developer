@@ -56,7 +56,7 @@ own.
 5. **No `z.coerce` on text you can parse exactly.** `z.coerce.number()`
    reads `""` as `0`, `z.coerce.boolean()` reads `"false"` as `true`.
    Use `z.stringbool()` and a pipe from a checked string. The one exception is a
-   query number with a minimum of 1.
+   query number with `.int()` and a minimum of 1.
    [coercion-and-defaults.md](coercion-and-defaults.md).
 6. **Refinements and transforms never throw.** A thrown error escapes
    `safeParse` and becomes a 500. Report a problem as an issue.
@@ -103,6 +103,6 @@ minor version.
 | `templates/zod/contract.ts` | A contract module shared by server and client, with a codec, a brand and a `z.toZod` proof; test `templates/zod/contract.test.ts` |
 | `templates/zod/stored.ts` | Versioned stored documents with an upgrade chain; test `templates/zod/stored.test.ts` |
 | `templates/zod/model-output.ts` | One schema for the JSON Schema sent to a model and the parse of its answer; test `templates/zod/model-output.test.ts` |
-| `scripts/zod/border-scan.ts` | Lists outside data typed by a cast, environment reads outside the env module, coercion traps, `reportInput`, schemas built per call |
+| `scripts/zod/border-scan.ts` | Lists outside data typed by a cast, environment reads outside the env module, `z.coerce.boolean()` (no other coercion), `reportInput`, schemas built per call |
 | `scripts/zod/legacy-scan.ts` | Lists removed, deprecated and legacy Zod API; rules in `assets/zod/legacy-api.json` |
 | `scripts/zod/contract-diff.ts` | Saves the wire form of exported schemas and reports changes that break old data or old readers |

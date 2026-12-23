@@ -5,7 +5,8 @@
  *   port 0 and stop it.
  * - The block under `import.meta.main` runs only when this file is the
  *   entry: it reads the environment and drains requests on SIGTERM, which
- *   Bun does not do by itself.
+ *   Bun does not do by itself. What is still open after the deadline, such as
+ *   an event stream or a WebSocket, is cut.
  * - Production mode is the default. Do not start a deployed server with
  *   --hot or --watch (references/bun/http-server.md).
  *
@@ -26,6 +27,10 @@ export interface ServerOptions {
   readonly store?: NoteStore;
 }
 
+const unknownApi = (): never => {
+  throw notFound();
+};
+
 export function startServer(options: ServerOptions): Server<undefined> {
   const store = options.store ?? createMemoryNoteStore();
   return Bun.serve({
@@ -37,9 +42,8 @@ export function startServer(options: ServerOptions): Server<undefined> {
       ...noteRoutes(store),
       // --------------------------------------------------------------------------
       // Unknown API paths answer JSON 404 instead of the page below.
-      "/api/*": () => {
-        throw notFound();
-      },
+      "/api": unknownApi,
+      "/api/*": unknownApi,
       // The page and its scripts, bundled by Bun; also the fallback of a single-page app.
       "/*": index,
     },
@@ -54,9 +58,13 @@ if (import.meta.main) {
     `listening on ${server.url.href} (${server.development ? "development" : "production"})`,
   );
 
+  // Keep the deadline below the stop timeout of the platform (docker stop: 10 s).
+  const drainMs = 8000;
   // The handler returns nothing: `process.on` drops a returned promise and its rejection.
   const shutdown = (): void => {
-    void server.stop().then(() => process.exit(0));
+    void Promise.race([server.stop(), Bun.sleep(drainMs)])
+      .then(() => server.stop(true))
+      .then(() => process.exit(0));
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

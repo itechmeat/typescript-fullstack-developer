@@ -64,8 +64,9 @@ with generated input.
    words (`pin`, `otp`, `auth`) must be the whole key; otherwise `shipping`
    and `author` would vanish.
 2. **By shape, inside every text.** Bearer and basic credentials, JWTs,
-   private keys, the password in `scheme://user:password@host`, secret query
-   parameters, common key prefixes, email addresses.
+   private keys, the password in `scheme://user:password@host` (also with a
+   raw `@` or `/` in it), secret query parameters, common key prefixes, email
+   addresses. The name of the event goes through the same filter.
 3. **Class instances become their name.** `[Request]`, `[Client]`. A URL and
    a date print as text.
 4. **`null` and `undefined` stay visible** under a secret name. "The key was
@@ -79,8 +80,8 @@ with generated input.
    causes, and by its text when somebody copied the message into another
    one. What stays: type, code, constraint, the frames of the stack. The
    same holds for what the driver threw below it.
-7. **It never throws.** A cycle, a BigInt and a getter that throws become
-   something printable. An exception in the logger would turn a handled
+7. **It never throws.** A cycle, a BigInt, a getter and a proxy that throw
+   become something printable. An exception in the logger would turn a handled
    error into an unhandled one.
 
 ## The laws
@@ -106,8 +107,9 @@ one that prints `{}`.
 4. A new pattern must be linear: bounded repetition, no two neighbours that
    match the same characters. The test for hostile text shows a slow one.
    This code runs on input of strangers.
-5. Add the name to `secretNames` in a copy of `scan-rules.json` and pass it
-   with `--rules`, so that both scripts know it.
+5. Add the name to `secretNames`, or a short one to `secretWholeNames`, in a
+   copy of `scan-rules.json` and pass it with `--rules`, so that both scripts
+   know it.
 
 ## The other ways out
 

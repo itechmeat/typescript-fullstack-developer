@@ -51,7 +51,10 @@ One command per public operation:
 
 ```ts
 class GetCommand implements fc.Command<Model, Cache> {
-  constructor(readonly key: string) {}
+  readonly key: string;
+  constructor(key: string) {
+    this.key = key;
+  }
   check = () => true;
   run(model: Model, real: Cache): void {
     const expected = model.entries.find(([present]) => present === this.key)?.[1];
@@ -98,9 +101,9 @@ generator reach them:
 
 - **Small value spaces.** Three keys, capacity one or two. Collisions and
   evictions then happen in almost every run.
-- **Enough commands.** The default size gives about ten commands per
-  sequence. Many bugs need more: fill, touch, overflow, read. Ask for
-  `{ size: "medium" }` or larger.
+- **Enough commands.** The default size gives at most ten commands per
+  sequence, about five on average. Many bugs need more: fill, touch,
+  overflow, read. Ask for `{ size: "medium" }` or larger.
 - **Small configuration.** Generate the configuration too (capacity,
   limits), within a small range.
 - **The seeded fault decides.** When the fault survives, the sequences are
@@ -166,8 +169,8 @@ Counterexample: [schedulerFor()`
 ```
 
 Read it as a story: the second request was answered first, then the first
-one, and the old answer stayed on the screen. Then write that order as a
-named example test, so it stays covered whatever the seed.
+one, and the old answer stayed on the screen. Then keep that order as an
+example, so it stays covered whatever the seed.
 `fc.schedulerFor([2, 1])` builds a scheduler that releases the tasks in
 exactly that order.
 

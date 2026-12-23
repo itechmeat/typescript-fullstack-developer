@@ -1,7 +1,8 @@
 /**
  * Template: the page of a user's own sign-in methods, behind the guard of
- * the topic `routing`. After copying it, start Vite or build once: the
- * router plugin adds it to `src/routeTree.gen.ts`.
+ * the topic `routing`. After copying it, start Vite or run `bunx vite build`
+ * once: the router plugin adds it to `src/routeTree.gen.ts`. `bun run build`
+ * does not get there, because its type check needs the new tree first.
  *
  * SUBJECT: the page. Reading: references/auth/passkeys-and-two-factor.md
  */

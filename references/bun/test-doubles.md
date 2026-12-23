@@ -42,7 +42,7 @@ What each call undoes, observed in 1.5:
 | `m.mockReset()` on a `bun:test` spy | Cleared | Returns `undefined`, does not call through | Still mocked |
 | `m.mockReset()` on `vi.fn(impl)` or `vi.spyOn` | Cleared | Back to `impl` or the original | - |
 | `m.mockRestore()` on a spy | - | - | **Original restored** |
-| `mock.restore()` | **Kept** | Kept on plain mocks | All spies restored |
+| `mock.restore()` | **Kept** on plain mocks, cleared on spies | Kept on plain mocks | All spies restored |
 | `mock.clearAllMocks()` | Cleared | Kept | Still mocked |
 
 1. **Restore spies in `afterEach`** with `mock.restore()`, or set
@@ -67,7 +67,9 @@ What each call undoes, observed in 1.5:
    preload. Hoisted factories cannot use variables of the file; use
    `vi.hoisted()`.
 3. **`mock.restore()` does not undo a module mock.** Use `vi.unmock`,
-   `jest.unmock`, or let the file end.
+   `jest.unmock`, or let the file end. After a hoisted `vi.mock` or
+   `jest.mock`, unmock affects only a later `await import()`: bindings
+   already imported stay mocked.
 4. **Module mocks are removed when the file ends in 1.5**, in every mode:
    the next file gets the real module. Advice to "always use `--isolate`
    because `mock.module` leaks" is outdated. What still leaks:
@@ -77,12 +79,14 @@ What each call undoes, observed in 1.5:
    3. State written into a mock that lives in a preload persists between
       files (fresh per file only with `--isolate`).
 5. `vi.mock("pkg")` mocks only for the project's own code; code inside
-   `node_modules` still gets the real package. `mock.module` and
-   `jest.mock` mock for every importer.
+   `node_modules` still gets the real package. `jest.mock` mocks
+   for every importer; `mock.module` too, except a CommonJS package that
+   loaded the module before the call: use a preload for that.
 6. Partial mocks: the factory gets `importOriginal`; `vi.importActual()`
    and `jest.requireActual()` also work.
-7. A missing export in the mock gives `undefined` with `mock.module`, and
-   an error naming it with `vi.mock`.
+7. **An export missing in the factory of `mock.module` keeps the real
+   implementation** when the module was already loaded (a static import), and
+   is `undefined` when it was not. With `vi.mock` it is an error naming it.
 
 ## Fake timers and system time
 
@@ -113,7 +117,8 @@ What each call undoes, observed in 1.5:
 2. `bun test -u` (`--update-snapshots`) rewrites mismatches and adds new
    ones. **Never combine `-u` with `-t` or a file filter that runs only
    part of a file**: Bun keeps only the entries of the tests that ran and
-   deletes the others from that `.snap` file, and the next full run fails.
+   deletes the others from that `.snap` file, and the next full run
+   fails under `CI` and elsewhere records the current output as new.
 3. Under `CI` a new snapshot fails the test ([testing-in-ci.md](testing-in-ci.md)).
    An empty `.snap` file is still created: do not commit it alone.
 4. Review a snapshot diff like code. An update accepted without reading it
@@ -137,8 +142,9 @@ What each call undoes, observed in 1.5:
    `expect.extend(matchers)` from `@testing-library/jest-dom/matchers` and
    a cleanup in `afterEach`. Type them with `declare module "bun:test" {
    interface Matchers<T> extends TestingLibraryMatchers<...> {} }`.
-4. happy-dom and jsdom lack `matchMedia`, `ResizeObserver` and
-   `scrollIntoView`. Stub them in the preload when a component needs them.
+4. jsdom lacks `ResizeObserver` and `scrollIntoView` (31.3); happy-dom 21
+   has them. Stub in the preload only what is missing
+   (`globalThis.X ??= ...`).
 5. Type DOM globals with `/// <reference lib="dom" />` in the DOM test
    files. It brings DOM types into every file checked with them, which
    matters only when server code uses Bun-only options that DOM hides
@@ -151,7 +157,7 @@ What each call undoes, observed in 1.5:
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Mocked module's side effects still ran | `mock.module` after a static import | Hoisted `vi.mock`/`jest.mock`, or a preload |
-| Module mock survives `mock.restore()` | Restore does not touch module mocks | `vi.unmock`, or let the file end |
+| Module mock survives `mock.restore()` | Restore does not touch module mocks | `vi.unmock` with a new `import()`, or let the file end |
 | A mock returns `undefined` after reset | `mockReset` removed the implementation | Set it again, or use `mockClear` |
 | Spy still active in the next test | Not restored | `mock.restore()` in `afterEach` or `restoreMocks = true` |
 | Timer never fires after `advanceTimersByTime` | Scheduled after an `await` | `advanceTimersByTimeAsync` |

@@ -12,6 +12,7 @@
   ],
   "launchClientModes": ["auto", "focus-existing", "navigate-existing", "navigate-new"],
   "iconPurposes": ["any", "maskable", "monochrome"],
+  "installIconSide": 144,
   "requiredAnyIconSizes": [192, 512],
   "screenshot": {
     "minSide": 320,

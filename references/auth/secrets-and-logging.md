@@ -2,7 +2,7 @@
 
 Read this when setting up the environment of an API with authentication,
 changing a secret, or deciding what goes into the log. Behaviour was run on
-Better Auth 1.7.31.
+Better Auth 1.7.32.
 
 ## Contents
 
@@ -68,7 +68,7 @@ result.
 | Event | Why |
 | --- | --- |
 | Sign-in failed, with the code | Guessing shows as a curve |
-| Session created and ended | "Was somebody in my account?" |
+| Session created and ended | "Was somebody in my account?" With a second factor the right password alone writes both at once: nobody was in |
 | Account created, address verified | The start of the story of an account |
 | Password reset, factor added or removed | Steps of a takeover |
 | Sign-up for an address that exists | Somebody collects addresses |
@@ -110,9 +110,12 @@ It writes to the console by itself, for example `Invalid password` for a
 wrong one. A failed callback of a provider writes the received `state` with a
 stack (checked). `libraryLogger` in `auth-events.ts` is the option `logger`
 that sends these lines through the same log as `auth.library`: the message,
-and a thrown error if there is one. Everything else the library passes is
-dropped. A line without a thrown error is a warning, because the library also
-calls a wrong password an error.
+and a thrown error if there is one. Every other argument is dropped. The error
+itself can hold the `state` in `details`, and `console` prints it: a log for real
+users writes only type, message and stack. `onAPIError: { throw: true }` keeps the
+router of the library from printing refusals and unexpected errors past that log;
+the latter reach `onError` of the application (checked). A line without a thrown
+error is a warning, because the library also calls a wrong password an error.
 
 ## Reading the log
 
@@ -123,8 +126,10 @@ network, a reset followed by a new factor.
 ## After a leak
 
 1. **The secret:** a new one at once, without the old version. All sessions
-   end. Data encrypted with the old one must be made anew: users set up the
-   authenticator app again.
+   end. Data encrypted with the old one must be made anew: in the same step delete
+   the rows of `two_factor` and set `two_factor_enabled` to false. Otherwise the
+   sign-in asks for a code that nobody can check, and these users are locked out
+   (checked). They set up the authenticator app again.
 2. **The database:** end all sessions, ask for new passwords, tell the
    users. The table holds the raw session tokens. Without the secret they are
    no valid cookies, but a server with the plain `bearer()` plugin accepts

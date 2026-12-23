@@ -50,9 +50,10 @@ const codeOf = (failure: unknown): string => {
   );
 };
 
-/** PostgreSQL has a field for it. SQLite names the constraint, or the columns, in its message. */
+/** PostgreSQL has a field for it, which postgres.js calls `constraint_name`. SQLite names the constraint, or the columns, in its message. */
 const constraintOf = (failure: unknown): string | undefined =>
   field(failure, "constraint") ??
+  field(failure, "constraint_name") ??
   /^(?:UNIQUE|CHECK|NOT NULL) constraint failed: ([\w., ]{1,200})$/.exec(
     field(failure, "message") ?? "",
   )?.[1];
@@ -62,7 +63,9 @@ export function toSafeError(thrown: unknown, operation: string): unknown {
   if (thrown instanceof DrizzleQueryError) {
     return new DatabaseError(operation, codeOf(thrown.cause), constraintOf(thrown.cause));
   }
-  if (thrown instanceof SQLiteError) {
+  // Drizzle wraps the error of a statement, not that of COMMIT (a deferred constraint, a
+  // serialization failure): it is the error of the PostgreSQL driver, which has a severity.
+  if (thrown instanceof SQLiteError || field(thrown, "severity") !== undefined) {
     return new DatabaseError(operation, codeOf(thrown), constraintOf(thrown));
   }
   return thrown;

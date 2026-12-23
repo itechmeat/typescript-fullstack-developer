@@ -8,8 +8,9 @@
  * SUBJECT: add the refusals of the plugins you use.
  * Reading: references/auth/testing.md
  */
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
+import { sql } from "drizzle-orm";
 import * as z from "zod";
 
 import { libraryLogger } from "./auth-events.ts";
@@ -191,6 +192,25 @@ test("the log names what happened and holds no address, password or token", asyn
   const text = JSON.stringify(fixture.lines);
   for (const secret of [ada.email, ada.password, cookie.split("=")[1] ?? ""])
     expect(text).not.toContain(secret);
+});
+
+test("the headers and the limit of the body stand in front of the library", async () => {
+  const tooLong = { ...ada, name: "x".repeat(1024 * 1024) };
+  const response = await fixture.post("/api/auth/sign-up/email", tooLong);
+  expect(response.status).toBe(413);
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+test("an unexpected error of the library reaches the error handler of the app", async () => {
+  const printed = spyOn(console, "error").mockImplementation(() => {});
+  fixture.db.run(sql`ALTER TABLE user RENAME TO away`);
+  const response = await signIn();
+  const lines = printed.mock.calls.map(([line]) => String(line));
+  printed.mockRestore();
+  expect(response.status).toBe(500);
+  expect(await response.json()).toMatchObject({ error: { code: "internal" } });
+  // The library prints nothing. `onError` prints a line of its own until the request event replaces it.
+  expect(lines.filter((line) => !line.startsWith("unhandled error on"))).toEqual([]);
 });
 
 test("a mail that fails leaves its cause in the log and the answer as it was", async () => {

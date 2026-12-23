@@ -21,22 +21,25 @@
  *
  * Class names are the local classes of the module: every `.name` in a rule
  * selector or an @scope prelude, outside :global(...). Names are kept as
- * written (Vite's default; no camel-case conversion).
+ * written, escapes decoded (Vite's default; no camel-case conversion). A
+ * declaration matches when it has the same names; its layout, quotes and
+ * line ends are the formatter's.
  *
  * Exit codes:
  *   0  every declaration file exists and matches its module (or --write
  *      wrote the ones that did not)
  *   1  without --write: at least one declaration file is missing or stale
  *      (each is listed)
- *   2  input error: a missing path, no *.module.css file, a bad argument
+ *   2  input error: a missing or unreadable path, no *.module.css file, a
+ *      file that cannot be written, a bad argument
  *
  * Needs only Bun. It changes files only with --write.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 
-import { collectFiles, parse } from "./css-source.ts";
+import { collectFiles, InputError, messageOf, parse, readText } from "./css-source.ts";
 
 const USAGE = `Usage: bun module-types.ts [paths...] [--write] [--json]
 
@@ -51,10 +54,19 @@ Examples:
 
 Exit codes: 0 all current (or written), 1 missing or stale without --write, 2 input error.`;
 
-class InputError extends Error {}
+/** `md\\:x` is the class `md:x`, and `\\31 0` is `10`. */
+function unescape(name: string): string {
+  return name.replace(/\\(?:([0-9a-f]{1,6})\s?|([\s\S]))/gi, (_, hex?: string, char?: string) => {
+    const code = Number.parseInt(hex ?? "0", 16);
+    return char ?? (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd");
+  });
+}
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** The names a declaration file lists, whatever its quotes and line ends. */
+function declaredNames(text: string): string[] {
+  return [...text.matchAll(/\breadonly\s+(?:(["'])((?:[^\\\n]|\\.)*?)\1|([\w$]+))\s*:\s*string\b/g)]
+    .map((match) => match[3] ?? (match[2] ?? "").replace(/\\(.)/g, "$1"))
+    .toSorted();
 }
 
 /** The local class names of a CSS Module, sorted and without repeats. */
@@ -65,10 +77,17 @@ export function classNames(source: string): string[] {
     const isRule = block.kind === "rule";
     const isScope = block.kind === "at" && block.atName === "scope";
     if (!isRule && !isScope) continue;
-    const local = block.prelude
-      .replace(/:global\((?:[^()]|\([^()]*\))*\)/g, "")
-      .replace(/:global\s+[^,{]*/g, "");
-    for (const match of local.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) names.add(match[1] ?? "");
+    // Blanked, not cut: a name is read from the source at the same offset.
+    const local = block.prelude.replace(
+      /:global\((?:[^()]|\([^()]*\))*\)|:global\s+[^,{]*/g,
+      (hidden) => " ".repeat(hidden.length),
+    );
+    for (const match of local.matchAll(
+      /\.((?:--|-?(?:[_a-zA-Z]|[\u0080-\uffff]))(?:[-\w]|[\u0080-\uffff])*)/g,
+    )) {
+      const start = block.offset + match.index + 1;
+      names.add(unescape(source.slice(start, start + (match[1] ?? "").length)));
+    }
   }
   names.delete("");
   return [...names].toSorted();
@@ -102,23 +121,25 @@ function main(argv: readonly string[]): number {
     else paths.push(resolve(arg));
   }
   if (paths.length === 0) paths.push(resolve("src"));
-  let modules: string[];
-  try {
-    modules = collectFiles(paths, [".module.css"]);
-  } catch (error) {
-    throw new InputError(messageOf(error));
-  }
+  const modules = collectFiles(paths, [".module.css"]);
   if (modules.length === 0) throw new InputError("no *.module.css file to check");
 
   const results = modules.map((path) => {
     const target = path.replace(/\.module\.css$/, ".module.d.css.ts");
-    const expected = declarationFor(basename(path), classNames(readFileSync(path, "utf8")));
-    const state = !existsSync(target)
-      ? "missing"
-      : readFileSync(target, "utf8") === expected
-        ? "current"
-        : "stale";
-    if (write && state !== "current") writeFileSync(target, expected);
+    const names = classNames(readText(path));
+    const text = existsSync(target) ? readText(target) : undefined;
+    const isCurrent =
+      text !== undefined &&
+      /\bexport default\b/.test(text) &&
+      JSON.stringify(declaredNames(text)) === JSON.stringify(names);
+    const state = text === undefined ? "missing" : isCurrent ? "current" : "stale";
+    if (write && state !== "current") {
+      try {
+        writeFileSync(target, declarationFor(basename(path), names));
+      } catch (error) {
+        throw new InputError(`cannot write ${target}: ${messageOf(error)}`);
+      }
+    }
     return {
       module: relative(process.cwd(), path),
       declaration: relative(process.cwd(), target),

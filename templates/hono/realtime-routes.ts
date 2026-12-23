@@ -7,10 +7,12 @@
  *   comment line goes out more often than Bun's `idleTimeout` (10 s by
  *   default), which otherwise closes a quiet stream.
  * - An error thrown inside a stream callback never reaches `app.onError`:
- *   the status line is already sent. Catch it in the third argument and
- *   send a last event the client understands.
+ *   the status line is already sent. Catch it inside the callback and send a
+ *   last event the client understands. The third argument of `streamSSE` is
+ *   no place for it: Hono then sends `error.message` to the browser.
  * - WebSocket: `upgradeWebSocket` from `@hono/bun` needs the `websocket`
- *   handler of the same package in `Bun.serve` (see server.ts). Keep
+ *   handler of the same package in `Bun.serve` (see server.ts). An open
+ *   socket blocks the drain like a stream, so `shutdown` closes it. Keep
  *   header-changing middleware such as CORS off the upgrade route.
  *
  * How to adapt: edit the SUBJECT block (the events and the messages).
@@ -26,7 +28,7 @@ export interface RealtimeOptions {
   readonly tickMs?: number;
   /** Time between two keep-alive comments; below Bun's idleTimeout. */
   readonly heartbeatMs?: number;
-  /** Fires when the server begins to stop; open streams end so the drain can finish. */
+  /** Fires when the server begins to stop; streams and sockets end so the drain can finish. */
   readonly shutdown?: AbortSignal;
 }
 
@@ -42,9 +44,10 @@ export function realtimeRoutes(options: RealtimeOptions = {}) {
         try {
           // A reconnecting browser sends the id of the last event it saw.
           let id = Number(c.req.header("Last-Event-ID") ?? 0) || 0;
+          // Not Date.now(): a clock that is set back would silence the stream.
           let nextTick = 0;
           while (!stream.aborted && !shutdown.aborted) {
-            if (Date.now() >= nextTick) {
+            if (performance.now() >= nextTick) {
               // SUBJECT: what one event carries ------------------------------
               await stream.writeSSE({
                 id: String(++id),
@@ -52,11 +55,11 @@ export function realtimeRoutes(options: RealtimeOptions = {}) {
                 data: JSON.stringify({ at: new Date().toISOString() }),
               });
               // ---------------------------------------------------------------
-              nextTick = Date.now() + tickMs;
+              nextTick = performance.now() + tickMs;
             } else {
               await stream.write(": keep-alive\n\n");
             }
-            await stream.sleep(Math.min(heartbeatMs, Math.max(0, nextTick - Date.now())));
+            await stream.sleep(Math.min(heartbeatMs, Math.max(0, nextTick - performance.now())));
           }
         } catch (error) {
           console.error("event stream failed", error);
@@ -69,16 +72,28 @@ export function realtimeRoutes(options: RealtimeOptions = {}) {
     )
     .get(
       "/echo",
-      upgradeWebSocket(() => ({
-        // SUBJECT: the messages ------------------------------------------------
-        onMessage(event, ws) {
-          if (typeof event.data !== "string" || event.data.length > 4096) {
-            ws.close(1009, "message too big or not text");
-            return;
-          }
-          ws.send(`echo:${event.data}`);
-        },
-        // ---------------------------------------------------------------------
-      })),
+      upgradeWebSocket(() => {
+        let leave: (() => void) | undefined;
+        return {
+          onOpen(_event, ws) {
+            leave = () => ws.close(1001, "server stops");
+            // An aborted signal fires no event: a socket that opens during the stop closes here.
+            if (shutdown.aborted) leave();
+            else shutdown.addEventListener("abort", leave, { once: true });
+          },
+          onClose() {
+            if (leave !== undefined) shutdown.removeEventListener("abort", leave);
+          },
+          // SUBJECT: the messages ----------------------------------------------
+          onMessage(event, ws) {
+            if (typeof event.data !== "string" || event.data.length > 4096) {
+              ws.close(1009, "message too big or not text");
+              return;
+            }
+            ws.send(`echo:${event.data}`);
+          },
+          // -------------------------------------------------------------------
+        };
+      }),
     );
 }

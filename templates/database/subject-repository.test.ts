@@ -7,11 +7,12 @@
  *   R2  law: for every set of invoices of an account and every page size,
  *       walking the pages returns each invoice exactly once, newest first,
  *       also when several share one creation time.
- *   R3  a save of a copy that is no longer current is refused, and the
- *       current copy saves.
+ *   R3  a save writes every field and line of the current copy; a copy that
+ *       is no longer current, a number in use and an invoice of another
+ *       account are refused.
  *   R4  the database itself refuses a row the types would let through:
- *       a status outside the closed set, a negative amount, a date that
- *       does not exist. Constraints are the first line of the invariants.
+ *       a status outside the closed set, an amount that is negative or no
+ *       integer, a date that does not exist. Constraints are the first line of the invariants.
  * Each law runs once on the real repository and once on a seeded fault,
  * which it must catch.
  *
@@ -31,6 +32,7 @@ import {
   isIsoDate,
   isMinorUnits,
   type AccountId,
+  type Invoice,
   type InvoiceRepository,
   type InvoiceSummary,
   type NewInvoice,
@@ -108,7 +110,7 @@ const roundTrip = (repo: InvoiceRepository) =>
     const invoice: NewInvoice = { ...body, accountId: newAccount(), number: nextNumber() };
     const added = await repo.add(invoice);
     if (!added.ok) throw new Error(`add refused: ${added.refusal}`);
-    const loaded = await repo.get(added.invoice.id);
+    const loaded = await repo.get(invoice.accountId, added.invoice.id);
     expect(loaded).toEqual({ ...invoice, id: added.invoice.id, version: 1 });
   });
 
@@ -152,8 +154,8 @@ const pagesCoverEveryInvoiceOnce = (repo: InvoiceRepository) =>
 /** Returns the lines in the reverse order, as a mapper that forgets to sort them. */
 const linesReversed = (repo: InvoiceRepository): InvoiceRepository => ({
   ...repo,
-  get: async (id) => {
-    const invoice = await repo.get(id);
+  get: async (accountId, id) => {
+    const invoice = await repo.get(accountId, id);
     return invoice && { ...invoice, lines: invoice.lines.toReversed() };
   },
 });
@@ -199,12 +201,47 @@ describe("invoice repository", () => {
   test("R3 a stale copy is refused and the current copy saves", async () => {
     const added = await repository.add(exampleInvoice(newAccount(), nextNumber()));
     if (!added.ok) throw new Error(added.refusal);
-    const first = await repository.save({ ...added.invoice, status: "issued" });
-    expect(first.ok && first.invoice.version).toBe(2);
+    const changed: Invoice = {
+      ...added.invoice,
+      number: nextNumber(),
+      status: "issued",
+      total: { amount: brand(99, isMinorUnits), currency: brand("USD", isCurrencyCode) },
+      dueOn: brand("2027-01-31", isIsoDate),
+      lines: [
+        { description: "Travel", quantity: 2, unitPrice: brand(7, isMinorUnits) },
+        ...added.invoice.lines,
+      ],
+    };
+    expect(await repository.save(changed)).toEqual({
+      ok: true,
+      invoice: { ...changed, version: 2 },
+    });
     expect(await repository.save({ ...added.invoice, status: "void" })).toEqual({
       ok: false,
       refusal: "stale-version",
     });
+  });
+
+  test("R3 an invoice of another account is not found, by get and by save", async () => {
+    const added = await repository.add(exampleInvoice(newAccount(), nextNumber()));
+    if (!added.ok) throw new Error(added.refusal);
+    const { invoice } = added;
+    const other = newAccount();
+    expect(await repository.get(other, invoice.id)).toBeUndefined();
+    expect(await repository.save({ ...invoice, accountId: other, status: "void" })).toEqual({
+      ok: false,
+      refusal: "not-found",
+    });
+    expect(await repository.get(invoice.accountId, invoice.id)).toEqual(invoice);
+  });
+
+  test("a limit outside 1 to 100, or no number, still gives a page", async () => {
+    const accountId = newAccount();
+    for (let i = 0; i < 101; i++) await repository.add(exampleInvoice(accountId, nextNumber()));
+    const sizes = [Number.NaN, 0, 1.5, 1000].map(
+      async (limit) => (await repository.listByAccount(accountId, { limit })).items.length,
+    );
+    expect(await Promise.all(sizes)).toEqual([1, 1, 1, 100]);
   });
 
   test("a duplicate number is refused within one account, and allowed in another", async () => {
@@ -212,6 +249,11 @@ describe("invoice repository", () => {
     const invoice = exampleInvoice(accountId, "INV-DUP");
     expect((await repository.add(invoice)).ok).toBe(true);
     expect(await repository.add(invoice)).toEqual({ ok: false, refusal: "duplicate-number" });
+    const second = await repository.add({ ...invoice, number: nextNumber() });
+    expect(second.ok && (await repository.save({ ...second.invoice, number: "INV-DUP" }))).toEqual({
+      ok: false,
+      refusal: "duplicate-number",
+    });
     expect((await repository.add({ ...invoice, accountId: newAccount() })).ok).toBe(true);
   });
 
@@ -261,17 +303,18 @@ describe("R4 the database refuses what the types allow", () => {
     ).toThrow(/invoices_status_known/);
   });
 
-  test("a negative amount is refused, zero is accepted", () => {
+  test("a negative amount or a fraction is refused, zero is accepted", () => {
     const accountId = newAccount();
     expect(() => insert(row(accountId, { amountMinor: 0 }))).not.toThrow();
-    expect(() => insert(row(accountId, { amountMinor: -1 }))).toThrow(
-      /invoices_amount_nonnegative/,
-    );
+    for (const amountMinor of [-1, 1.5])
+      expect(() => insert(row(accountId, { amountMinor }))).toThrow(/invoices_amount_nonnegative/);
   });
 
   test("a date that does not exist is refused, the last day of the month is accepted", () => {
     const accountId = newAccount();
     expect(() => insert(row(accountId, { dueOn: "2028-02-29" }))).not.toThrow();
     expect(() => insert(row(accountId, { dueOn: "2026-02-30" }))).toThrow(/invoices_due_on_date/);
+    // The guard of the domain agrees, and answers for a month that no calendar has.
+    expect(["2028-02-29", "2026-02-30", "2026-13-45"].map(isIsoDate)).toEqual([true, false, false]);
   });
 });

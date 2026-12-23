@@ -13,7 +13,7 @@ do, and before calling such work done.
    admin of one customer then edits the records of all.
 4. Calling `auth.api.signInEmail` in a route of their own: no limit on
    guessing, no origin check.
-5. Turning off `disableOriginCheck` or adding `"*"` to `trustedOrigins`
+5. Setting `disableOriginCheck: true` or adding `"*"` to `trustedOrigins`
    because one request got 403. The missing origin belongs in the list.
 6. Trusting green tests: `bun test` sets `NODE_ENV=test`, and Better Auth
    then switches its origin check off (checked).

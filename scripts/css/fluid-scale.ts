@@ -30,7 +30,8 @@
  *   0  the scale is printed and every type step passes the zoom limit
  *   1  the scale is printed and at least one type step breaks the limit
  *      (named on stderr)
- *   2  input error: a bad number, a bad range, min not below max
+ *   2  input error: a bad number, a bad range, --min-width not below
+ *      --max-width, sizes that would shrink as the room grows
  *
  * Needs only Bun. It prints and changes nothing.
  */
@@ -186,8 +187,7 @@ function fluid(minPx: number, maxPx: number, o: Options): string {
   const intercept = minPx - slope * o.minWidth;
   const sign = intercept < 0 ? "-" : "+";
   const preferred = `${round(slope * 100)}${o.unit} ${sign} ${rem(Math.abs(intercept))}`;
-  const [lower, upper] = minPx <= maxPx ? [minPx, maxPx] : [maxPx, minPx];
-  return `clamp(${rem(lower)}, ${preferred}, ${rem(upper)})`;
+  return `clamp(${rem(minPx)}, ${preferred}, ${rem(maxPx)})`;
 }
 
 function build(o: Options): Step[] {
@@ -197,14 +197,13 @@ function build(o: Options): Step[] {
     // Below step 0 both ends use the small ratio, so a small size never
     // shrinks as the screen grows.
     const maxPx = n < 0 ? o.maxSize * o.minRatio ** n : o.maxSize * o.maxRatio ** n;
-    const zoomRatio = Math.max(minPx, maxPx) / Math.min(minPx, maxPx);
     steps.push({
       name: `--step-${n}`,
       kind: "type",
       minPx,
       maxPx,
       value: fluid(minPx, maxPx, o),
-      zoomRatio,
+      zoomRatio: maxPx / minPx,
     });
   }
   for (const { name, multiple } of o.space) {
@@ -229,7 +228,14 @@ function main(argv: readonly string[]): number {
   }
   const options = parseOptions(argv);
   const steps = build(options);
-  const broken = steps.filter((step) => step.kind === "type" && step.zoomRatio > ZOOM_LIMIT);
+  const shrinking = steps.find((step) => step.minPx > step.maxPx * 1.000001);
+  if (shrinking !== undefined)
+    throw new InputError(
+      `${shrinking.name} would shrink from ${round(shrinking.minPx, 2)}px to ${round(shrinking.maxPx, 2)}px; --min-size and --min-ratio must not be above --max-size and --max-ratio`,
+    );
+  const broken = steps.filter(
+    (step) => step.kind === "type" && round(step.zoomRatio, 3) > ZOOM_LIMIT,
+  );
   if (options.json) {
     console.log(
       JSON.stringify(

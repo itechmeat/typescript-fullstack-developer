@@ -70,7 +70,7 @@
       "package": "@types/bun",
       "version": "1.5.0",
       "names": ["`@types/bun`"],
-      "topics": ["bun", "typescript", "auth", "observability", "architecture"],
+      "topics": ["bun", "typescript", "auth", "observability", "architecture", "lint-format"],
       "docs": "https://bun.com/docs/typescript"
     },
     {
@@ -529,7 +529,7 @@
     {
       "name": "Better Auth",
       "package": "better-auth",
-      "version": "1.7.31",
+      "version": "1.7.32",
       "names": ["Better Auth", "better-auth"],
       "topics": ["auth"],
       "docs": "https://better-auth.com/docs"
@@ -537,7 +537,7 @@
     {
       "name": "Better Auth passkey plugin",
       "package": "@better-auth/passkey",
-      "version": "1.7.31",
+      "version": "1.7.32",
       "names": ["`@better-auth/passkey`"],
       "topics": ["auth"],
       "docs": "https://better-auth.com/docs/plugins/passkey"
@@ -545,7 +545,7 @@
     {
       "name": "Better Auth Drizzle adapter",
       "package": "@better-auth/drizzle-adapter",
-      "version": "1.7.31",
+      "version": "1.7.32",
       "names": ["`@better-auth/drizzle-adapter`"],
       "topics": ["auth"],
       "docs": "https://better-auth.com/docs/adapters/drizzle"
@@ -553,7 +553,7 @@
     {
       "name": "Better Auth CLI",
       "package": "auth",
-      "version": "1.7.31",
+      "version": "1.7.32",
       "names": ["the command `auth`"],
       "topics": ["auth"],
       "docs": "https://better-auth.com/docs/concepts/cli"

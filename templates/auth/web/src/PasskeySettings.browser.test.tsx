@@ -39,3 +39,33 @@ test.each([
   await expect.element(button).toHaveAttribute("aria-disabled", "false");
   expect(calls).toHaveLength(1);
 });
+
+test.each([
+  ["the server agrees", async () => Response.json({ status: true }), "Passkey removed."],
+  [
+    "no answer comes",
+    () => Promise.reject(new TypeError("Failed to fetch")),
+    "The passkey was not removed. Try again.",
+  ],
+])("removes the passkey of the row, when %s", async (_, answer, message) => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/list-user-passkeys")) return Response.json([PASSKEY]);
+    sent.push(init?.body);
+    return answer();
+  });
+  const screen = await renderWithProviders(<PasskeySettings userId="u1" />);
+  await screen.getByRole("button", { name: "Remove" }).click();
+  await expect.element(screen.getByText(message)).toBeVisible();
+  expect(sent).toEqual([JSON.stringify({ id: "p1" })]);
+});
+
+test("offline, a passkey that was not added is a sentence and not a crash", async () => {
+  vi.stubGlobal("fetch", async (input: string | URL) => {
+    if (String(input).endsWith("/list-user-passkeys")) return Response.json([PASSKEY]);
+    throw new TypeError("Failed to fetch");
+  });
+  const screen = await renderWithProviders(<PasskeySettings userId="u1" />);
+  await screen.getByRole("button", { name: "Add a passkey" }).click();
+  await expect.element(screen.getByText("No passkey was added. Try again.")).toBeVisible();
+});

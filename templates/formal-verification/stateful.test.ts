@@ -136,7 +136,7 @@ const commands = fc.commands(
     fc.tuple(key, fc.integer()).map(([name, value]) => new SetCommand(name, value)),
     key.map((name) => new GetCommand(name)),
   ],
-  // The default size gives about ten commands, too few to fill the cache,
+  // The default size gives ten commands at most, too few to fill the cache,
   // read an old entry and then overflow it. The seeded fault showed that.
   { size: "medium" },
 );

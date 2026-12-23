@@ -13,16 +13,21 @@
  * G5  a sign-out that did not reach the session store is never a success.
  * G6  a write that belongs to another user changes nothing.
  *
+ * G7  a step that asks for a fresh session refuses an old one, and one whose
+ *     age is not known.
+ *
  * SUBJECT: add the ways to sign in that the project switches on.
  * Reading: references/auth/testing.md
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
+import { Hono } from "hono";
 import * as z from "zod";
 
 import { passkey, session, user } from "./db/auth-schema.ts";
-import { EXPECTED_USER_HEADER } from "./require-session.ts";
+import { onError } from "./errors.ts";
+import { EXPECTED_USER_HEADER, requireFreshSession, requireSession } from "./require-session.ts";
 import { type AuthFixture, cookiesOf, createAuthFixture, ORIGIN } from "./test/auth-fixture.ts";
 import { softwarePasskey, totpCode } from "./test/authenticators.ts";
 
@@ -249,4 +254,28 @@ test("G6: a stored write of one user is refused under the session of another", a
   const list = await fixture.app.request(path, { headers: writer.headers });
   expect(await list.json()).toEqual({ documents: [] });
   expect((await send(writer.headers)).status).toBe(201);
+});
+
+test("G7: a dangerous step asks for a sign-in of the last hour", async () => {
+  const { headers } = await fixture.userIn();
+  const hour = 60 * 60 * 1000;
+  const app = new Hono().get(
+    "/",
+    requireSession(fixture.auth, fixture.db),
+    requireFreshSession(hour),
+    (c) => c.json({ done: true }),
+  );
+  app.onError(onError);
+  const statusAtAge = async (age: number): Promise<number> => {
+    fixture.db
+      .update(session)
+      .set({ createdAt: new Date(Date.now() - age) })
+      .run();
+    return (await app.request("/", { headers })).status;
+  };
+  expect(await statusAtAge(hour / 2)).toBe(200);
+  // The clock of the server that signed the user in was half a minute ahead.
+  expect(await statusAtAge(-30_000)).toBe(200);
+  expect(await statusAtAge(2 * hour)).toBe(403);
+  expect(await statusAtAge(-24 * hour)).toBe(403);
 });

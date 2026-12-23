@@ -69,8 +69,10 @@ Each colour token holds its light and its dark value. The theme only sets
    build too: with Vite 8.4.5's default target, under a light and under a
    dark device, no class followed the device and each class won over it.
    An inline `color-scheme` switches native `light-dark()` only (rule 6).
-5. **`light-dark()` takes two colours only.** An image or a length that
-   differs by theme needs its own rule under the theme class.
+5. **`light-dark()` takes two colours**; two images only since 2026-09-14
+   (newly available), never lengths. An image or a length that differs by
+   theme is a token with its dark value set twice: under `:root.dark` and
+   under `@media (prefers-color-scheme: dark) { :root:not(.light) { ... } }`.
 6. **Keep `light-dark()` native in the build.** Vite 8.4.5 with its default
    target lowers it into variables switched by `prefers-color-scheme` and
    by rules that declare `color-scheme`. Then an inline `color-scheme` does
@@ -133,7 +135,7 @@ result. Checked in both engines.
    the dark value of an unregistered one.
 3. **Never register a length that uses container units.** It is computed
    where it is declared; on `:root` there is no container, so every slot
-   gets the viewport's value.
+   gets the viewport's value. (Syntax `"*"` is not computed.)
 4. **`initial-value` is required** for every syntax except `"*"`.
 5. Registered properties are Baseline newly available (2024-07-09);
    without support the property is unregistered and only the animation is
@@ -156,7 +158,9 @@ result. Checked in both engines.
 1. **Variants set component tokens**, not properties. The rule that draws
    the card is written once.
 2. **A caller changes a component through its tokens** with a class in its
-   own module, never by selecting the component's inner parts.
+   own module, never by selecting the component's inner parts. It takes one
+   more class, `.wide.wide { --card-padding: ... }`: both modules are in one
+   layer, and the order of the files is no guarantee.
 3. **Define component tokens on the component's root**, not on `:root`:
    they are then resolved per instance.
 

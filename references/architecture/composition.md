@@ -25,6 +25,7 @@ export function compose(config: Pick<Config, "REQUEST_TIMEOUT_MS">) {
   const subjects = createSubjectUseCases({ store, now: () => new Date() });
   return {
     app: createApp({ requestTimeoutMs: config.REQUEST_TIMEOUT_MS, subjects }),
+    settled: async (): Promise<void> => {},
     close: async (): Promise<void> => {},
   };
 }
@@ -56,7 +57,8 @@ with an effect runs in every test, in every script and in an order nobody chose.
 4. Create the use cases. A slice that needs another gets an adapter over its
    door here.
 5. Create the application.
-6. Return it with `close`, which releases in the reverse order.
+6. Return it with `settled`, which waits for work that no answer waited for, and
+   `close`, which releases in the reverse order.
 
 The clock and the source of ids are passed like any other effect. A use case that
 calls `new Date()` cannot be tested on the last day of a month.

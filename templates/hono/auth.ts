@@ -61,7 +61,7 @@ function unauthorized(
 /** Rejects the request unless it carries a valid bearer token; sets `c.var.user`. */
 export function requireUser(options: AuthOptions) {
   return defineMiddleware<AuthEnv>(async (c, next) => {
-    const token = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/.exec(c.req.header("Authorization") ?? "")?.[1];
+    const token = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
     if (token === undefined) throw unauthorized(c, "missing bearer token");
 
     let payload: unknown;
@@ -70,6 +70,8 @@ export function requireUser(options: AuthOptions) {
         alg: ALG,
         iss: options.issuer,
         aud: options.audience,
+        // exp limits the life of a token; a clock of the issuer that is a second ahead is no fault.
+        iat: false,
       });
     } catch {
       throw unauthorized(c, "token rejected");

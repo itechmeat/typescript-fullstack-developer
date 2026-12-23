@@ -16,18 +16,26 @@
  *          node_modules, dist, build, coverage, out and dot folders are skipped.
  * --root   the project folder. Default: the current folder.
  * --hooks  the list of Base UI hooks to check against. Default: read from
- *          the documentation that ships in <root>/node_modules/@base-ui/react/docs
- *          (it matches the installed version); without it,
- *          assets/shadcn-base-ui/style-hooks.json of this skill.
+ *          the documentation in node_modules/@base-ui/react/docs of the root
+ *          or a folder above it (it matches the installed version); without
+ *          it, assets/shadcn-base-ui/style-hooks.json, said on stderr.
  * --dump   print the hook list read from the installed package as JSON
  *          and stop. This is how the asset is made.
  * --json   print one JSON object instead of lines.
  *
- * A hook counts as the project's own when its name appears in a .ts or
- * .tsx file under the root (`data-variant=`, `"--button-height"`) or, for
- * a variable, when a .css file under the root declares it (`--x: ...`).
+ * A hook counts as the project's own when its name appears in the code of a
+ * .ts or .tsx file under the root (`data-variant=`, `dataset.variant =`, a key
+ * of `state: { ... }` next to `useRender`, `"--button-height"`) or, for a
+ * variable, when a .css file under the root declares it (`--x: ...`,
+ * `@property --x`). A `state` built elsewhere is not seen.
+ * A `data-state` counts as Radix's unless the code sets that attribute itself.
+ * The variables of a stylesheet imported from a package (`@import "pkg"`) are
+ * known when the package is installed. When it is not, an unknown variable may
+ * come from it: stderr names the package and these variables, and they are no
+ * findings.
  * `var(--x, fallback)` of an unknown variable is a warning, without a
- * fallback an error.
+ * fallback an error. An unknown attribute is an error in a .module.css file and
+ * a warning in a global stylesheet, where it can be an interface for later pages.
  *
  * Exit codes:
  *   0  every hook is known
@@ -40,6 +48,8 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+
+import { installedPackage, lineOf, readCode, readCss } from "./component-audit.ts";
 
 const USAGE = `Usage: bun style-hooks-check.ts [paths...] [--root <dir>] [--hooks <file>] [--json]
        bun style-hooks-check.ts --dump [--root <dir>]
@@ -151,7 +161,8 @@ function readHookList(path: string): HookList {
 
 /** Reads the API tables of the documentation shipped in the package. */
 function readPackageDocs(root: string): HookList | undefined {
-  const pkg = join(root, "node_modules", "@base-ui", "react");
+  const pkg = installedPackage(root);
+  if (pkg === undefined) return undefined;
   const docs = join(pkg, "docs", "react", "components");
   if (!existsSync(docs)) return undefined;
   const manifest = readJson(join(pkg, "package.json"));
@@ -201,12 +212,17 @@ function loadHooks(options: { root: string; hooks: string | undefined }): HookLi
   );
   if (!existsSync(asset))
     throw new InputError("no installed @base-ui/react docs and no asset hook list");
-  return readHookList(asset);
+  const list = readHookList(asset);
+  console.error(
+    `style-hooks-check: no installed @base-ui/react docs found from ${options.root}: checked against the list of ${list.version} in the skill`,
+  );
+  return list;
 }
 
 function walk(path: string, test: (name: string) => boolean, out: string[]): void {
-  if (!existsSync(path)) return;
-  if (statSync(path).isFile()) {
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (stat === undefined) return;
+  if (stat.isFile()) {
     if (test(path)) out.push(path);
     return;
   }
@@ -216,10 +232,24 @@ function walk(path: string, test: (name: string) => boolean, out: string[]): voi
   }
 }
 
-function lineOf(text: string, offset: number): number {
-  let line = 1;
-  for (let index = 0; index < offset; index += 1) if (text.charCodeAt(index) === 10) line += 1;
-  return line;
+/** The stylesheet that `@import "name"` loads from a package, undefined when it is not installed. */
+function packageCss(name: string, from: string): string | undefined {
+  const [, pkg = "", rest = ""] = /^((?:@[^/]+\/)?[^/]+)\/?(.*)$/.exec(name) ?? [];
+  for (let folder = from; ; folder = dirname(folder)) {
+    const path = join(folder, "node_modules", pkg);
+    if (existsSync(join(path, "package.json"))) {
+      const manifest = readJson(join(path, "package.json"));
+      const exported = isRecord(manifest) ? manifest["exports"] : undefined;
+      const entry = isRecord(exported) ? exported[rest === "" ? "." : `./${rest}`] : undefined;
+      const style = isRecord(entry) ? entry["style"] : entry;
+      const styleField = isRecord(manifest) ? manifest["style"] : undefined;
+      return [style, rest === "" ? styleField : undefined, rest, `${rest}.css`, "index.css"]
+        .filter((candidate) => typeof candidate === "string")
+        .map((candidate) => join(path, candidate))
+        .find((file) => file.endsWith(".css") && existsSync(file));
+    }
+    if (dirname(folder) === folder) return undefined;
+  }
 }
 
 function main(argv: readonly string[]): number {
@@ -227,7 +257,9 @@ function main(argv: readonly string[]): number {
   if (options.dump) {
     const installed = readPackageDocs(options.root);
     if (installed === undefined)
-      throw new InputError(`no @base-ui/react docs under ${options.root}/node_modules`);
+      throw new InputError(
+        `no @base-ui/react docs in a node_modules of ${options.root} or above it`,
+      );
     console.log(JSON.stringify(installed, null, 2));
     return 0;
   }
@@ -247,6 +279,8 @@ function main(argv: readonly string[]): number {
   // The project's own hooks: names in its code, variables declared in its CSS.
   const ownAttributes = new Set<string>();
   const ownVariables = new Set<string>();
+  // `data-state={...}`, `{ "data-state": ... }` and dataset.state = ...: the project sets it.
+  let setsState = false;
   const codeFiles: string[] = [];
   walk(
     options.root,
@@ -254,17 +288,49 @@ function main(argv: readonly string[]): number {
     codeFiles,
   );
   for (const file of codeFiles) {
-    const text = readFileSync(file, "utf8");
+    const raw = readFileSync(file, "utf8");
+    const text = file.endsWith(".html") ? raw : readCode(raw, !file.endsWith(".ts")).text;
+    setsState ||=
+      /(?<!\[)\bdata-state["']?\s*[=:]\s*["'`{\w]|\.dataset\.state\s*=(?!=)|Attribute\(\s*["']data-state["']\s*,/.test(
+        text,
+      );
     for (const [, name] of text.matchAll(/\b(data-[a-z][\w-]*)/g))
       if (name !== undefined) ownAttributes.add(name);
-    for (const [, name] of text.matchAll(/["'`](--[\w-]+)["'`]/g))
-      if (name !== undefined) ownVariables.add(name);
+    for (const [, name = ""] of text.matchAll(/\.dataset\.(\w+)\s*=(?!=)/g))
+      ownAttributes.add(`data-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`);
+    // useRender turns each key of `state` into an attribute in lower case.
+    if (/\buseRender\b/.test(text))
+      for (const [, keys = ""] of text.matchAll(/\bstate\s*[:=]\s*\{([^{}]*)\}/g))
+        for (const [, key = ""] of keys.matchAll(/(?:^|,)\s*["']?([\w-]+)/g))
+          ownAttributes.add(`data-${key.toLowerCase()}`);
+    for (const [name] of text.matchAll(/(?<=["'`])--[\w-]+(?=["'`])|(?<![\w-])--[\w-]+(?=\s*:)/g))
+      ownVariables.add(name);
   }
   const allCss: string[] = [];
   walk(options.root, (name) => name.endsWith(".css"), allCss);
-  for (const file of allCss) {
-    for (const [, name] of readFileSync(file, "utf8").matchAll(/(--[\w-]+)\s*:/g))
-      if (name !== undefined) ownVariables.add(name);
+  const missingPackages = new Set<string>();
+  const read = new Set(allCss);
+  // Set iteration also visits what the loop adds: the stylesheets of packages.
+  for (const file of read) {
+    const { text, code } = readCss(readFileSync(file, "utf8"));
+    for (const [, name = ""] of text.matchAll(
+      /@import\s+(?:url\(\s*)?["']((?:@[\w.-]+\/)?[\w][\w./-]*)["']/g,
+    )) {
+      const local = join(dirname(file), name);
+      if (existsSync(local) || /^https?:/.test(name)) {
+        if (file.includes("node_modules") && existsSync(local)) read.add(local);
+        continue;
+      }
+      const found = packageCss(name, dirname(file));
+      if (found === undefined) missingPackages.add(name);
+      else read.add(found);
+    }
+    for (const [, name = ""] of file.includes("node_modules")
+      ? text.matchAll(/@import\s+(?:url\(\s*)?["'](\.{1,2}\/[^"']+)["']/g)
+      : [])
+      if (existsSync(join(dirname(file), name))) read.add(join(dirname(file), name));
+    for (const [name] of code.matchAll(/(?<![\w-])--[\w-]+(?=\s*:)|(?<=@property\s+)--[\w-]+/gi))
+      ownVariables.add(name);
   }
 
   const files: string[] = [];
@@ -275,21 +341,24 @@ function main(argv: readonly string[]): number {
     );
 
   const findings: Finding[] = [];
+  const maybeImported = new Set<string>();
   for (const file of files) {
-    const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, (match) =>
+    // The condition of @supports asks what the browser knows; it uses nothing.
+    const text = readCss(readFileSync(file, "utf8")).code.replace(/@supports[^{]*/gi, (match) =>
       match.replace(/[^\n]/g, " "),
     );
     const shown = relative(process.cwd(), file) || file;
     for (const match of text.matchAll(/\[\s*(data-[\w-]+)/g)) {
       const name = match[1];
       if (name === undefined) continue;
-      const line = lineOf(text, match.index);
+      const line = (): number => lineOf(text, match.index);
+      if (name === "data-state" && setsState) continue;
       if (name === "data-state") {
         findings.push({
           kind: "radix-hook",
           severity: "error",
           file: shown,
-          line,
+          line: line(),
           hook: name,
           message:
             "Radix attribute; Base UI sets data-open, data-closed, data-checked, data-highlighted or data-popup-open instead",
@@ -301,9 +370,10 @@ function main(argv: readonly string[]): number {
       ) {
         findings.push({
           kind: "unknown-attribute",
-          severity: "error",
+          // An attribute of a global stylesheet can be an interface that no page uses yet.
+          severity: file.endsWith(".module.css") ? "error" : "warning",
           file: shown,
-          line,
+          line: line(),
           hook: name,
           message: `Base UI ${hooks.version} does not set it and no code of the project does`,
         });
@@ -312,23 +382,27 @@ function main(argv: readonly string[]): number {
     for (const match of text.matchAll(/var\(\s*(--[\w-]+)\s*(,)?/g)) {
       const name = match[1];
       if (name === undefined) continue;
-      const line = lineOf(text, match.index);
+      const line = (): number => lineOf(text, match.index);
       if (name.startsWith("--radix-")) {
         findings.push({
           kind: "radix-hook",
           severity: "error",
           file: shown,
-          line,
+          line: line(),
           hook: name,
           message: "Radix variable; Base UI never sets it",
         });
       } else if (!baseVariables.has(name) && !ownVariables.has(name)) {
+        if (missingPackages.size > 0) {
+          maybeImported.add(name);
+          continue;
+        }
         const fallback = match[2] === ",";
         findings.push({
           kind: "unknown-variable",
           severity: fallback ? "warning" : "error",
           file: shown,
-          line,
+          line: line(),
           hook: name,
           message: fallback
             ? `neither Base UI ${hooks.version} nor the project sets it; the fallback always applies`
@@ -338,6 +412,10 @@ function main(argv: readonly string[]): number {
     }
   }
 
+  if (maybeImported.size > 0)
+    console.error(
+      `style-hooks-check: not installed, so not read: ${[...missingPackages].join(", ")}. Variables that may come from there and were not checked: ${[...maybeImported].join(", ")}`,
+    );
   const errors = findings.filter((finding) => finding.severity === "error");
   if (options.json) {
     console.log(
@@ -362,7 +440,7 @@ function main(argv: readonly string[]): number {
 try {
   process.exit(main(process.argv.slice(2)));
 } catch (error) {
-  if (error instanceof InputError) {
+  if (error instanceof InputError || (error instanceof Error && "syscall" in error)) {
     console.error(`style-hooks-check: ${error.message}`);
     console.error("Run with --help for usage.");
     process.exit(2);

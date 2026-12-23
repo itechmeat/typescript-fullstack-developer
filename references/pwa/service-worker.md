@@ -25,9 +25,10 @@ with vite-plugin-pwa 2.0.0 and Workbox 7.4.1.
    `push`, `sync`, `notificationclick`, `message` while it runs.
 2. `install` with `event.waitUntil(promise)`: if the promise rejects, the
    new version is thrown away and the old one stays. Workbox's precache
-   runs here; one missing file fails it (`bad-precaching-response` in the
-   Workbox 7.4.1 source). That is why `precache-audit.ts` checks that
-   every listed file exists.
+   runs here; one missing file fails it when the server answers 404
+   (`bad-precaching-response`). With an SPA fallback the answer is 200 and
+   the HTML is stored under the name of the file (both run). That is why
+   `precache-audit.ts` checks that every listed file exists.
 3. A newly installed version waits while any page still uses the old one.
    A reload does not end the wait: the old page and the new page overlap.
    It ends when every controlled tab is closed or navigated away, or when
@@ -95,24 +96,25 @@ after the click on Reload, version 2 controlled the reloaded page.
 2. On Reload, `updateServiceWorker()` posts `{ type: "SKIP_WAITING" }` to
    the waiting worker. The worker's `message` handler calls
    `self.skipWaiting()`.
-3. The plugin reloads the page when the new worker takes control
-   (`controlling` event of workbox-window with `isUpdate`). The argument
-   of `updateServiceWorker(reloadPage)` is ignored since 0.13.2 (its type
-   says so).
+3. The new worker takes control of every open tab at once, and by default
+   the plugin then reloads them all, also one with a half-typed form. The
+   template passes `onNeedReload`: only the tab where the user accepted
+   reloads, the others keep their page and show the prompt again (run). The
+   argument of `updateServiceWorker(reloadPage)` is ignored since 0.13.2.
 4. Later: nothing happens until all tabs close; the next start runs the
    new version.
 5. Lazy chunks: a page of version 1 may request a chunk that version 2's
    build no longer has. With the prompt mode the old worker still serves
-   the old precache, so the old chunk is there until the switch. After a
-   deploy without a worker (first visit) the topic `vite` covers the
-   failed chunk load.
+   the old precache, so the old chunk is there until the switch. For a tab
+   that stays open after the switch, and after a deploy without a worker
+   (first visit), the topic `vite` covers the failed chunk load.
 
 ## Which update mode to choose
 
 | Mode | Use when | Cost |
 | --- | --- | --- |
 | Prompt (default) | The app has forms, unsent writes or long sessions | One click for the user |
-| `registerType: "autoUpdate"` | A content site with no state in the page | The plugin forces `skipWaiting` and `clientsClaim` and reloads every open tab when the new version activates: a half-typed form is lost |
+| `registerType: "autoUpdate"` | A content site with no state in the page | Every open tab reloads when the new version activates: a half-typed form is lost. The plugin sets `skipWaiting` and `clientsClaim` for `generateSW` only (`injectRegister` `"auto"` or `null`). With `injectManifest`, as in the template, the worker must call `self.skipWaiting()` and `clientsClaim()` itself; otherwise the new version waits and nobody is asked |
 
 **The first release with the prompt has a gap.** The pages that are open now
 run the old code, which has no prompt, so nobody asks the waiting worker to

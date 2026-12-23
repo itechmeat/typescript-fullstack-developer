@@ -88,7 +88,10 @@ function stateOf(raw: Record<string, unknown>): Record<string, unknown> {
   const state: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(raw)) {
     if (name.startsWith("#")) continue;
-    state[name.split("::").at(-1) ?? name] = fromItf(value);
+    const short = name.split("::").at(-1) ?? name;
+    if (Object.hasOwn(state, short))
+      throw new Error(`two model variables are called ${short}: keep their module path`);
+    state[short] = fromItf(value);
   }
   return state;
 }
@@ -238,6 +241,14 @@ describe("the implementation against the traces of the model", () => {
     expect(ofKind("witness")).not.toEqual([]);
     expect(ofKind("control")).not.toEqual([]);
   });
+});
+
+// The guards that no saved trace reaches: a trace of the model holds no refused step.
+test("a release by another worker is refused", () => {
+  const subject = new Lease();
+  subject.acquire("a");
+  expect(subject.release("b")).toBe(false);
+  expect(subject.holders).toEqual(["a"]);
 });
 
 describe("the replay catches a seeded fault", () => {

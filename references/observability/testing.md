@@ -82,8 +82,10 @@ output and sends SIGTERM. Only this proves that:
 
 1. Standard output holds nothing but JSON lines.
 2. The settings reach the logger.
-3. The stop writes its line and ends with 0.
-4. A crash, of both kinds, ends with 1 and one `fatal` line.
+3. The stop lets an open request end, also after a second signal, writes its
+   line and ends with 0.
+4. A crash, of both kinds, ends with 1 and one `fatal` line, and the spans are
+   sent.
 
 It takes well under a second. Without it, all parts are tested and nobody has
 seen them together.

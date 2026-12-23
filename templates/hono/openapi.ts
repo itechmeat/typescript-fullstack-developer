@@ -3,9 +3,10 @@
  * validate the requests, and a reference page that renders it.
  *
  * - `validateDocumented()` replaces `validate()` of errors.ts in every route
- *   of an API that publishes OpenAPI. It validates exactly like `validate()`
- *   (a failure throws `ApiError` 400 with the details) and also records the
- *   schema and the 400 response in the document.
+ *   of an API that publishes OpenAPI. It validates like `validate()` (a
+ *   failure throws `ApiError` 400 with the details) and also records the
+ *   schema and the 400 response in the document. One difference: the keys of a
+ *   schema for the target `header` must be written in lower case.
  * - `describeRoute()` adds what a schema cannot say: summary, tags, the
  *   success responses. Responses use `resolver(schema)`.
  * - `.meta({ ref: "Name" })` on a Zod schema makes it a named component.
@@ -73,12 +74,13 @@ const documentation = {
  * are documented: the `new Hono()` the routes are chained on (`base` in
  * app.ts). The document is read from its routes when it is requested, and
  * the value a chain returns is typed as the base class, which the linter
- * refuses here (`no-unsafe-class-instance-assignment`).
+ * refuses here (`no-unsafe-class-instance-assignment`). The page asks for the
+ * document next to itself, so both can be mounted under any prefix.
  */
 export function documentationRoutes<E extends Env, S extends Schema, P extends string>(
   app: Hono<E, S, P>,
 ) {
   return new Hono()
     .get("/openapi.json", openAPIRouteHandler(app, { documentation }))
-    .get("/docs", Scalar({ url: "/openapi.json" }));
+    .get("/docs", Scalar({ url: "openapi.json" }));
 }

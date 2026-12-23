@@ -10,10 +10,19 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { requirePermission } from "./permissions.ts";
+import { requirePermission, useCan } from "./permissions.ts";
 import { privateKey } from "./private-queries.ts";
 import { createTestQueryClient } from "./query-client.ts";
-import { onIdentityChange, type Session, sessionOptions, signIn, signOut } from "./session.ts";
+import { renderWithProviders } from "./render-with-providers.tsx";
+import {
+  onIdentityChange,
+  type Session,
+  sessionOptions,
+  signIn,
+  signInWithCode,
+  signInWithPasskey,
+  signOut,
+} from "./session.ts";
 import { onClearUserData } from "./user-data.ts";
 
 const KIM: Session = {
@@ -63,6 +72,25 @@ test.each([
   const requests = stubFetch({ "/api/auth/sign-in/email": [status, body] });
   expect(await signIn(createTestQueryClient(), credentials)).toBe(result);
   expect(requests).toEqual(["/api/auth/sign-in/email"]);
+});
+
+test.each([
+  ["a password", (client: QueryClient) => signIn(client, credentials)],
+  ["a code", (client: QueryClient) => signInWithCode(client, "123456")],
+  ["a passkey", (client: QueryClient) => signInWithPasskey(client)],
+])("offline, a sign-in with %s fails with a word and throws nothing", async (_, attempt) => {
+  stubFetch({});
+  expect(await attempt(createTestQueryClient())).toBe("failed");
+});
+
+test("the code of the user is what the server gets", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
+    sent.push(init?.body);
+    return Response.json({ token: "t", user: KIM.user });
+  });
+  expect(await signInWithCode(createTestQueryClient(), "123456")).toBe("signed-in");
+  expect(sent).toEqual([JSON.stringify({ code: "123456" })]);
 });
 
 test("signing out empties the cache and the stores, here and in the other tabs", async () => {
@@ -148,6 +176,19 @@ describe("the private answers of the last user are gone", () => {
     close();
   });
 
+  test("and what the browser stored for the last user, when another one is read", async () => {
+    const clear = vi.fn(async () => {});
+    const stop = onClearUserData(clear);
+    const queryClient = createTestQueryClient();
+    stubFetch({ "/api/session": [200, KIM] });
+    await readAgain(queryClient);
+    expect(clear).not.toHaveBeenCalled();
+    stubFetch({ "/api/session": [200, LEE] });
+    await readAgain(queryClient);
+    expect(clear).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   test("when another user signs in on this page", async () => {
     const queryClient = kimsPage();
     stubFetch({
@@ -195,4 +236,18 @@ test("the page asks the same policy as the API", async () => {
   await expect(
     requirePermission(queryClient, "document.list", { organizationId: "org-b" }),
   ).rejects.toMatchObject({ isNotFound: true });
+});
+
+test("a control waits for the session, and stays when only the second factor is missing", async () => {
+  const shown: boolean[] = [];
+  function Delete() {
+    const can = useCan("document.delete", { organizationId: "org-a", authorId: "u9" });
+    shown.push(can);
+    return can && <button type="button">Delete</button>;
+  }
+  const owner = { ...KIM, memberships: [{ organizationId: "org-a", roles: ["owner"] }] };
+  stubFetch({ "/api/session": [200, owner] });
+  const screen = await renderWithProviders(<Delete />);
+  await expect.element(screen.getByRole("button", { name: "Delete" })).toBeVisible();
+  expect(shown[0]).toBe(false);
 });

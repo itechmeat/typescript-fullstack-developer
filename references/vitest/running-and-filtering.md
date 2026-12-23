@@ -81,7 +81,8 @@ match nothing. Facts checked on Vitest 5.1.2.
 1. **`--since-last-run`** (5.1, experimental) needs no git: the first run
    runs everything and records what each test loaded, including mocks,
    setup and snapshot files; later runs select by modification time. A
-   file that failed reruns until it passes.
+   file that failed reruns until it passes. A file that a test reads
+   through `node:fs` is not recorded: after changing one, name the test.
 2. **`--changed`** without a value means uncommitted changes. A change to
    a setup file, a global setup, the config or `package.json` reruns the
    whole project.
@@ -148,7 +149,9 @@ match nothing. Facts checked on Vitest 5.1.2.
 failed test, a file that failed to load, an unhandled error or rejection
 (even when every test passed), no test file found, a `.only` under `CI`, a
 missed coverage threshold, or a missing, mismatched or obsolete snapshot
-under `CI`. A `-t` pattern that matches nothing is 0.
+under `CI`. A `-t` pattern that matches nothing is 0, and so are
+`--changed`, `--since-last-run` and `related` when they select no file;
+`--last-failed` with no recorded failure is 1.
 
 ## Errors and fixes
 

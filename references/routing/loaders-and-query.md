@@ -98,9 +98,10 @@ components
 
 1. A slow `beforeLoad` delays everything below it. Only what decides
    whether the page may open belongs there.
-2. A child loader cannot wait for its parent's loader. When it needs an
+2. A child loader does not wait for its parent's loader. When it needs an
    answer of the parent, call the same query in both: the cache sends one
-   request.
+   request. (`await parentMatchPromise` waits, but gives only what the parent
+   returned.)
 3. `beforeLoad` runs on every navigation, also when only a search param
    changed, and on every preload.
 

@@ -25,8 +25,8 @@ file covers the whole set.
 
 A project has one command that means "everything a merge requires", as a
 script of `package.json`, and a small number of named parts of it. The
-hook, the developer, the agent and the build service call these scripts
-and nothing else.
+developer, the agent and the build service call these scripts and nothing
+else. A hook runs the tools of the fast parts on the staged files.
 
 ```json
 {

@@ -21,7 +21,8 @@ import { defineConfig } from "vite";
 // SUBJECT -------------------------------------------------------------------
 
 const API_PREFIX = "/api";
-const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:3000";
+// || and not ??: an empty variable counts as not set.
+const API_ORIGIN = process.env.API_ORIGIN || "http://127.0.0.1:3000";
 /** The folder of the site the app is served from, with a slash at both ends. */
 const BASE = "/";
 
@@ -43,7 +44,10 @@ const routerPlugin = tanstackRouter({
   semicolons: true,
 });
 
-const apiProxy = { [API_PREFIX]: { target: API_ORIGIN, changeOrigin: true } };
+// A plain key is a prefix of the text: "/api" would take the page /api-keys too.
+const apiProxy = {
+  [`^${API_PREFIX}(?:/|\\?|$)`]: { target: API_ORIGIN, changeOrigin: true },
+};
 
 export default defineConfig({
   base: BASE,

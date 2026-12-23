@@ -49,9 +49,10 @@ fix of an earlier step often changes the output of a later one.
 project has structure checks. Why no script is named `check`, `lint` or
 `fmt` is in [setup.md](setup.md).
 
-1. The developer, the agent, the hook and CI call scripts from
-   `package.json`, never the tools with their own flags. Then a change to
-   the gate is one change in one file, and no place runs a weaker copy.
+1. The developer, the agent and CI call scripts from `package.json`,
+   never the tools with their own flags. Then a change to the gate is one
+   change in one file. Only the hook calls the tools itself, on the staged
+   files, with the same configuration.
 2. The settings of the tools live in their configuration files, not in
    the scripts, so the editor applies them too (see [setup.md](setup.md)).
 3. A gate script never writes. `format` and `lint:fix` write and are
@@ -83,14 +84,16 @@ pre-commit:
    runs `bun run format` on the files and stages them.
 3. **It checks what is staged.** Lefthook 2.3.3 hides unstaged changes
    while the hook runs: a file staged unformatted and then formatted in
-   the working tree still failed the hook. In a repository with no commit
+   the working tree still failed the hook. After a killed hook they are in
+   `git stash list` as `lefthook auto backup`. In a repository with no commit
    yet, it cannot hide them and the hook fails with
    `Failed to save unstaged changes`; make the first commit with fully
    staged files.
 4. **`--no-error-on-unmatched-pattern`** keeps a hook from failing when
    every staged file of a kind is ignored by the configuration.
-5. **Installed with the dependencies.** The `prepare` script runs
-   `lefthook install`; Bun 1.5.0 runs the root `prepare` on `bun install`.
+5. **Installed with the dependencies**, by the `prepare` script (see
+   [setup.md](setup.md)). When `bun install` prints `Git hooks were not
+   installed` in a working copy, read the message of lefthook above it.
    `bunx lefthook validate` checks the file.
 6. **An agent never skips the hook** (`git commit --no-verify`,
    `LEFTHOOK=0`). A failing hook is a finding to fix.
@@ -141,7 +144,7 @@ files, without type-aware rules:
 
 ```
 - [ ] bun run verify exits 0, run in full, not on a subset
-- [ ] suppression-scan.ts --base <base branch> exits 0
+- [ ] suppression-scan.ts --base <base branch> exits 0, or 2 because the change holds no file it reads
 - [ ] No entry of .oxlintrc.json or .oxfmtrc.json changed, or each change has its reason and is named in the report
 - [ ] Only the files of the change were formatted
 ```

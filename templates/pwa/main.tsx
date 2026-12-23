@@ -1,7 +1,8 @@
 /**
  * Template: the entry script of a PWA. Place it at src/main.tsx.
  * It creates the update controller, the outbox and the connectivity store
- * once, outside React, and hands them to the components.
+ * once, outside React, and hands them to the components. The page renders
+ * without waiting for IndexedDB, which can be refused or held by another tab.
  * Checked against React 19.3.1, vite-plugin-pwa 2.0.0, TypeScript 7.1.2.
  */
 
@@ -17,11 +18,12 @@ import { browserEnvironment, createUpdateController } from "./pwa/sw-update.ts";
 import { UpdatePrompt } from "./pwa/UpdatePrompt.tsx";
 
 const updates = createUpdateController(registerSW, browserEnvironment());
-const connectivity = createConnectivity(await openOutbox(), browserConnectivity(), {
+const connectivity = createConnectivity(openOutbox, browserConnectivity(), {
   sessionUser,
 });
 // SUBJECT: with sign-in, tell it who is signed in, and null for nobody, at every change of the
-// session query. The lines: references/pwa/offline-data.md, "Whose write it is".
+// session query, and at an offline start the user noted last. The lines:
+// references/pwa/offline-data.md, "Whose write it is".
 if (sessionUser === nobodySignsIn) connectivity.showOwner(null);
 
 const root = document.getElementById("root");

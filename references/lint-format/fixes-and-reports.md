@@ -31,8 +31,8 @@ yet) and `none`.
    does, so they need no review beyond the diff.
 2. **`--fix-suggestions` and `--fix-dangerously` are never run over a
    whole project.** Run one on a single named file, for a single rule
-   (`-A all -D <rule>`), and read every changed line as if written by
-   hand. In a gate script neither flag ever appears.
+   (`-A all -D <rule>`; rules set in a matching `overrides` entry still
+   run and fix), and read every changed line as if written by hand. In a gate script neither flag ever appears.
 3. **Fixers leave layout to the formatter.** In 1.99.0 a removed
    statement left an empty indented line behind. Run Oxfmt after Oxlint
    fixes, never before.
@@ -83,7 +83,8 @@ also turns off the rule for whatever line moves under it later.
 3. `options.respectEslintDisableDirectives` (root only, default `true`)
    decides whether `eslint-disable` comments still silence Oxlint. Set it
    to `false` once a migration from ESLint is finished, so old comments
-   stop working and surface.
+   stop working. With `false` the unused-directive check skips them: find
+   them with the suppression scan.
 
 The rules of this topic forbid directives altogether; this option catches
 the ones that are already in a codebase.
@@ -137,7 +138,7 @@ the ones that are already in a codebase.
 | Tool | 0 | 1 | 2 |
 | --- | --- | --- | --- |
 | Oxlint 1.99.0 | No error, and no warning when `denyWarnings` is set | Errors found, warnings with `denyWarnings`, a configuration error (unknown rule, bad JSON, missing backend), or no file left to lint | - |
-| Oxfmt 0.84.0, `--check` and `--list-different` | All files formatted | Files differ, or an option on the command line that does not exist | No file matched (`Expected at least one target file`) |
+| Oxfmt 0.84.0, `--check` and `--list-different` | All files formatted | Files differ, or an option on the command line that does not exist | No file matched (`Expected at least one target file`), or a file with a syntax error |
 
 1. Oxlint uses exit 1 for findings and for a broken configuration alike.
    Read the output before deciding which it is.

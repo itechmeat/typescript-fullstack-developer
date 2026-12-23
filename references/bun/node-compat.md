@@ -69,8 +69,9 @@ with a DOM environment ([test-doubles.md](test-doubles.md)).
    `yarn.lock` or `pnpm-lock.yaml`, keeps the resolved versions and writes
    `bun.lock`. It does not delete the old lockfile: delete it yourself, or
    the two drift apart. A migrated npm or yarn project keeps the hoisted
-   layout; a migrated pnpm project gets the isolated one and its
-   `pnpm-workspace.yaml` settings move into `package.json`.
+   layout; a migrated pnpm workspace gets the isolated one (a single
+   package stays hoisted) and its `pnpm-workspace.yaml` settings move into
+   `package.json`.
 2. **Commands**: `npm run x` becomes `bun run x`, `npx pkg` becomes
    `bunx pkg`, `node file.js` becomes `bun file.js`, `npm i -D` becomes
    `bun add -d`, `npm rm` becomes `bun remove`.

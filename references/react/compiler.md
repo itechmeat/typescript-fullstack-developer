@@ -28,10 +28,12 @@ follows the rules of React; it cannot make an impure component correct.
 ## Setup with Vite
 
 1. Install: `bun add -d -E babel-plugin-react-compiler` and
-   `bun add -d @rolldown/plugin-babel`. Pin the compiler to an exact
-   version: the release post of 1.0 recommends it unless test coverage is
-   good, because a new compiler version can change the output. Upgrade
-   it on purpose and run the tests.
+   `bun add -d @rolldown/plugin-babel @babel/core@7`. Without the last one
+   Babel 8 is installed, and with it the compiler 1.0.0 skips every component
+   with a default value in a destructuring, without a message (run). Pin the
+   compiler to an exact version: the release post of 1.0 recommends it unless
+   test coverage is good, because a new compiler version can change the
+   output. Upgrade it on purpose and run the tests.
 2. In `@vitejs/plugin-react` 6 the inline `babel` option was removed. The
    compiler runs through `@rolldown/plugin-babel` with the preset the
    React plugin exports. Copy `templates/react/react-plugins.ts`:
@@ -43,9 +45,11 @@ follows the rules of React; it cannot make an impure component correct.
 3. React 19 needs no runtime package; the compiled code imports
    `react/compiler-runtime` from React itself.
 4. Verify: React DevTools shows a "Memo" badge with a sparkle next to
-   compiled components, and the built bundle contains the compiler's
-   cache marker: `grep -c memo_cache_sentinel dist/assets/*.js` is not 0
-   (checked with a Vite 8.4.5 build).
+   compiled components, `scripts/react/compiler-report.ts` lists what was
+   skipped, and `grep -c compiler-runtime` over the files of
+   `bunx vite build --minify false --outDir <scratch folder>` is not 0
+   (0 without the compiler; run with Vite 8.4.5). `memo_cache_sentinel` proves
+   nothing: React DOM contains it.
 5. The test config uses the same plugins, or component tests run
    uncompiled code (the topic `vitest`, `mergeConfig` with the Vite
    config).

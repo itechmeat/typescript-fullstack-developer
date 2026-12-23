@@ -2,8 +2,8 @@
  * A closed set of values declared once: the list, the type, the guard and
  * the tables keyed by it all come from one place.
  *
- * Invariant: adding a member is one edit, and every table and every switch
- * that forgot it fails to compile.
+ * Invariant: adding a member is one edit, and every table typed by the set
+ * and every switch that ends in `assertNever` fails to compile without it.
  *
  * Replace the block marked SUBJECT. Keep the shape.
  */
@@ -20,13 +20,16 @@ export function isRole(value: unknown): value is Role {
 }
 
 /**
- * A table with one row per member. `satisfies` checks the rows and keeps
- * the literal types, so `ROLE_RANK.owner` has the type 3, not number.
- * A missing or an extra key is a compile error.
+ * A table with one row per member. A missing or an extra key is a compile
+ * error. An exported table has its type written out, as a library needs it.
  */
-export const ROLE_RANK = { owner: 3, editor: 2, viewer: 1 } as const satisfies Record<Role, number>;
+export const ROLE_RANK: Readonly<Record<Role, number>> = { owner: 3, editor: 2, viewer: 1 };
 
-/** Members sorted into groups by a table, never by a hand-kept list. */
+/**
+ * Members sorted into groups by a table, never by a hand-kept list.
+ * `satisfies` checks the rows and keeps the literal types: `CAN_WRITE.owner`
+ * has the type true, not boolean.
+ */
 const CAN_WRITE = { owner: true, editor: true, viewer: false } as const satisfies Record<
   Role,
   boolean

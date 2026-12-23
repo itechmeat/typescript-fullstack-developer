@@ -28,13 +28,14 @@ source; the precache list and the offline start were run in Chromium.
 2. **Runtime cache**: responses stored as they are requested, with a
    limit. Use it for things the build does not know: public images,
    fonts from the app's own origin, map tiles.
-3. Keep the precache small: every install downloads all of it, also on a
-   phone on a metered connection. Precache what the first screen and
+3. Keep the precache small: the first install downloads all of it, an update
+   every changed file, also on a metered connection. Precache what the first screen and
    offline start need; lazy routes may stay out and be cached at run
    time. `precache-audit.ts --max-total <bytes>` warns above a budget.
 4. Each file once. Glob patterns that also match public files plus
    `includeAssets` and the manifest icons list the same file twice; the
-   audit reports duplicates (the first version of the template had four).
+   audit reports duplicates. With two different revisions Workbox throws
+   and the worker does not start.
 5. Workbox refuses files above `maximumFileSizeToCacheInBytes` (default
    2097152, 2 MiB, in workbox-build 7.4.1) and vite-plugin-pwa 2.0.0
    fails the build on that warning. Raise the limit only for a file the
@@ -56,7 +57,7 @@ source; the precache list and the offline start were run in Chromium.
 1. The Cache API ignores `Cache-Control`: a response with `no-store` is
    stored if the code stores it, and never expires unless the code
    deletes it. The worker's routes are the only rule.
-2. `CacheFirst` and `CacheOnly` throw on a miss; `NetworkFirst` and
+2. `CacheOnly` throws on a miss, `CacheFirst` when the network fails too; `NetworkFirst` and
    `StaleWhileRevalidate` store status 200 and opaque responses by default.
    Add `CacheableResponsePlugin({ statuses: [200] })` to keep errors and
    opaque responses out.
@@ -96,7 +97,8 @@ source; the precache list and the offline start were run in Chromium.
    sign-out response does it in one step (Chrome 61, Firefox 63, Safari
    17): it clears the origin's storage (IndexedDB and local storage per
    MDN; everything but the HTTP cache per the Workbox documentation) and
-   unregisters the worker, so the next page load installs it again.
+   unregisters the worker, so the next page load installs it again. It also
+   deletes the queue of unsent writes: do not send it where there is one.
    Delete the caches from the page as well (`caches.delete`) where it
    matters, since the sources differ on the Cache API. Do
    not add `"cache"` (the HTTP cache) without a reason: MDN's data notes

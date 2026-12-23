@@ -75,7 +75,9 @@ const server = Bun.serve({
    `const root = (import.meta.hot.data.root ??= createRoot(el));`. In
    production `data` is `{}` and the calls are removed.
 3. A module with no `accept()` (and not handled by React Fast Refresh)
-   triggers a full page reload.
+   triggers a full page reload. A module that writes to
+   `import.meta.hot.data` counts as accepting: it runs again without a
+   reload, so clean up in `dispose`.
 4. `dispose` does not run on navigation or tab close.
 
 ## Environment variables in front-end code
@@ -92,8 +94,11 @@ const server = Bun.serve({
    `process.env.PUBLIC_X`, written literally.
 4. **`bun build` ignores `[serve.static]`.** Pass `--env='PUBLIC_*'` (or
    `env: "PUBLIC_*"` in `Bun.build`) and pass plugins to `Bun.build`.
-5. Values are taken from the server's environment when it starts,
-   `.env` files included.
+5. When `Bun.serve` bundles the page, values come from the server's
+   environment at its start, `.env` files included. After `bun build` they
+   are those of the build: the started server cannot change them.
+6. **A variable that is not set is not inlined** and throws in the browser,
+   also with a `??` default: set every one, if only to an empty value.
 
 ## The static dev server
 
@@ -126,8 +131,9 @@ Three ways to run the same app in production, in order of preference:
       "./index-<hash>.js" not found`. In a container set `WORKDIR` to the
       output folder; in systemd set `WorkingDirectory`.
    3. **Add `--public-path=/`** when the page is served at nested paths;
-      without it the page at `/a/b` requests `/a/index-<hash>.js` and gets
-      404.
+      without it the page at `/a/b` requests `/a/index-<hash>.js`. A `/*`
+      route answers that with the page and status 200, and the browser
+      refuses it as a script.
    4. Responses carry `ETag` and answer 304, but no `Cache-Control`. Add
       caching headers at the proxy or in the server.
    5. `--production` also inlines `NODE_ENV` as `"production"` in server
@@ -136,9 +142,10 @@ Three ways to run the same app in production, in order of preference:
    `--hot`). Pages are bundled on the first request and cached; HTML is
    sent with `Cache-Control: no-cache` and assets as immutable. Simpler,
    slower first request, needs the sources and `node_modules`.
-3. **One executable**: `bun build --compile --production ./src/server.ts
-   --outfile app`. Runs from any folder with assets embedded; see
-   [executables.md](executables.md) for configuration loading.
+3. **One executable**: `bun build --compile --production
+   --env='PUBLIC_*' ./src/server.ts --outfile app`. Runs from any
+   folder with assets embedded; see [executables.md](executables.md) for
+   configuration loading.
 
 In all three: no `--hot`, no `--watch`, no `development: true`, a SIGTERM
 handler ([http-server.md](http-server.md)), and `templates/bun/build.ts`
@@ -148,7 +155,7 @@ when the build needs plugins.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `ReferenceError: process is not defined` in the browser | Env not inlined | `[serve.static] env = "PUBLIC_*"` and `--env='PUBLIC_*'` for builds |
+| `ReferenceError: process is not defined` in the browser | Env not inlined, or the variable was not set | `[serve.static] env = "PUBLIC_*"`, `--env='PUBLIC_*'` for builds, and a value for every variable |
 | `Cannot read properties of undefined` from `import.meta.env` | Not replaced in 1.5 | `process.env.PUBLIC_X` |
 | `Bundled file "./index-<hash>.js" not found` at start | Built server started from another folder | Start with `dist` as working directory |
 | Page loads without scripts at a nested path | Relative asset URLs | `--public-path=/` |

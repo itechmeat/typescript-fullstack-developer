@@ -50,7 +50,7 @@ vite.config.ts          the configuration (see config.md)
 tsconfig.json           references only
 tsconfig.app.json       the code that runs in the browser
 tsconfig.test.json      the tests of src/, run by Vitest
-tsconfig.node.json      the root *.ts files and plugins, on Node
+tsconfig.node.json      the root *.ts and *.mts files and plugins, on Node
 ```
 
 `index.html` is source code. Vite resolves the `<script type="module">`
@@ -66,7 +66,7 @@ Three programs live in one Vite project and need different settings:
 | --- | --- | --- |
 | `tsconfig.app.json` | `src/` without the tests | the DOM library, `vite/client` types, `jsx: react-jsx` |
 | `tsconfig.test.json` | `*.test.ts`, `*.test.tsx`, `*.test-d.ts` and `src/test/` | as the app, plus `node` types and `@vitest/browser-playwright` (the types of `cdp()` and of the provider's user events); no `bun` types, Vitest runs on Node |
-| `tsconfig.node.json` | every `*.ts` at the root (`vite.config.ts`, `vitest.config.ts`, `bun-test-guard.ts`), `plugins/` | `node` types, no DOM: `vite` and `vitest` start on Node even under `bun run` |
+| `tsconfig.node.json` | every `*.ts` and `*.mts` at the root (`vite.config.ts`, `vitest.config.ts`, `bun-test-guard.ts`), `plugins/` | `node` types, no DOM: `vite` and `vitest` start on Node even under `bun run` |
 
 The types follow the runtime that runs the files. `bun run build` starts
 `vite build` on Node (the shebang of its binary; checked with Bun 1.5.0

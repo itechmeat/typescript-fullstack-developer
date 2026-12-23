@@ -50,7 +50,9 @@ pure code beside it real.
    ```
 
 4. Vitest finds `vi.mock` by reading the file. `vi` must be imported from
-   `vitest` in that file; a `vi` re-exported by a helper is not seen.
+   `vitest` in that file, under that name. A `vi` re-exported by a helper
+   fails with a `ReferenceError`; a renamed one (`vi as v`) mocks nothing
+   and says nothing.
 5. The factory runs once per file and its result is cached until
    `vi.unmock` or `vi.doUnmock`.
 6. With isolation on (the default), each test file has its own module
@@ -97,7 +99,9 @@ const send = vi.mocked(sendWelcome);
    export real and records the calls. Measured: `add(1, 2)` returned `3`
    and `toHaveBeenCalledWith(1, 2)` passed. Use it to check that a real
    collaborator was called, or to replace one export later in a test with
-   `vi.mocked(fn).mockImplementation(...)`.
+   `vi.mocked(fn).mockImplementation(...)`. The replacement lasts into the
+   next tests, also with `restoreMocks: true`; `vi.mocked(fn).mockReset()`
+   brings the real export back.
 
 ## Automocks and the __mocks__ folder
 
@@ -131,8 +135,9 @@ const send = vi.mocked(sendWelcome);
    in the same file, mocking `foo` changes only calls from outside. Split
    the module or pass the collaborator in.
 2. Only `import` is mocked; `require` is not.
-3. **A module imported by a setup file is already loaded** when the test
-   file runs, so `vi.mock` in the test file does not replace it.
+3. **A module that a setup file loaded keeps the imports it was loaded
+   with.** `vi.mock` in the test file replaces the mocked module itself,
+   but code that the setup file already imported still calls the real one.
 4. A module mock tests the code against your idea of the other module.
    Keep one test that runs against the real thing at the border (a local
    server, a sandbox account), or the mock and the real module drift apart.
@@ -157,8 +162,9 @@ const send = vi.mocked(sendWelcome);
 | `... was defined outside of the module's top level scope` | `vi.mock` in a block (an error since 5.0) | Move it to the top level |
 | The real module runs although it is mocked | String path does not match the imported module | `vi.mock(import("./path.ts"))`, the module the code imports |
 | `ReferenceError` or `undefined` inside the factory | Factory uses a file variable; the call is hoisted | `vi.hoisted` |
+| `Cannot access '__vi_import_0__' before initialization` | `vi` comes from a helper | Import `vi` from `vitest` |
 | `No "default" export is defined on the ... mock` | Factory lacks `default` | Add `default` or spread `importOriginal()` |
 | Mock has no effect on a call inside the same module | Internal reference | Split the module, or pass the function in |
-| Mock has no effect on a module used by a setup file | Loaded before the test file | Do not import it in the setup file |
+| Code that a setup file imported still calls the real module | Loaded before the test file | Do not import that code in the setup file |
 | Every export returns `undefined` | Automock (no factory, no `__mocks__`) | Write a factory, or `{ spy: true }` |
 | `vi.spyOn` on a namespace throws in the browser | Sealed namespace | `vi.mock(path, { spy: true })` |

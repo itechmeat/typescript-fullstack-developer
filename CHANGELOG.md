@@ -5,6 +5,103 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-24
+
+Every topic was checked again by running its statements, scripts and templates. The scripts
+were also run over open projects of other people. Findings of the audits change with this
+version in both directions. The first five entries under Changed need your attention before
+an update.
+
+### Security
+
+- `bun`: Markdown from users needs a sanitizer before it is shown. Macros of packages do run,
+  and a nested `.env` no longer enters the image through the `dockerignore` template.
+- `auth`: the steps after a leaked secret no longer lock out users with a second factor. The
+  server template refuses an origin with a wildcard, and the limit of sign-ins knows the
+  address of a client that sends its body in chunks.
+- `hono`: reading a note in the templates needs a signed-in user and shows only the notes of
+  the owner. `CORS_ORIGINS` takes exact origins only, and three places no longer advise the
+  third argument of `streamSSE`, which sends the text of an error to the browser.
+- `database`: the repository template reads and writes only invoices of the given account. A
+  backup has mode 600, and an error at COMMIT no longer leaves with its values.
+- `observability`: `redact.ts` removes PGP keys, keys with PEM headers and passwords with a
+  raw `@` or `/`.
+- `react`: one `QueryClient` for all is right in the browser only. With server rendering it
+  shows one user the data of another. Server-rendered frameworks are named as not covered.
+
+### Added
+
+- Every scanner takes its target both ways, as `--root <folder>` and as a path.
+- `security`: rules for an upload that goes straight to the storage.
+- `hono-audit.ts` warns when `cors()` with credentials returns the origin of every caller.
+- `log-scan.ts` reports a `console` call that prints a secret, a request or the environment.
+- `db-scan.ts` finds SQL built from strings for `pg`, `postgres`, `better-sqlite3`,
+  `node:sqlite` and PGlite.
+- `workspace-check.ts` and `lint-setup-audit.ts` read `pnpm-workspace.yaml` with its catalogs.
+- `vitest-audit.ts` has rules for an old Vite, `update: true`, `--retry`, a leftover
+  `vitest.workspace` file and `requireAssertions`.
+- `auth-probe.ts` tries a made-up session, the old cookie after the sign-out and lookalike hosts.
+- `page-audit.ts` checks frames of the same origin and open shadow roots.
+- New template tests: `auth.test.ts` in `hono`, `app.test.ts` in the workspace of
+  `architecture`, `app-root.browser.test.tsx` in `react` and `theme-stored.browser.test.tsx`
+  in `shadcn-base-ui`.
+
+### Changed
+
+- `escape-hatch-scan.ts` counts more escapes and no generated files. Delete a saved baseline
+  and create it again with `--update`, which no longer raises a number.
+- `drift-lock.ts` counts dot files as owner files. A path that owns some is reported as
+  drifted once: confirm it again.
+- The rule files of `vitest` (`option` and `since`) and `vite` (`options` and `value`) have a
+  new shape in place of `pattern`. A rule file of your own for `--rules` needs the same change.
+  A rule file of `css-audit.ts` must have every rule.
+- `duplicate-exports.ts` no longer takes two functions that differ in a constant for copies.
+  An `allow` entry for such a pair is reported as stale: remove it.
+- Many audits end with exit code 2, and no longer with 0, when they could not read a file.
+- The scanners read code by its structure and not by line: calls over several lines, aliases,
+  casts, JSX text and regular expressions no longer hide a finding or make one.
+- They name what they did not check, repeat one cause once, and leave out generated files.
+- Rules of taste and rules that depend on the project are warnings and no longer errors:
+  `console-call`, `vite-old-major`, six rules of `route-audit.ts`, `kit-push-in-scripts`,
+  `timestamp-without-time-zone`, and `statements-without-breakpoint` on Postgres.
+- `manifest-audit.ts` only warns about a missing 192 or 512 px icon when another icon makes
+  the application installable.
+- `migration-audit.ts --base` no longer judges migrations that were merged and not changed.
+- `pwa`: accepting a new version in one tab no longer reloads the others. `createConnectivity`
+  takes `openOutbox` itself, and `openOutbox` takes its events first and the name second.
+- `auth`: checked against Better Auth 1.7.32.
+- `css`: `--input` and `--muted-foreground` reach the contrast of WCAG AA, so borders of
+  controls look darker.
+
+### Fixed
+
+- `database`: the error template keeps the name of the constraint on postgres.js, and the
+  recipe for the code of an error no longer returns the number of a lost connection.
+- `migration-audit.ts` no longer advises to edit a migration that was applied.
+- `auth-audit.ts` reads options that stand in a `const` of the same file. New findings are
+  possible.
+- `zod`: a body that is no JSON gets a 400 also in the table of common mistakes.
+- `bun`: the SQLite example turns on foreign keys and the wait for a lock.
+- `routing`, `SKILL.md`: a bad search param falls back to a default, other bad input is an error.
+- Server templates: an open stream or WebSocket no longer blocks the shutdown, an empty
+  variable no longer becomes 0, a fault while reading a body is a 500, and a session of a
+  server whose clock is slightly ahead counts as fresh.
+- Web templates: a lost answer is shown as "may be saved", a held or double key does no harm,
+  `theme.ts` and the entry work when the browser blocks storage, and a late session answer
+  no longer undoes a sign-in.
+- `pwa`: one bad key or a push service that hangs no longer stops the other devices, and
+  requests of the outbox have a time limit.
+- `vitest`: the database transaction around each test rolls back. Before, it committed.
+- `methodology`: `mutation-sample.ts` restores the file after Ctrl-C and a stop signal.
+- `lint-format`: `bun install` works without lefthook and outside a Git repository.
+- `react`: the setup of the React Compiler names `@babel/core@7`. With Babel 8 the compiler
+  skips components with a default value in their props.
+- `quality-gates`: the check template reads overrides, resolutions and catalogs.
+- `zod`: `contract-diff.ts` finds changes inside unions, records and recursive schemas.
+- Corrected facts in every topic, among them a `<select>` after a form action, assets under a
+  base path, a frozen install after a changed override, narrowing after an `await`, proxy keys
+  of Vite, `NOT VALID` on Postgres and the icons that make an application installable.
+
 ## [0.3.2] - 2026-12-23
 
 ### Added
@@ -219,6 +316,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.4.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.2.0...v0.3.0

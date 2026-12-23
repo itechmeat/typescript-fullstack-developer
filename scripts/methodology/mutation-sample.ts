@@ -8,16 +8,22 @@
  *
  * It makes a small number of single edits to the file, one at a time
  * (`>=` to `>`, `===` to `!==`, `&&` to `||`, `true` to `false`, `+` to
- * `-`, a whole number plus one), runs the test command after each edit and
- * puts the original text back. An edit after which the tests still pass is
+ * `-`, a number plus one), runs the test command after each edit and
+ * puts the original bytes back. An edit after which the tests still pass is
  * a survivor: no test notices that mistake.
+ *
+ * Only edits of code that runs are made: the parser of Bun leaves out text,
+ * types and edits that do not compile. `<` and `>` are edited only with white
+ * space on both sides, because without it they may hold a type argument.
  *
  * This is a sample, not a mutation score. A few edits picked across the
  * file are enough to tell tests that check behaviour from tests that only
  * run the code. For a full run use a mutation testing tool.
  *
- * --file     the source file to edit. It is restored after every edit and
- *            when the script is interrupted.
+ * --file     the source file to edit (TypeScript or JavaScript, with JSX or
+ *            without). It is restored after every edit and when SIGINT,
+ *            SIGTERM, SIGHUP or SIGQUIT ends the script. SIGKILL cannot be
+ *            handled: after it, compare the file with version control.
  * --test     the command that runs the tests which cover the file. It is
  *            run through `sh -c` in the current folder. Keep it narrow and
  *            fast: it runs once per edit and once before the first one.
@@ -25,7 +31,8 @@
  * --seed     picks which edits. The same seed gives the same sample.
  * --timeout  seconds for one run of the test command. Default 120. A run
  *            that times out is inconclusive: the edit may have made an
- *            endless loop, or the machine was slow.
+ *            endless loop, or the machine was slow. Every process of the
+ *            run is ended with it.
  * --lines    only edit inside this line range, for example the lines a
  *            change added.
  * --dry-run  list the edits that would be made and change nothing.
@@ -33,12 +40,13 @@
  * Exit codes:
  *   0  every edit was caught by the tests
  *   1  at least one edit survived (each is listed)
- *   2  input error (missing file, the tests fail before any edit, no place
- *      to edit, bad argument)
+ *   2  input error (a file that is missing, cannot be written or does not
+ *      parse, tests that fail before any edit, no place to edit, bad argument)
  *   3  inconclusive: no survivor, but a run timed out, was ended by a
  *      signal or could not start (status 126, 127 or above 128), or the
  *      tests no longer pass on the restored file, so that no failure
  *      before it says anything about an edit
+ *   128 + n  ended by signal n; the file is restored
  *
  * "Caught" means that the test command failed with an ordinary status. The
  * script cannot tell a failed assertion from another failure with the same
@@ -54,9 +62,11 @@
  * change behaviour (an equivalent edit); say so in the report.
  */
 
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { accessSync, constants, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { constants as system } from "node:os";
+import { extname, resolve } from "node:path";
 
 const USAGE = `Usage: bun mutation-sample.ts --file <source file> --test "<test command>"
            [--count 8] [--seed 1] [--timeout 120] [--lines 10-40] [--json] [--dry-run]
@@ -78,6 +88,7 @@ interface Site {
   readonly offset: number;
   readonly length: number;
   readonly replacement: string;
+  readonly operator: boolean;
   readonly line: number;
 }
 
@@ -90,159 +101,97 @@ interface Outcome {
   readonly reason?: string;
 }
 
-/** The text with every character but a line break turned into a space. */
-function spaces(text: string): string {
-  return text.replace(/[^\n]/g, " ");
+/** What the parser of Bun makes of a text: the JavaScript without types, or nothing when it does not parse. */
+type Compile = (text: string) => string | undefined;
+
+const LOADERS: Readonly<Record<string, "ts" | "tsx" | "jsx">> = {
+  ".ts": "ts",
+  ".mts": "ts",
+  ".cts": "ts",
+  ".tsx": "tsx",
+  ".js": "jsx",
+  ".mjs": "jsx",
+  ".cjs": "jsx",
+  ".jsx": "jsx",
+};
+
+function compiler(file: string): Compile {
+  const loader = LOADERS[extname(file)];
+  if (loader === undefined) throw new InputError(`${file} is not a TypeScript or JavaScript file`);
+  const transpiler = new Bun.Transpiler({
+    loader,
+    // Only this option lets a decorator stand on a parameter.
+    tsconfig: { compilerOptions: { experimentalDecorators: true } },
+  });
+  return (text) => {
+    try {
+      return transpiler.transformSync(text);
+    } catch {
+      return undefined;
+    }
+  };
 }
+
+const EDITS: readonly {
+  readonly pattern: RegExp;
+  readonly operator: boolean;
+  readonly replace: (found: string) => string;
+}[] = [
+  { pattern: /(?<![<>=])>=(?!=)/g, operator: true, replace: () => ">" },
+  { pattern: /(?<!<)<=(?!=)/g, operator: true, replace: () => "<" },
+  { pattern: /(?<=\s)>(?=\s)/g, operator: true, replace: () => ">=" },
+  { pattern: /(?<=\s)<(?=\s)/g, operator: true, replace: () => "<=" },
+  { pattern: /===/g, operator: true, replace: () => "!==" },
+  { pattern: /!==/g, operator: true, replace: () => "===" },
+  { pattern: /&&(?!=)/g, operator: true, replace: () => "||" },
+  { pattern: /\|\|(?!=)/g, operator: true, replace: () => "&&" },
+  { pattern: /(?<!\+)\+(?![+=])/g, operator: true, replace: () => "-" },
+  { pattern: /(?<!-)-(?![-=])/g, operator: true, replace: () => "+" },
+  { pattern: /\btrue\b/g, operator: false, replace: () => "false" },
+  { pattern: /\bfalse\b/g, operator: false, replace: () => "true" },
+  {
+    pattern: /(?<![\w.$])\d+(?:_\d+)*(?:\.\d+(?:_\d+)*)?(?![\w.])/g,
+    operator: false,
+    replace: (found) => String(Number(found.replaceAll("_", "")) + 1),
+  },
+];
+
+const edited = (source: string, site: Site, replacement = site.replacement): string =>
+  source.slice(0, site.offset) + replacement + source.slice(site.offset + site.length);
 
 /**
- * Blanks strings, template text, comments and regular expressions, keeping
- * every offset. The marks of a template literal (backtick, `${`, `}`) stay:
- * they decide whether a slash after them divides or starts a regular
- * expression.
+ * The parser decides whether a place is code that runs. A lone `#` is an
+ * error in code and allowed in strings, comments, patterns and JSX text.
+ * `*` fits only where a binary operator stands, so a sign or the end of a
+ * tag is left out. An edit of a type gives the same JavaScript as before.
  */
-function blank(source: string): string {
-  let out = "";
-  let index = 0;
-  const templates: number[] = [];
-  const templateText = (): void => {
-    let end = index;
-    while (end < source.length) {
-      const char = source[end];
-      if (char === "\\") end += 2;
-      else if (char === "`") {
-        out += `${spaces(source.slice(index, end))}\``;
-        index = end + 1;
-        templates.pop();
-        return;
-      } else if (char === "$" && source[end + 1] === "{") {
-        out += `${spaces(source.slice(index, end))}\${`;
-        index = end + 2;
-        templates[templates.length - 1] = 0;
-        return;
-      } else end += 1;
-    }
-    out += spaces(source.slice(index));
-    index = source.length;
-  };
-  while (index < source.length) {
-    const char = source.charAt(index);
-    const next = source[index + 1];
-    // The open brace depth of the innermost template substitution, if inside one.
-    const depth = templates.at(-1);
-    if (char === "/" && (next === "/" || next === "*")) {
-      const close = next === "/" ? source.indexOf("\n", index) : source.indexOf("*/", index + 2);
-      const end = close < 0 ? source.length : next === "/" ? close : close + 2;
-      out += spaces(source.slice(index, end));
-      index = end;
-    } else if (char === '"' || char === "'") {
-      let end = index + 1;
-      while (end < source.length && source[end] !== char && source[end] !== "\n")
-        end += source[end] === "\\" ? 2 : 1;
-      out += spaces(source.slice(index, end + 1));
-      index = end + 1;
-    } else if (char === "`") {
-      templates.push(0);
-      out += char;
-      index += 1;
-      templateText();
-    } else if (char === "{" && depth !== undefined) {
-      templates[templates.length - 1] = depth + 1;
-      out += char;
-      index += 1;
-    } else if (char === "}" && depth !== undefined) {
-      if (depth === 0) {
-        out += char;
-        index += 1;
-        templateText();
-      } else {
-        templates[templates.length - 1] = depth - 1;
-        out += char;
-        index += 1;
-      }
-    } else if (
-      char === "/" &&
-      /[=(,:;!&|?{}[\n+\-*%<>~^]$|\b(return|typeof|case|in|of|throw|await)$/.test(
-        out.trimEnd() || "\n",
-      )
-    ) {
-      let end = index + 1;
-      let inClass = false;
-      while (end < source.length && source[end] !== "\n") {
-        const at = source[end];
-        if (at === "\\") end += 2;
-        else {
-          if (at === "[") inClass = true;
-          else if (at === "]") inClass = false;
-          else if (at === "/" && !inClass) break;
-          end += 1;
-        }
-      }
-      out += spaces(source.slice(index, end + 1));
-      index = end + 1;
-    } else {
-      out += char;
-      index += 1;
-    }
-  }
-  return out;
+function runs(source: string, before: string, site: Site, compile: Compile): boolean {
+  if (compile(edited(source, site, " # ")) !== undefined) return false;
+  if (site.operator && compile(edited(source, site, " * ")) === undefined) return false;
+  const after = compile(edited(source, site));
+  return after !== undefined && after !== before;
 }
 
-/** Operators are matched with spaces around them, so `=>`, generics and JSX are left alone. */
-const EDITS: readonly { readonly pattern: RegExp; readonly replace: (found: string) => string }[] =
-  [
-    { pattern: /(?<= )>=(?= )/g, replace: () => ">" },
-    { pattern: /(?<= )<=(?= )/g, replace: () => "<" },
-    { pattern: /(?<= )>(?= )/g, replace: () => ">=" },
-    { pattern: /(?<= )<(?= )/g, replace: () => "<=" },
-    { pattern: /(?<= )===(?= )/g, replace: () => "!==" },
-    { pattern: /(?<= )!==(?= )/g, replace: () => "===" },
-    { pattern: /(?<= )&&(?= )/g, replace: () => "||" },
-    { pattern: /(?<= )\|\|(?= )/g, replace: () => "&&" },
-    { pattern: /(?<= )\+(?= )/g, replace: () => "-" },
-    { pattern: /(?<= )-(?= )/g, replace: () => "+" },
-    { pattern: /\btrue\b/g, replace: () => "false" },
-    { pattern: /\bfalse\b/g, replace: () => "true" },
-    {
-      pattern: /(?<![\w.$])\d+(?![\w.])/g,
-      replace: (found) => String(Number(found.replaceAll("_", "")) + 1),
-    },
-  ];
-
-/** Lines that hold only types or imports: an edit there changes no behaviour. */
-const TYPE_ONLY_LINE =
-  /^\s*(import\b|export\s+(type|interface)\b|type\s+\w|interface\s+\w|declare\b|\|\s|readonly\s+\w+\??:)/;
-
+/** Every place that looks like one to edit; `runs` decides later, because it costs a parse. */
 function findSites(source: string, from: number, to: number): Site[] {
-  const code = blank(source);
-  const lineStarts = [0];
-  for (let index = 0; index < source.length; index += 1)
-    if (source[index] === "\n") lineStarts.push(index + 1);
-  const lineOf = (offset: number): number => {
-    let low = 0;
-    let high = lineStarts.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      const start = lineStarts[mid];
-      if (start !== undefined && start <= offset) low = mid;
-      else high = mid - 1;
-    }
-    return low + 1;
-  };
-  const lines = source.split("\n");
   const sites: Site[] = [];
-  for (const edit of EDITS) {
-    for (const match of code.matchAll(edit.pattern)) {
-      const line = lineOf(match.index);
-      if (line < from || line > to) continue;
-      if (TYPE_ONLY_LINE.test(lines[line - 1] ?? "")) continue;
-      sites.push({
-        offset: match.index,
-        length: match[0].length,
-        replacement: edit.replace(match[0]),
-        line,
-      });
+  let start = 0;
+  for (const [index, text] of source.split("\n").entries()) {
+    const line = index + 1;
+    if (line >= from && line <= to) {
+      // The line with its break, so that an operator at the end of a line has white space after it.
+      const whole = `\n${text}\n`;
+      for (const { pattern, operator, replace } of EDITS)
+        for (const match of whole.matchAll(pattern))
+          sites.push({
+            offset: start + match.index - 1,
+            length: match[0].length,
+            replacement: replace(match[0]),
+            operator,
+            line,
+          });
     }
+    start += text.length + 1;
   }
   return sites.toSorted((a, b) => a.offset - b.offset);
 }
@@ -260,18 +209,36 @@ function generator(seed: number): () => number {
   };
 }
 
-/** Picks `count` sites spread over the file: one from each of `count` equal slices. */
-function sample(sites: readonly Site[], count: number, seed: number): Site[] {
-  if (sites.length <= count) return [...sites];
+/**
+ * Picks `count` sites that `fits` accepts, spread over the file: one from
+ * each of `count` equal slices, and from the rest where a slice has none.
+ */
+function sample(
+  sites: readonly Site[],
+  count: number,
+  seed: number,
+  fits: (site: Site) => boolean,
+): Site[] {
   const random = generator(seed);
   const picked: Site[] = [];
+  const rest: Site[] = [];
   for (let slice = 0; slice < count; slice += 1) {
     const start = Math.floor((slice * sites.length) / count);
     const end = Math.floor(((slice + 1) * sites.length) / count);
-    const site = sites[start + Math.floor(random() * (end - start))];
-    if (site !== undefined) picked.push(site);
+    const open = sites.slice(start, end);
+    while (open.length > 0) {
+      const [site] = open.splice(Math.floor(random() * open.length), 1);
+      if (site === undefined || !fits(site)) continue;
+      picked.push(site);
+      break;
+    }
+    rest.push(...open);
   }
-  return picked;
+  while (picked.length < count && rest.length > 0) {
+    const [site] = rest.splice(Math.floor(random() * rest.length), 1);
+    if (site !== undefined && fits(site)) picked.push(site);
+  }
+  return picked.toSorted((a, b) => a.offset - b.offset);
 }
 
 type Run =
@@ -280,21 +247,45 @@ type Run =
 
 const inconclusive = (reason: string): Run => ({ result: "inconclusive", reason });
 
+/** The run of the test command that is going on. */
+let current: ChildProcess | undefined;
+
+/** Ends the shell and everything it started: the command runs in a process group of its own. */
+function endRun(): void {
+  if (current?.pid === undefined) return;
+  try {
+    process.kill(-current.pid, "SIGKILL");
+  } catch {
+    current.kill("SIGKILL");
+  }
+}
+
 /** A shell reports a command it cannot run as 126 or 127, and one ended by signal n as 128 + n. */
-function runTests(command: string, timeoutSeconds: number): Run {
-  const run = spawnSync("sh", ["-c", command], {
-    stdio: "ignore",
-    timeout: timeoutSeconds * 1000,
-    killSignal: "SIGKILL",
+async function runTests(command: string, timeoutSeconds: number): Promise<Run> {
+  const child = spawn("sh", ["-c", command], { stdio: "ignore", detached: true });
+  current = child;
+  let late = false;
+  const timer = setTimeout(
+    () => {
+      late = true;
+      endRun();
+    },
+    Math.min(timeoutSeconds * 1000, 2 ** 31 - 1),
+  );
+  const { promise, resolve: settle } = Promise.withResolvers<Run>();
+  child.on("error", (error) => settle(inconclusive(error.message)));
+  child.on("exit", (status, signal) => {
+    if (late) settle(inconclusive(`no result after ${timeoutSeconds} s`));
+    else if (status === null) settle(inconclusive(`ended by ${signal ?? "a signal"}`));
+    else if (status === 126 || status === 127)
+      settle(inconclusive(`the command could not run (status ${status})`));
+    else if (status > 128) settle(inconclusive(`ended by signal ${status - 128}`));
+    else settle({ result: status === 0 ? "pass" : "fail" });
   });
-  if (run.error !== undefined && "code" in run.error && run.error.code === "ETIMEDOUT")
-    return inconclusive(`no result after ${timeoutSeconds} s`);
-  if (run.error !== undefined) return inconclusive(run.error.message);
-  if (run.status === null) return inconclusive(`ended by ${run.signal ?? "a signal"}`);
-  if (run.status === 126 || run.status === 127)
-    return inconclusive(`the command could not run (status ${run.status})`);
-  if (run.status > 128) return inconclusive(`ended by signal ${run.status - 128}`);
-  return { result: run.status === 0 ? "pass" : "fail" };
+  const run = await promise;
+  clearTimeout(timer);
+  current = undefined;
+  return run;
 }
 
 function wholeNumber(text: string | undefined, name: string, least: number): number {
@@ -304,7 +295,7 @@ function wholeNumber(text: string | undefined, name: string, least: number): num
   return Number(text);
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(USAGE);
@@ -352,17 +343,22 @@ function main(): number {
   const path = resolve(file);
   if (!existsSync(path)) throw new InputError(`${file} does not exist`);
 
-  const original = readFileSync(path, "utf8");
-  const picked = sample(findSites(original, from, to), count, seed);
+  const bytes = readFileSync(path);
+  const original = bytes.toString("utf8");
+  if (!Buffer.from(original).equals(bytes)) throw new InputError(`${file} is not valid UTF-8`);
+  const compile = compiler(file);
+  const before = compile(original);
+  if (before === undefined) throw new InputError(`${file} does not parse`);
+  const picked = sample(findSites(original, from, to), count, seed, (site) =>
+    runs(original, before, site, compile),
+  );
   if (picked.length === 0)
     throw new InputError(`no place to edit in ${file} within the given lines`);
   const lines = original.split("\n");
-  const mutate = (site: Site): string =>
-    original.slice(0, site.offset) + site.replacement + original.slice(site.offset + site.length);
 
   if (dryRun) {
     for (const site of picked) {
-      const mutatedLine = (mutate(site).split("\n")[site.line - 1] ?? "").trim();
+      const mutatedLine = (edited(original, site).split("\n")[site.line - 1] ?? "").trim();
       console.log(
         `${file}:${site.line}\n  - ${(lines[site.line - 1] ?? "").trim()}\n  + ${mutatedLine}`,
       );
@@ -371,24 +367,31 @@ function main(): number {
     return 0;
   }
 
-  if (runTests(command, timeout).result !== "pass") {
+  accessSync(path, constants.W_OK);
+  let changed = false;
+  const restore = (): void => {
+    if (changed) writeFileSync(path, bytes);
+    changed = false;
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"] as const)
+    process.on(signal, () => {
+      endRun();
+      restore();
+      process.exit(128 + system.signals[signal]);
+    });
+
+  if ((await runTests(command, timeout)).result !== "pass") {
     throw new InputError(`the test command does not pass before any edit: ${command}`);
   }
-
-  const restore = (): void => writeFileSync(path, original);
-  const onSignal = (): void => {
-    restore();
-    process.exit(130);
-  };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
 
   const outcomes: Outcome[] = [];
   try {
     for (const site of picked) {
-      const mutated = mutate(site);
+      const mutated = edited(original, site);
+      changed = true;
       writeFileSync(path, mutated);
-      const run = runTests(command, timeout);
+      // One edit at a time: they share the file.
+      const run = await runTests(command, timeout);
       outcomes.push({
         line: site.line,
         original: (lines[site.line - 1] ?? "").trim(),
@@ -401,13 +404,11 @@ function main(): number {
     }
   } finally {
     restore();
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
   }
 
   const survivors = outcomes.filter((outcome) => outcome.verdict === "survived");
   const open = outcomes.filter((outcome) => outcome.verdict === "inconclusive");
-  const passesAgain = runTests(command, timeout).result === "pass";
+  const passesAgain = (await runTests(command, timeout)).result === "pass";
   if (json) {
     console.log(
       JSON.stringify(
@@ -447,10 +448,15 @@ function main(): number {
 }
 
 try {
-  process.exit(main());
+  process.exit(await main());
 } catch (error) {
   if (error instanceof InputError) {
     console.error(`input error: ${error.message}\n\n${USAGE}`);
+    process.exit(2);
+  }
+  // The file system refused: a folder, no permission, a full disk.
+  if (error instanceof Error && "syscall" in error) {
+    console.error(`input error: ${error.message}`);
     process.exit(2);
   }
   throw error;

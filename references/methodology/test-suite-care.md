@@ -24,7 +24,8 @@ It prints the counts, the ratio of test lines to source lines, the
 largest test files, and the tests that prove little: no assertion, only
 "something came back" assertions, snapshot only, duplicate titles,
 disabled tests, tests that assert what they told a mock to return. The
-flags are candidates to read, not verdicts.
+flags are candidates to read, not verdicts. Exit code 2 also means that a file
+does not parse or that no test was found: that is no clean result.
 
 For a new change, a rule of thumb: the evidence plan has one row per
 requirement, and the number of example tests is close to the number of

@@ -136,8 +136,9 @@ log and do not reach the client.
 ## Scripts and entry points
 
 - An entry point catches at the top, prints the error with its causes and
-  sets a non-zero exit code. A rejected promise that nobody handles,
-  together with an open handle, can leave a process that exits with 0.
+  sets a non-zero exit code. A `main()` that is not awaited and waits on a
+  promise that never settles, or an `unhandledRejection` handler that only
+  logs, leaves a process that exits with 0.
 
   ```ts
   try {
@@ -148,8 +149,9 @@ log and do not reach the client.
   }
   ```
 
-- Set `process.exitCode` and let the process end. `process.exit()` cuts
-  off pending writes.
+- Set `process.exitCode`, and close in a `finally` what `main` opened (a
+  server, a pool, a timer): an open handle keeps the failed process alive.
+  `process.exit()` cuts off pending writes.
 - A library never prints. It returns, throws, or writes to a log
   interface the application handed in.
 

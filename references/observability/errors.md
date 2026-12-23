@@ -120,8 +120,9 @@ two seconds. In the other order a tracker that hangs costs the line.
 
 Few, and each one means that a person does something:
 
-1. The part of `failed` requests is above a limit for some minutes. A part,
-   not a number: ten failures at night are different from ten at noon.
+1. The part of `failed` requests, without `/ready`, is above a limit for some
+   minutes. A part, not a number: ten failures at night are different from ten
+   at noon.
 2. `process.crash` happened.
 3. A job has no `ok` run for longer than its interval allows
    ([background-work.md](background-work.md)).

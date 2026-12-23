@@ -21,13 +21,17 @@ import { defineConfig } from "vite";
 
 /** Requests under this path go to the backend, in dev and in preview. */
 const API_PREFIX = "/api";
-/** The backend in development. The shell may override it: API_ORIGIN=http://127.0.0.1:4000 bun run dev */
-const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:3000";
+/**
+ * The backend in development. The shell may override it:
+ * API_ORIGIN=http://127.0.0.1:4000 bun run dev. `||`: an empty variable counts as unset.
+ */
+const API_ORIGIN = process.env.API_ORIGIN || "http://127.0.0.1:3000";
 
 // ----------------------------------------------------------------------------
 
 const apiProxy = {
-  [API_PREFIX]: {
+  // A plain key is a string prefix and would take /api-docs too.
+  [`^${API_PREFIX}(?:[/?]|$)`]: {
     target: API_ORIGIN,
     // The backend sees its own host, as it will behind the production proxy.
     changeOrigin: true,

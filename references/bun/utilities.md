@@ -43,7 +43,7 @@ checked on Bun 1.5.0.
 | `tar`, `adm-zip`, `jszip`, `archiver` | `Bun.Archive` | Writing encrypted zips |
 | `sharp`, `jimp` | `Bun.Image` | HEIC, AVIF or TIFF on Linux, compositing, text |
 | `diff` | `Bun.diff` | - |
-| `which`, `string-width`, `strip-ansi`, `wrap-ansi`, `escape-html`, `fast-deep-equal` | `Bun.which`, `Bun.stringWidth`, `Bun.stripANSI`, `Bun.wrapAnsi`, `Bun.escapeHTML`, `Bun.deepEquals` | - |
+| `which`, `string-width`, `strip-ansi`, `wrap-ansi`, `escape-html`, `fast-deep-equal` | `Bun.which`, `Bun.stringWidth`, `Bun.stripANSI`, `Bun.wrapAnsi`, `Bun.escapeHTML`, `Bun.deepEquals(a, b, true)` | - |
 | `dotenv`, `ts-node`, `tsx` | Built into the runtime | - |
 | `execa`, `zx`, `shelljs`, `cross-env`, `rimraf` | `Bun.$`, `Bun.spawn` ([files-and-processes.md](files-and-processes.md)) | - |
 | `node-fetch`, `undici`, `ws`, `cookie` | `fetch`, `Bun.serve` WebSockets, `Bun.CookieMap` ([websockets-and-fetch.md](websockets-and-fetch.md), cookies in [http-responses.md](http-responses.md)) | - |
@@ -63,8 +63,10 @@ A library that must run on Node as well keeps the package or ships a
    `memoryCost: 8` is a syntax example, far weaker than the default: never
    copy it.
 4. bcrypt (`{ algorithm: "bcrypt", cost: 10 }`) pre-hashes passwords
-   longer than 72 bytes instead of truncating them, so such hashes do not
-   verify in other bcrypt libraries.
+   longer than 72 bytes instead of truncating them, so for such passwords
+   hashes do not verify across Bun and other bcrypt libraries, in either
+   direction. For an existing hash retry with the first 72 bytes, then
+   store a new hash.
 5. `Bun.hash` is Wyhash and not cryptographic: for cache keys and
    sharding only. For security use `new Bun.CryptoHasher("sha256")`,
    `Bun.CryptoHasher.hash("sha256", data, "hex")` or `crypto.subtle`. An
@@ -100,8 +102,10 @@ namespace)` gives the same id for the same input.
 2. `Bun.TOML.parse` returns dates as Temporal objects, not `Date`;
    integers beyond 2^53 throw; `TOML.stringify` throws on `null`.
 3. **`Bun.JSONL.parse` returns what parsed before a bad line without
-   throwing.** For untrusted input use `Bun.JSONL.parseChunk`, which
-   reports `error` and how far it read.
+   throwing** (it throws only when the first line is bad). For untrusted
+   input use `Bun.JSONL.parseChunk`: the input is complete only when
+   `error` is `null` and `done` is `true`; a cut last record sets no
+   `error`.
 4. `Bun.XML.parse` gives strings only; a single child is an object and a
    repeated one an array, so normalise with `[x ?? []].flat()`. External
    entities are not resolved.
@@ -113,9 +117,10 @@ namespace)` gives the same id for the same input.
 1. `Bun.markdown.html(text)` renders GitHub-flavoured Markdown. The API is
    marked unstable.
 2. **It is not a sanitizer.** Raw `<script>` tags and `javascript:` links
-   pass through. For user content set `noHtmlBlocks: true, noHtmlSpans:
-   true` and filter link targets in `render` callbacks, or sanitize the
-   output.
+   pass through. For user content render with `Bun.markdown.html` and pass
+   the output through an HTML sanitizer. `Bun.markdown.render` escapes
+   nothing: its callbacks get raw text and raw `href` values, also with
+   `noHtmlBlocks` and `noHtmlSpans`.
 
 ## Workers
 
@@ -162,10 +167,13 @@ secret manager instead.
 
 1. `await Bun.Archive.write("out.zip", files)` picks the format from the
    extension. **`Bun.write("out.zip", new Bun.Archive(files))` writes a
-   tar file** under a `.zip` name: pass `{ format: "zip" }` there.
+   tar file** under a `.zip` name: write
+   `new Bun.Archive(files, { format: "zip" })` there.
 2. `extract(dir)` keeps entries inside the target folder (`../` and
-   absolute paths are confined) and limits expansion ratios. Still pass a
-   `glob` to extract only what you expect from untrusted archives.
+   absolute paths are confined). **Its expansion limit does not stop a zip
+   bomb** (150 KB became 150 MB): cap the size of the upload so that 1,032
+   times it fits on the disk, and pass a `glob` to extract only what you
+   expect.
 3. Encrypted zips can be read with `password`, never written.
 
 ## Images
@@ -197,12 +205,12 @@ secret manager instead.
 | --- | --- | --- |
 | Login throws `UnsupportedAlgorithm` | `verify` on a value that is not a hash | Catch and deny |
 | Any version satisfies a range | Unparseable range | Validate the range first |
-| JSONL data silently shorter | Parse stopped at a bad line | `parseChunk` and check `error` |
+| JSONL data silently shorter | Parse stopped at a bad line | `parseChunk`, check `error` and `done` |
 | XML field is sometimes an array | One or many children | `[x ?? []].flat()` |
-| Script in rendered Markdown | Not a sanitizer | Disable raw HTML, filter links |
+| Script in rendered Markdown | Not a sanitizer | Pass the output through an HTML sanitizer |
 | Worker ignores early messages | Handler added after `await` | Add it first |
 | Cron job runs at the wrong hour | Local time zone | `{ tz: "UTC" }` |
 | Script never exits | Cron job or worker keeps it alive | `stop()` or `unref()` |
-| `.zip` file is a tar | `Bun.write` with an `Archive` | `Bun.Archive.write` or `format: "zip"` |
+| `.zip` file is a tar | `Bun.write` with an `Archive` | `Bun.Archive.write` or `new Bun.Archive(files, { format: "zip" })` |
 | `incorrect header check` reading Bun output | Raw deflate | `node:zlib` or gzip |
 | `Expected 1 arguments, but got 2` for `Bun.secrets.get` | Positional form | Object form |

@@ -7,8 +7,9 @@
  * 1. SUBJECT: the folders in `include` and `coverage.include`.
  * 2. A project without components: delete the `browser` project, the React
  *    plugin and the Playwright import.
- * 3. Raise a coverage threshold only to the number the suite has reached;
- *    never lower one without the owner of the contract.
+ * 3. SUBJECT: the coverage thresholds. Set them to what the first full run
+ *    reports, raise them as the suite grows, and never lower one later
+ *    without the owner of the contract.
  *
  * Reading: references/vitest/setup-and-config.md
  */
@@ -44,6 +45,7 @@ export default defineConfig({
           // SUBJECT: where the tests of code without a DOM live. plugins/
           // holds the project's Vite plugins (the topic `vite`).
           include: ["src/**/*.test.ts", "plugins/**/*.test.ts"],
+          exclude: ["src/**/*.browser.test.ts"],
         },
       },
       {
@@ -67,9 +69,10 @@ export default defineConfig({
       // SUBJECT: the source files. Without `include` a file no test imports
       // is missing from the report and the total looks better than it is.
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.test-d.ts"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.test-d.ts", "src/test/**"],
       reporter: ["text", "lcov"],
-      // A floor that stops coverage from falling, not a target to chase.
+      // SUBJECT: a floor at the level the suite has reached, which stops
+      // coverage from falling. It is not a target to chase.
       thresholds: sharded ? {} : { lines: 80, branches: 75 },
     },
   },

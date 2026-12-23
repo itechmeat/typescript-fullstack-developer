@@ -85,6 +85,8 @@ multi-step entrance), not for a fade.
    .popup[data-side="top"][data-starting-style] { translate: 0 4px; }
    ```
 
+   Name `translate` in the popup's `transition` too; without it the popup jumps.
+
 3. **A select overlapping its trigger has `data-side="none"`**; give it a
    fade without a slide or scale origin.
 4. **Panel height**: an accordion or collapsible panel sets
@@ -94,8 +96,8 @@ multi-step entrance), not for a fade.
    `[data-ending-style]`.
 5. **`data-instant`** marks a popup whose motion should be instant, with
    the cause as its value: `click` and `dismiss` on most popups, `focus`,
-   `group` or `trigger-change` on some (a menu opened by click had
-   `data-instant="click"`). Turn the transition off under it where the
+   `group`, `trigger-change` or `delay` (tooltips) on some. A menu opened from
+   the keyboard had `data-instant="click"`, one opened with the mouse had none. Turn the transition off under it where the
    motion would look wrong, for example a tooltip that moves from one
    trigger to the next.
 

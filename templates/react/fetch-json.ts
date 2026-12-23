@@ -8,8 +8,9 @@
  *    were data, and the cache keeps it.
  * 2. The body is parsed with a Zod schema before it gets a type. A body of
  *    another shape throws here, at the border, not three components later.
- * 3. The `signal` of the query is passed on, so a query that is no longer
- *    needed cancels its request.
+ * 3. The `signal` of the query is passed on, so `cancelQueries` and a
+ *    `useQuery` that is no longer needed cancel the request. A request of
+ *    `useSuspenseQuery` that is no longer needed runs to its end.
  *
  * SUBJECT: headers every request needs (auth is usually a cookie and needs
  * nothing here). The error shape of the API is the topic `hono`.

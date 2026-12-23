@@ -5,8 +5,9 @@ reported as removed. Every fact here was checked against TypeScript 7.1.
 
 ## What TypeScript 7 removed
 
-The compiler refuses these with error TS5102 or TS5108. Remove them; do
-not look for a flag that brings them back.
+The compiler refuses these with error TS5102 or TS5108, or, for names and
+values it no longer knows, TS5023 or TS6046. Remove them; do not look for a
+flag that brings them back.
 
 | Removed | Use instead |
 | --- | --- |

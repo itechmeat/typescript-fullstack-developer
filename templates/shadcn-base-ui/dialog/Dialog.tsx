@@ -40,6 +40,11 @@ export function DialogClose(props: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+/** For a layout DialogContent does not cover: portal, overlay and an own popup. */
+export function DialogPortal(props: DialogPrimitive.Portal.Props) {
+  return <DialogPrimitive.Portal {...props} />;
+}
+
 export function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
   return (
     <DialogPrimitive.Backdrop

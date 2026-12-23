@@ -16,8 +16,8 @@ const intText = z.string().regex(z.regexes.integer).transform(Number).pipe(z.int
 const Schema = z.object({
   HOST: z.string().min(1).default("127.0.0.1"),
   PORT: intText.pipe(z.int().min(0).max(65_535)).default(3000),
-  /** Time budget of one request in milliseconds. */
-  REQUEST_TIMEOUT_MS: intText.pipe(z.int().positive()).default(10_000),
+  /** Time budget of one request in milliseconds. Bun closes a silent connection after 255 s at the latest. */
+  REQUEST_TIMEOUT_MS: intText.pipe(z.int().positive().max(250_000)).default(10_000),
   // SUBJECT: the settings of the project. A secret has no default.
 });
 

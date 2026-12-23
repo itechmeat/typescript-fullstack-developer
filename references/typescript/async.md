@@ -80,9 +80,11 @@ on: `fetch`, timers, listeners, child processes, database calls.
   itself stops.
 - Combine a caller's signal with a timeout through
   `AbortSignal.any([outer, AbortSignal.timeout(ms)])`.
-- Cancellation arrives as a rejection whose `name` is `AbortError` or
-  `TimeoutError`. Treat it as a normal outcome of the caller's decision,
-  not as a failure to report.
+- Cancellation arrives as a rejection with the reason of the signal:
+  `AbortError` from `abort()`, `TimeoutError` from `AbortSignal.timeout`,
+  any other value from `abort(reason)`. Recognise it by `signal.aborted`,
+  not by the name alone, and treat it as a normal outcome of the caller's
+  decision, not as a failure to report.
 - A long loop of synchronous work checks `signal.throwIfAborted()` between
   steps.
 - A listener registered with `{ signal }` is removed when the signal
@@ -150,6 +152,7 @@ if (!cache.has(key)) {
   condition. A fixed `sleep` in a test is either too short on a slow
   machine or slows every run.
 - `await expect(promise).rejects...` needs its `await`. Without it the
-  assertion is a floating promise and the test passes before it ran.
+  runner decides what happens: Vitest 5 fails the test, Bun 1.5 waits for
+  the assertion, another runner can pass before it ran.
 - Time-dependent code takes its clock as a parameter, so a test moves time
   and does not wait for it.

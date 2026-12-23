@@ -24,24 +24,41 @@ export abstract class AppError extends Error {
 
   constructor(message: string, options: AppErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
-    // `new.target.name` survives a subclass, a plain `this.constructor.name` does not survive minifying less.
+    // The name of the subclass. A minifier shortens it, so match on `code`, never on `name`.
     this.name = new.target.name;
     this.context = options.context ?? {};
   }
 }
 
-/** True for an error of this code, also when it was created in another realm or copy of the module. */
+/** True for an AppError of this code, also when it was created in another realm or copy of the module. */
 export function hasCode<Code extends string>(
   error: unknown,
   code: Code,
 ): error is AppError & { readonly code: Code } {
-  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === code &&
+    // A system error has a code too (ENOENT), and no context.
+    "context" in error &&
+    typeof error.context === "object" &&
+    error.context !== null
+  );
 }
 
-/** A message for a log line from whatever was thrown. Never `String(thrown)` on an unknown value. */
+/**
+ * A message for a log line from whatever was thrown. Never `String(thrown)`
+ * on an unknown value. A thrown object without a message is written whole:
+ * redact the line when such objects can hold a secret.
+ */
 export function messageOf(thrown: unknown): string {
-  if (thrown instanceof Error) return thrown.message;
   if (typeof thrown === "string") return thrown;
+  // An error of another realm is no `instanceof Error`, so the shape decides.
+  if (typeof thrown === "object" && thrown !== null && "message" in thrown) {
+    if (typeof thrown.message === "string" && thrown.message !== "") return thrown.message;
+    if (thrown instanceof Error) return thrown.name;
+  }
   try {
     return JSON.stringify(thrown) ?? typeof thrown;
   } catch {
@@ -49,15 +66,26 @@ export function messageOf(thrown: unknown): string {
   }
 }
 
+/** What led to an error: the parts of an AggregateError or a SuppressedError, then its cause. */
+function partsOf(error: object): unknown[] {
+  const parts: unknown[] = [];
+  if (error instanceof AggregateError) parts.push(...(error.errors as unknown[]));
+  if ("error" in error && "suppressed" in error) parts.push(error.error, error.suppressed);
+  if ("cause" in error) parts.push(error.cause);
+  return parts;
+}
+
 /** The chain of causes, outermost first, for a log line. Stops at a cycle. */
 export function causeChain(thrown: unknown): string[] {
   const chain: string[] = [];
   const seen = new Set<unknown>();
-  let current: unknown = thrown;
-  while (current !== undefined && current !== null && !seen.has(current)) {
+  const open: unknown[] = [thrown];
+  while (open.length > 0) {
+    const current = open.shift();
+    if (current === undefined || current === null || seen.has(current)) continue;
     seen.add(current);
     chain.push(messageOf(current));
-    current = current instanceof Error ? current.cause : undefined;
+    if (typeof current === "object") open.unshift(...partsOf(current));
   }
   return chain;
 }
@@ -81,6 +109,7 @@ export function readConfig(path: string, read: (path: string) => string | null):
   try {
     return JSON.parse(text) as unknown;
   } catch (cause) {
+    // The message of JSON.parse quotes the text. Leave out `cause` when the file can hold a secret.
     throw new ConfigUnreadableError(`the config file ${path} is not valid JSON`, {
       cause,
       context: { path },

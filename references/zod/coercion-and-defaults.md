@@ -63,10 +63,11 @@ Facts checked on Zod 4.6.7:
 - A default inside an optional field is applied:
   `z.object({ a: z.string().default("t").optional() }).parse({})` gives
   `{ a: "t" }` (a change from Zod 3).
-- `.default([])` returns a new copy of the array on each parse, so a
-  shared default cannot be mutated across requests. A function
-  (`.default(() => new Date())`) is called on each parse; use it for
-  values that must be fresh.
+- `.default([])` returns a new copy of the array on each parse, but only one
+  level deep. Nested arrays and objects, a `Date`, and the value of `.catch()`
+  are shared by all parses: what one request pushes into them, the next one
+  reads. A function (`.default(() => ({ tags: [] }))`) is called on each
+  parse; use it for every nested or changing value.
 - Defaults apply only when decoding. `z.encode` with `undefined` for a
   field that has a default fails.
 - In the input type a field with a default is optional; in the output
@@ -107,8 +108,8 @@ Rules:
    Write `z.stringbool().default(false)`, which covers only the missing key, and drop
    empty values before the parse (rule 5). A repair of one variable
    leaves the schemas of the others as they are.
-2. `z.coerce.number()` is acceptable only for a query value whose minimum is 1
-   or more: it refuses the `0` of an empty text, and OpenAPI shows an integer. Prefer the parse below.
+2. `z.coerce.number().int().min(1)` is acceptable, for a whole query number only:
+   it refuses the `0` of an empty text, and OpenAPI shows an integer. Prefer the parse below.
 3. Never `z.coerce.date()` on input from outside. Use `z.iso.datetime()`
    or `z.iso.date()` and, if a `Date` is needed, a codec
    ([refinements-transforms-codecs.md](refinements-transforms-codecs.md)).
@@ -145,7 +146,8 @@ so `z.encode` works.
    above; a missing key is `undefined` and takes the default.
 3. `FormData` gives `""` for an empty text input and a `File` for a file
    input. Validate files with `z.file()` and its `.max(bytes)` and
-   `.mime([...])` checks.
+   `.mime([...])` checks. `.mime` reads only the type the sender declared: on
+   a server, check the first bytes before the file is trusted or served.
 4. Query and form schemas use `z.object` (strip): browsers and links add
    keys.
 

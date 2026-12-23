@@ -30,8 +30,8 @@ sentence, leave it out. A refresh in the background never moves.
 | The same in `startTransition`, `useDeferredValue`, or a Suspense boundary that shows its content | Moves |
 | A browser without the API | The view changes at once, no error |
 
-**Every `<ViewTransition>` on the page reacts**, also one whose content did not
-change but was pushed aside: its `update` ran. So the default is quiet, and
+**A `<ViewTransition>` also reacts when its content did not change but was
+pushed aside**: its `update` ran. So the default is quiet, and
 each boundary names what it is for:
 
 ```tsx
@@ -93,8 +93,8 @@ joins two elements. Keep `<ViewTransition>` for changes inside a page.
 
 ## What it costs the user
 
-1. **Clicks are lost while it runs.** A click on a button during an animation
-   of 400 ms did not arrive. Keep it at 200 ms or less.
+1. **Clicks on what moves are lost while it runs.** A click on a button inside
+   a moving `<ViewTransition>` did not arrive. Keep it at 200 ms or less.
 2. The next transition waits for the end of the running one. An urgent update
    is shown at once.
 3. **Reduced motion is not respected by itself:** 18 animations ran with the

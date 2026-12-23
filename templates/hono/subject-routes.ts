@@ -11,8 +11,8 @@
  *   `ApiError` and take the one error shape of `error-body.ts`.
  * - Store calls get `c.var.signal` from `deadline()`, so they stop with the
  *   request.
- * - A note of another user is "not found", not "forbidden", so ids do not
- *   reveal what exists.
+ * - A user sees only their own notes. A note of another user is "not found",
+ *   not "forbidden", so ids do not reveal what exists.
  *
  * How to adapt: rename SUBJECT (here: notes) and replace the schemas, the
  * store and the rules with the real resource.
@@ -37,6 +37,7 @@ export interface Note {
 }
 
 export interface NoteQuery {
+  readonly ownerId: string;
   readonly limit: number;
   readonly tags: readonly string[];
 }
@@ -52,9 +53,9 @@ export interface NoteStore {
 export function createMemoryNoteStore(): NoteStore {
   const notes = new Map<string, Note>();
   return {
-    list: async ({ limit, tags }) =>
+    list: async ({ ownerId, limit, tags }) =>
       [...notes.values()]
-        .filter((note) => tags.every((tag) => note.tags.includes(tag)))
+        .filter((note) => note.ownerId === ownerId && tags.every((tag) => note.tags.includes(tag)))
         .slice(0, limit),
     get: async (id) => notes.get(id),
     create: async (input) => {
@@ -91,13 +92,14 @@ export const NewNote = z.object({
 
 export function noteRoutes(store: NoteStore, requireUser: MiddlewareHandler<AuthEnv>) {
   return new Hono<DeadlineEnv>()
-    .get("/", validate("query", NoteListQuery), async (c) => {
-      const { limit, tag } = c.req.valid("query");
-      return c.json({ notes: await store.list({ limit, tags: tag }, c.var.signal) }, 200);
+    .get("/", requireUser, validate("query", NoteListQuery), async (c) => {
+      const { limit, tag: tags } = c.req.valid("query");
+      const query = { ownerId: c.var.user.id, limit, tags };
+      return c.json({ notes: await store.list(query, c.var.signal) }, 200);
     })
-    .get("/:id", validate("param", NoteParam), async (c) => {
+    .get("/:id", requireUser, validate("param", NoteParam), async (c) => {
       const note = await store.get(c.req.valid("param").id, c.var.signal);
-      if (note === undefined) throw notFoundError("Note");
+      if (note === undefined || note.ownerId !== c.var.user.id) throw notFoundError("Note");
       return c.json(note, 200);
     })
     .post("/", requireUser, validate("json", NewNote), async (c) => {

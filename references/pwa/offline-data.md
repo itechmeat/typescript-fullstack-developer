@@ -48,7 +48,8 @@ running the template tests; browser support from MDN browser-compat-data 8.1.14.
    delete it at sign-out. The outbox is the exception ("Whose write it is").
 5. `blocked` and `blocking` callbacks of `openDB`: a second tab with the
    old version blocks an upgrade. Close the database in `blocking` and ask
-   the user to reload.
+   the user to reload (`onClosed`). Never let the first render wait for the
+   database: it can be blocked or refused, and the page stays blank.
 6. IndexedDB exists in the worker too, so the worker can flush the outbox.
 
 ## The outbox: queuing writes
@@ -70,7 +71,7 @@ What `outbox.ts` does and why:
 | Answer | Entry | Flush |
 | --- | --- | --- |
 | 2xx | Deleted | Goes on |
-| Network error (fetch throws) | Kept, `attempts + 1` | Stops (`offline`) |
+| Network error, no answer in 30 seconds, a redirect (fetch throws) | Kept, `attempts + 1` | Stops (`offline`) |
 | 408, 429, 5xx | Kept, `attempts + 1` | Stops (`server`) |
 | 401 | Kept | Stops (`sign-in`): data is never dropped because a session expired |
 | 403 `other_user` | Kept | Stops (`other-user`): the session changed |
@@ -80,9 +81,10 @@ What `outbox.ts` does and why:
 4. Rejected entries are shown to the user and removed only when the user
    has dealt with them (`discard`). Silent loss of a write is the worst
    outcome of an offline app.
-5. Only one flush runs at a time: `navigator.locks.request` with
-   `ifAvailable` (Web Locks: Chrome 69, Firefox 96, Safari 15.4; in pages
-   and workers). The second caller gets `busy`.
+5. Only one flush runs at a time, in all tabs and the worker together:
+   `navigator.locks.request` (Web Locks: Chrome 69, Firefox 96, Safari 15.4).
+   The next caller waits and then sends what was stored in the meantime. So
+   each request has a time limit: one that hangs would stop every tab.
 6. Order matters when writes depend on each other (create, then edit).
    Stopping at the first retryable failure keeps the order; do not send
    later entries past a stuck one. A refused right is not stuck: it concerns one
@@ -107,6 +109,9 @@ is how the outbox keeps it:
      const session = queryClient.getQueryData(sessionOptions.queryKey);
      if (session !== undefined) connectivity.showOwner(session.user?.id ?? null);
    });
+   // Offline the session query has no data: start with the user that `claimUserData` noted.
+   const lastOwner = localStorage.getItem("user-data-owner");
+   if (lastOwner !== null) connectivity.showOwner(lastOwner);
    ```
 
 2. `flush` asks `sessionUser` (`outbox-session.ts`) before each round, in the page
@@ -117,7 +122,8 @@ is how the outbox keeps it:
 4. Lists and counts are of one owner. There is no function that shows the entries
    of all.
 5. Entries of another user stay for that user. `dropForgotten` deletes them
-   30 days after they were made (`FORGOTTEN_AFTER_MS`); entries of the user who is
+   30 days after they were made (`FORGOTTEN_AFTER_MS`, by the clock of the device: a
+   wrong one can delete them earlier); entries of the user who is
    signed in never end by time. `discardAllOf` is for a sign-out after the
    user has agreed to lose them.
 6. Without sign-in: `export const sessionUser = nobodySignsIn;` in

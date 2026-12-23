@@ -60,6 +60,8 @@ export async function signIn(
 ): Promise<void> {
   const session = await fetchJson(SESSION_URL, Session, { method: "POST", body: credentials });
   await forgetPrivate(queryClient);
+  // An older request must not answer over the new session.
+  await queryClient.cancelQueries({ queryKey: SESSION_KEY });
   queryClient.setQueryData(sessionOptions.queryKey, session);
 }
 

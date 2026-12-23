@@ -29,6 +29,7 @@ import { useActionState, useId } from "react";
 import { useFormStatus } from "react-dom";
 import { z } from "zod";
 
+import { HttpError } from "./fetch-json.ts";
 import { NewSubject, useCreateSubject, type Subject } from "./subject-queries.ts";
 
 // SUBJECT -------------------------------------------------------------------
@@ -50,6 +51,13 @@ const initialState: FormState = {
 function readValues(formData: FormData): FormState["values"] {
   const name = formData.get("name");
   return { name: typeof name === "string" ? name : "" };
+}
+
+/** Only a 4xx says that nothing was saved. After a lost answer or a 5xx a second try can save twice. */
+function failureMessage(error: unknown): string {
+  return error instanceof HttpError && error.status < 500
+    ? "Saving failed. Try again."
+    : "No clear answer came. It may be saved: check the list before you try again.";
 }
 
 // ----------------------------------------------------------------------------
@@ -90,9 +98,12 @@ export function SubjectForm({ userId, onCreated }: SubjectFormProps) {
       }
       // `.catch` instead of try/catch: React Compiler 1.0.0 skips a component
       // whose try block holds `?.`, `??`, `&&` or a ternary.
-      const created = await createSubject.mutateAsync(parsed.data).catch(() => null);
-      if (created === null)
-        return { status: "failed", message: "Saving failed. Try again.", fieldErrors: {}, values };
+      let message = "";
+      const created = await createSubject.mutateAsync(parsed.data).catch((error: unknown) => {
+        message = failureMessage(error);
+        return null;
+      });
+      if (created === null) return { status: "failed", message, fieldErrors: {}, values };
       onCreated?.(created);
       return { ...initialState, status: "saved", message: `Saved ${created.name}.` };
     },
@@ -116,7 +127,8 @@ export function SubjectForm({ userId, onCreated }: SubjectFormProps) {
       {nameError !== undefined && <p id={`${id}-name-error`}>{nameError}</p>}
       <SubmitButton>Create</SubmitButton>
       <p>
-        <output>{state.message}</output>
+        {/* Empty while saving: the same message a second time is then a change that is announced. */}
+        <output>{isPending ? "" : state.message}</output>
       </p>
     </form>
   );

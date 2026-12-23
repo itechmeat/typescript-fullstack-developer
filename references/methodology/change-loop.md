@@ -61,7 +61,9 @@ names:
   then the seeded fault must also turn it red.
 - For a type guarantee, the "red" is the negative control: the line under
   `@ts-expect-error` really is an error, which the compiler confirms by
-  not complaining about an unused directive.
+  not complaining about an unused directive. Any error satisfies the
+  directive, a misspelt name too: remove it once and read that the message
+  is about the guarantee.
 
 Give expected values that come from the specification, not from running
 the code. An expected value copied from the output of the implementation
@@ -180,8 +182,8 @@ out and take it back is in [delegation.md](delegation.md).
 ```
 Requirements
 - R1 an order cannot be changed after it is placed
-  evidence: law (invariants hold after every sequence of operations), seen
-  failing before the code, catches the seeded fault "remove forgets the total"
+  evidence: law (every step keeps the invariants and has the effect of the model),
+  seen failing before the code, catches the seeded fault "remove forgets the total"
 - R2 an empty order cannot be placed
   evidence: example pair (one line is placed / no line is refused "empty-order")
 

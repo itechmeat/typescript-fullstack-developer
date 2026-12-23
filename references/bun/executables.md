@@ -70,9 +70,10 @@ bun build --compile --minify --sourcemap ./src/cli.ts --outfile dist/mycli
 2. A non-host target downloads its runtime (70 to 80 MB) once into
    `~/.bun/install/cache`. Cache that folder in CI, or the build downloads
    it every time.
-3. Use a `-musl` target for Alpine. A glibc executable needs `libc.so.6`
-   and its loader: it fails in a `FROM scratch` image with `exec ...: no
-   such file or directory`; a distroless base works.
+3. Use a `-musl` target for Alpine and install its C++ runtime in the
+   image: `RUN apk add --no-cache libstdc++`. A glibc executable needs
+   `libc.so.6` and its loader: it fails in a `FROM scratch` image with
+   `exec ...: no such file or directory`; a distroless base works.
 4. A Windows target from Linux writes `<name>.exe`. Of the Windows
    metadata flags only `--windows-hide-console` works when cross-compiling;
    `--windows-title`, `--windows-icon` and the others need a Windows host.
@@ -97,6 +98,9 @@ bun build --compile --minify --sourcemap ./src/cli.ts --outfile dist/mycli
 1. **A worker file must be an extra entry point**:
    `bun build --compile ./main.ts ./worker.ts --outfile app`. Otherwise
    `Could not find the entry point "/$bunfs/root/worker.ts"` at run time.
+   `new Worker("./worker.ts")` is looked up in the working directory, so it
+   still works in the source folder and fails elsewhere, also silently: test
+   the binary from another folder.
 2. `import()` of a file that was not embedded loads it from disk relative
    to the working directory.
 3. `__dirname` and `__filename` keep the paths of the build machine;
@@ -155,6 +159,6 @@ bun build --compile --minify --sourcemap ./src/cli.ts --outfile dist/mycli
 | `NODE_ENV` at run time has no effect | Fixed at build time | `--development`, or another variable |
 | Binary behaves differently in another folder | `.env` or `bunfig.toml` read from the working directory | `--no-compile-autoload-dotenv --no-compile-autoload-bunfig` |
 | `Top-level await is currently not supported with the "cjs" output format` | Bytecode defaults to CJS | `--format=esm` |
-| `exec ...: no such file or directory` in a container | glibc binary on a scratch or musl base | `-musl` target or a glibc base image |
+| `exec ...: no such file or directory` in a container | glibc binary on a scratch or musl base | `-musl` target (with `libstdc++` in the image) or a glibc base image |
 | `--windows-title is only available when compiling on Windows` | Cross-compiling | Build on Windows or drop the flag |
 | Build downloads 80 MB every CI run | Target runtime not cached | Cache `~/.bun/install/cache` |

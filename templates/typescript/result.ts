@@ -22,9 +22,12 @@ export function err<const E>(error: E): Err<E> {
   return { ok: false, error };
 }
 
-/** The last case of every switch over a union. A new member makes the call a compile error. */
+/**
+ * The last case of every switch over a union. A new member makes the call a
+ * compile error. The message does not print an object: it can hold a secret.
+ */
 export function assertNever(value: never): never {
-  throw new Error(`unexpected value: ${JSON.stringify(value)}`);
+  throw new Error(`unexpected value: ${typeof value === "object" ? "an object" : String(value)}`);
 }
 
 /**
@@ -64,7 +67,8 @@ export type PortFailure = {
 
 export function parsePort(raw: string): Result<Port, PortFailure> {
   const trimmed = raw.trim();
-  const value = trimmed === "" ? Number.NaN : Number(trimmed);
+  // Number() alone reads "" as 0, "0x50" as 80 and "8e1" as 80.
+  const value = /^-?\d+(?:\.\d+)?$/.test(trimmed) ? Number(trimmed) : Number.NaN;
   if (Number.isNaN(value))
     return err({ reason: "not-a-number", message: `"${raw}" is not a number` });
   if (!Number.isInteger(value))

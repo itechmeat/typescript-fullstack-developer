@@ -8,7 +8,13 @@
     { "name": "adapters", "paths": ["src/features/*/adapters", "src/features/*/index.ts"] },
     {
       "name": "composition",
-      "paths": ["src/app.ts", "src/compose.ts", "src/main.ts", "src/features/*/test"]
+      "paths": [
+        "src/app.ts",
+        "src/app.test.ts",
+        "src/compose.ts",
+        "src/main.ts",
+        "src/features/*/test"
+      ]
     }
   ],
   "doors": ["src/features/*"],

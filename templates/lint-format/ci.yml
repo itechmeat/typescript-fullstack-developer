@@ -8,6 +8,7 @@ name: CI
 on:
   pull_request:
   push:
+    # SUBJECT: the default branch of the repository. With a wrong name this run never starts.
     branches: [main]
 
 permissions:

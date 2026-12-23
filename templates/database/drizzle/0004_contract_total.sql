@@ -14,8 +14,8 @@ CREATE TABLE `__new_invoices` (
 	CONSTRAINT "invoices_status_known" CHECK("__new_invoices"."status" IN ('draft', 'issued', 'paid', 'void')),
 	CONSTRAINT "invoices_currency_code" CHECK("__new_invoices"."currency" GLOB '[A-Z][A-Z][A-Z]'),
 	CONSTRAINT "invoices_due_on_date" CHECK(date("__new_invoices"."due_on") IS "__new_invoices"."due_on"),
-	CONSTRAINT "invoices_version_positive" CHECK("__new_invoices"."version" >= 1),
-	CONSTRAINT "invoices_amount_nonnegative" CHECK("__new_invoices"."amount_minor" >= 0)
+	CONSTRAINT "invoices_version_positive" CHECK(typeof("__new_invoices"."version") = 'integer' AND "__new_invoices"."version" >= 1),
+	CONSTRAINT "invoices_amount_nonnegative" CHECK(typeof("__new_invoices"."amount_minor") = 'integer' AND "__new_invoices"."amount_minor" >= 0)
 );
 --> statement-breakpoint
 INSERT INTO `__new_invoices`("id", "account_id", "number", "status", "amount_minor", "currency", "due_on", "version", "created_at", "updated_at") SELECT "id", "account_id", "number", "status", "amount_minor", "currency", "due_on", "version", "created_at", "updated_at" FROM `invoices`;--> statement-breakpoint

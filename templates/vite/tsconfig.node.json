@@ -34,5 +34,5 @@
     "noUncheckedSideEffectImports": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "plugins"]
+  "include": ["*.ts", "*.mts", "plugins"]
 }

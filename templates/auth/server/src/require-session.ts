@@ -80,10 +80,15 @@ export function requireSession(auth: Auth, db: Db) {
   });
 }
 
+/** Two servers never have exactly the same time. */
+const CLOCK_SKEW_MS = 60_000;
+
 /** For a step that must not be possible on a forgotten open browser. After `requireSession`. */
 export function requireFreshSession(maxAgeMs: number) {
   return defineMiddleware<SessionEnv>(async (c, next) => {
-    if (Date.now() - c.var.session.createdAt.getTime() > maxAgeMs)
+    const age = Date.now() - c.var.session.createdAt.getTime();
+    // Further ahead than two servers differ: the clock was wrong at the sign-in, so the age is not known.
+    if (age < -CLOCK_SKEW_MS || age > maxAgeMs)
       throw new ApiError(403, "session_not_fresh", "Sign in again to do this");
     await next();
   });

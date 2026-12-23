@@ -28,7 +28,7 @@ fails, and a place where the right thing is easy to find.
 
 | Pattern | How it looks | What stops it |
 | --- | --- | --- |
-| The helper written again | `formatDate` in four slices, each a little different | `duplicate-exports` in the gate; named subjects instead of `utils`, so a search finds them |
+| The helper written again | `formatDate` in four slices, each a little different | `duplicate-exports` in the gate fails on the same body, and lists one exported name with different bodies; named subjects instead of `utils`, so a search finds them |
 | A layer per task | A manager calls a service calls a helper, each with one caller | `layers.json` knows the layers, a file in a new folder is `unassigned`; the rule that a function which only forwards is removed |
 | The import across slices | `../../billing/adapters/price.ts` | Doors in the layer check, edges in `slice-graph` |
 | A second way | A second HTTP client, another state library, a new folder kind | Closed `external` lists, `no-restricted-imports`, a record for each solved problem |

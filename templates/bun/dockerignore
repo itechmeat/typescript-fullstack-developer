@@ -1,13 +1,13 @@
 # Template: copy to the project root as .dockerignore, next to the Dockerfile.
 # Keeps local installs, secrets and build output out of the image context.
 # SUBJECT: add project folders that the image does not need.
-node_modules
-dist
-coverage
+**/node_modules
+**/dist
+**/coverage
 .git
 .gitignore
-.env
-.env.*
+**/.env
+**/.env.*
 Dockerfile*
 .dockerignore
-*.tsbuildinfo
+**/*.tsbuildinfo

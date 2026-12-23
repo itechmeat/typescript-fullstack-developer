@@ -67,6 +67,12 @@ describe("a line", () => {
     expect(parse(written[1])["err"]).toBe("a string was thrown");
   });
 
+  test("loses the secrets of an event name that was built from values", () => {
+    const { log, written } = capture();
+    log.info("sent to ann@example.com with Bearer abcdefghijkl");
+    expect(parse(written[0])["event"]).toBe("sent to [email] with Bearer [redacted]");
+  });
+
   test("moves a field with a reserved name aside", () => {
     const { log, written } = capture();
     log.info("note.created", { level: "fatal", event: "forged", time: "never" });

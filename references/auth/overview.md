@@ -5,7 +5,7 @@ a cookie that identifies a user, a role, a tenant, or a check of who may do
 what. It has the defaults, the rules that always hold, the order of the
 work and the list of the other files.
 
-Checked on 2026-12-21 against Better Auth 1.7.31 (with
+Checked on 2026-12-21 against Better Auth 1.7.32 (with
 `@better-auth/passkey`, `@better-auth/drizzle-adapter` and the command
 `auth` of the same version), Hono 5.0.5, Drizzle ORM 0.45.4, TanStack
 Router 1.172.1, TanStack Query 5.108.9, React 19.3.1, Playwright 1.66.1,
@@ -149,7 +149,9 @@ templates of the topics `react` and `routing`. `src/session.ts` and
 
 ## Limits
 
-1. The audit reads text. An option that comes from a variable is not seen.
+1. The audit reads text. Options of `betterAuth()` in a const object of the
+   same file are read; a call whose options come from elsewhere is named on
+   stderr as not read: check it by hand.
 2. The probe asks the paths the app has. It cannot know that a route which
    answers 401 to a stranger also refuses the wrong user: that is the law
    of tenants in `subject-document-routes.test.ts`.

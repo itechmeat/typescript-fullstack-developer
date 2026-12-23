@@ -133,8 +133,8 @@ Under `exactOptionalPropertyTypes` these are three different things:
   and promises not to change the input.
 - `readonly` is checked by the compiler only. State handed out to other
   modules that must not change is also frozen, or copied. `Object.freeze`
-  does not stop `Map.set` or `Set.add`: hand out a `ReadonlyMap` view or a
-  copy.
+  does not stop `Map.set` or `Set.add`: hand out a copy (`new Map(map)`).
+  The type `ReadonlyMap` protects at compile time only.
 - `const` for every binding that is not reassigned.
 
 ## Interface or type
@@ -153,9 +153,9 @@ signature.
 ## No enum
 
 `erasableSyntaxOnly` refuses `enum`. An enum is code that exists at run
-time under a name that looks like a type, numeric enums accept any number,
-and a runtime that only strips types cannot run one. Use the list and
-union of a closed set. When a name per member helps, use an object:
+time under a name that looks like a type, a numeric enum accepts any value of
+the type `number`, and a runtime that only strips types cannot run one. Use the
+list and union of a closed set. When a name per member helps, use an object:
 
 ```ts
 export const LogLevel = { Debug: "debug", Info: "info", Error: "error" } as const;

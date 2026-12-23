@@ -9,10 +9,13 @@
  * from HEAD (staged or not) plus the untracked files that Git does not
  * ignore. --base <ref> takes the files that differ from the merge base of
  * <ref> and HEAD instead (committed and uncommitted), plus untracked ones.
- * --staged takes only the staged files. Deleted files are dropped.
+ * --staged takes only the staged files. Deleted files and symbolic links
+ * are dropped. The tools read the working tree, so a check with --staged
+ * refuses a staged file that also has unstaged changes.
  *
  * Without --write it only checks: `oxfmt --check` on every file of the
- * change and `oxlint` on the code files among them. With --write it runs
+ * change (Oxfmt skips the kinds it does not format) and `oxlint
+ * --deny-warnings` on the code files among them. With --write it runs
  * `oxlint --fix` (safe fixes only) on the code files, then `oxfmt` on all
  * of them, then reports what the linter still finds. The tools are the
  * project's own, from <root>/node_modules/.bin, with the project's own
@@ -22,7 +25,9 @@
  *   0  no file of the change has a format difference or a lint finding
  *   1  a format difference or a lint finding remains (the tool output says which)
  *   2  input error (not a Git repository, unknown ref, tools not installed,
- *      a change with no file the tools handle, bad argument)
+ *      a tool that cannot read its configuration, a change with no file the
+ *      tools handle or with ignored files only, a staged file with unstaged
+ *      changes, bad argument)
  *
  * --list prints the files and runs no tool; an empty list is not an error,
  * because nothing was checked. --json prints the result as one
@@ -32,42 +37,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
-
-/** Extensions Oxfmt formats natively, plus the ones it formats through its bundled Prettier. */
-const FORMAT_EXTENSIONS = new Set([
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".ts",
-  ".tsx",
-  ".mts",
-  ".cts",
-  ".json",
-  ".jsonc",
-  ".json5",
-  ".css",
-  ".scss",
-  ".less",
-  ".pcss",
-  ".postcss",
-  ".graphql",
-  ".gql",
-  ".graphqls",
-  ".toml",
-  ".yml",
-  ".yaml",
-  ".md",
-  ".markdown",
-  ".html",
-  ".htm",
-  ".vue",
-  ".astro",
-  ".svelte",
-  ".mdx",
-]);
 
 /** Extensions Oxlint lints. */
 const LINT_EXTENSIONS = new Set([
@@ -119,6 +90,8 @@ interface ToolRun {
   readonly args: readonly string[];
   readonly code: number;
   readonly output: string;
+  /** False when every file was ignored or of a kind the tool does not handle. */
+  readonly checked: boolean;
 }
 
 function parseArgs(argv: readonly string[]): Options {
@@ -202,10 +175,17 @@ function changedFiles(options: Options): string[] {
   for (const name of [...names].toSorted()) {
     const absolute = join(top, name);
     if (!absolute.startsWith(`${root}/`) && absolute !== root) continue;
-    if (!existsSync(absolute) || !statSync(absolute).isFile()) continue;
+    // A link is dropped: the tools would follow it to a file outside the change.
+    if (lstatSync(absolute, { throwIfNoEntry: false })?.isFile() !== true) continue;
     files.push(absolute.slice(root.length + 1));
   }
   return files;
+}
+
+/** The files whose content in the working tree differs from the index. */
+function unstaged(root: string, files: readonly string[]): string[] {
+  const names = new Set(nulList(git(root, ["diff", "--name-only", "--relative", "-z"])));
+  return files.filter((file) => names.has(file));
 }
 
 function tool(root: string, name: string): string {
@@ -223,6 +203,7 @@ function runTool(
 ): ToolRun {
   let code = 0;
   let output = "";
+  let checked = false;
   for (let start = 0; start < files.length; start += CHUNK) {
     const run = spawnSync(tool(root, name), [...args, ...files.slice(start, start + CHUNK)], {
       cwd: root,
@@ -231,10 +212,15 @@ function runTool(
     });
     if (run.error !== undefined)
       throw new InputError(`${name} could not be started: ${run.error.message}`);
-    output += `${run.stdout}${run.stderr}`;
+    const printed = `${run.stdout}${run.stderr}`;
+    if (/^Failed to (?:load|parse) .*configuration/m.test(printed))
+      throw new InputError(`${name} cannot read its configuration:\n${printed.trim()}`);
+    output += printed;
+    if (/^(?:Expected at least one target file|No files found to lint)/m.test(printed)) continue;
+    checked = true;
     code = Math.max(code, run.status ?? 2);
   }
-  return { tool: name, args, code, output };
+  return { tool: name, args, code, output, checked };
 }
 
 function main(): number {
@@ -248,34 +234,36 @@ function main(): number {
     throw new InputError(`no package.json in ${options.root}`);
   }
   const files = changedFiles(options);
-  const formatFiles = files.filter((file) => FORMAT_EXTENSIONS.has(extname(file).toLowerCase()));
   const lintFiles = options.lint
     ? files.filter((file) => LINT_EXTENSIONS.has(extname(file).toLowerCase()))
     : [];
 
   if (options.list) {
-    if (options.json) console.log(JSON.stringify({ files: formatFiles, lint: lintFiles }, null, 2));
-    else for (const file of formatFiles) console.log(file);
+    if (options.json) console.log(JSON.stringify({ files, lint: lintFiles }, null, 2));
+    else for (const file of files) console.log(file);
     return 0;
   }
-  if (formatFiles.length === 0)
-    throw new InputError("no file of the change is one the tools handle");
+  if (options.staged && !options.write) {
+    const partly = unstaged(options.root, files);
+    if (partly.length > 0)
+      throw new InputError(
+        `staged and changed again, so the staged content cannot be checked: ${partly.join(", ")}`,
+      );
+  }
 
-  const runs: ToolRun[] = [];
-  if (options.write) {
-    if (lintFiles.length > 0)
-      runs.push(
-        runTool(options.root, "oxlint", ["--fix", "--no-error-on-unmatched-pattern"], lintFiles),
-      );
-    if (formatFiles.length > 0)
-      runs.push(runTool(options.root, "oxfmt", ["--no-error-on-unmatched-pattern"], formatFiles));
-  } else {
-    if (formatFiles.length > 0)
-      runs.push(
-        runTool(options.root, "oxfmt", ["--check", "--no-error-on-unmatched-pattern"], formatFiles),
-      );
-    if (lintFiles.length > 0)
-      runs.push(runTool(options.root, "oxlint", ["--no-error-on-unmatched-pattern"], lintFiles));
+  const lint = (...args: string[]): ToolRun[] =>
+    lintFiles.length > 0
+      ? [runTool(options.root, "oxlint", ["--deny-warnings", ...args], lintFiles)]
+      : [];
+  const runs = options.write
+    ? [...lint("--fix"), runTool(options.root, "oxfmt", [], files)]
+    : [runTool(options.root, "oxfmt", ["--check"], files), ...lint()];
+  if (!runs.some((run) => run.checked))
+    throw new InputError("no file of the change is one the tools handle and do not ignore");
+  if (options.staged && options.write) {
+    const rewritten = unstaged(options.root, files);
+    if (rewritten.length > 0)
+      console.error(`format-changed: not staged yet: ${rewritten.join(", ")}`);
   }
   const failed = runs.some((run) => run.code !== 0);
 
@@ -284,7 +272,7 @@ function main(): number {
       JSON.stringify(
         {
           mode: options.write ? "write" : "check",
-          files: formatFiles,
+          files,
           lint: lintFiles,
           runs,
           failed,
@@ -296,7 +284,7 @@ function main(): number {
   } else {
     for (const run of runs) {
       console.log(
-        `== ${run.tool} ${run.args.join(" ")} (${run.tool === "oxlint" ? lintFiles.length : formatFiles.length} files): exit ${run.code}`,
+        `== ${[run.tool, ...run.args].join(" ")} (${run.tool === "oxlint" ? lintFiles.length : files.length} files): exit ${run.code}`,
       );
       if (run.output.trim() !== "") console.log(run.output.trimEnd());
     }

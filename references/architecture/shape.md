@@ -34,7 +34,9 @@ That border is real, so it gets a contract ([contract.md](contract.md)).
 ## What modular means here
 
 A monolith without inner borders is the thing people fear when they ask for
-services. Modular means that a program checks all of these:
+services. Modular means that all of these hold. Programs check 1 and
+3 ([fitness-checks.md](fitness-checks.md)); 2 is held by review, 4 by review or a
+lint rule of the project:
 
 1. each slice has a door, and nobody reaches past it;
 2. each table is written by one slice;

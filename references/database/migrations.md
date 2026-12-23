@@ -93,8 +93,8 @@ change to production, because it is one.
 5. **One statement per chunk.** Statements are separated by `-->
    statement-breakpoint`. The `bun:sqlite` migrator runs only the first
    statement of a chunk and records the migration as applied (run: the
-   second CREATE TABLE never happened); Postgres drivers refuse the chunk
-   ("cannot insert multiple commands into a prepared statement", PGlite).
+   second CREATE TABLE never happened); PGlite refuses the chunk ("cannot insert
+   multiple commands into a prepared statement"), `Bun.SQL` runs all of it (run).
    Generated files are correct; hand-written SQL is where this happens.
 6. **A generated file may be edited until it is merged or applied to a shared database**: add the marker,
    replace a rebuild by a shorter statement of the same effect. The snapshot describes the schema,
@@ -138,7 +138,8 @@ The migrators of drizzle-orm 0.45.4 (read in the source, run):
 2. **Never at import, never in every instance's startup.** A module that
    migrates when imported migrates in every test, script and REPL that
    imports it, and several instances starting together race (no lock).
-   `db-scan.ts` reports `migrate(` at the top level of a module.
+   `db-scan.ts` reports `migrate(` at the start of a line; one inside a
+   top-level `try` or `if` it does not see.
 3. **Backup first.** SQLite: `VACUUM INTO` a new file (the step does it).
    Postgres: the provider's snapshot or `pg_dump` before the step.
 4. The migration and the code ship together only when the change is
@@ -159,7 +160,8 @@ script is code that never ran until the worst moment.
    contract makes that true: after an expand step, the previous release
    still runs.
 3. **Restore a backup** only when data was destroyed, and say what is
-   lost: every write since the backup.
+   lost: every write since the backup. A migration that failed was rolled
+   back: there is nothing to restore.
 4. **Irreversible steps** (a dropped column, a lossy transform, a
    narrowed type) come last, in their own migration, in a release after
    the code stopped needing the data, with the marker. Keep the backup of
@@ -170,7 +172,9 @@ script is code that never ran until the worst moment.
 1. Two branches that each generate a migration collide: the same index
    prefix, two journal entries, two snapshots that each think they are
    the latest. **After merging the main branch, delete your unmerged
-   migration (SQL, snapshot, journal entry) and generate it again.**
+   migration (SQL, snapshot, journal entry) and generate it again.** First keep
+   a copy of the hand-written SQL (a backfill, an edited statement, the
+   marker): `generate` does not bring it back, and nothing reports the loss.
 2. Never keep the older `when` of a migration that lands after a newer one
    was deployed: the migrator skips it. `migration-audit.ts` reports a
    journal whose times do not grow, and with `--db` a migration the

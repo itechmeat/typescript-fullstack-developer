@@ -57,7 +57,7 @@ Checked against `@base-ui/react` 1.10.0 in Chromium.
 | Change | What breaks |
 | --- | --- |
 | A `div` with handlers instead of the Base UI part | Role, keyboard, focus, everything above |
-| `render={<a />}` on a button or trigger | The link becomes `role="button"` |
+| `render={<a />}` with `nativeButton={false}` on a button or a trigger that opens on press | The link becomes `role="button"` |
 | `render={<span />}` without `nativeButton={false}` | No role; Enter and Space do nothing |
 | A wrapper that drops props before spreading | `aria-*`, handlers and `ref` from the part never reach the element |
 | A trigger wrapped around another trigger as children | A button inside a button: invalid, two tab stops |
@@ -103,7 +103,7 @@ await expect.element(screen.getByRole("button", { name: "Rename" })).toHaveFocus
 - [ ] Every control has a name; icon buttons have aria-label, icons aria-hidden
 - [ ] Every dialog has a title; modal popups have a close button inside
 - [ ] Every interactive part shows the ring on :focus-visible; no module sets outline: none
-- [ ] Links are links: no render={<a />} on buttons or triggers
+- [ ] Links are links: no render={<a />} on buttons or on triggers that open on press
 - [ ] Items style [data-highlighted], not :hover
 - [ ] Tests query by role and name, and cover focus on open and close
 - [ ] Both themes pass contrast for every token pair used

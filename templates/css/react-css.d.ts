@@ -9,8 +9,9 @@
  * 2. The invoker attributes `commandfor` and `command` (a button that opens
  *    a <dialog> or a popover without a script) are not in the types.
  *
- * Put the file anywhere the tsconfig includes. Delete a block when the
- * React types gain it: the compiler then reports a duplicate.
+ * Put the file anywhere the tsconfig includes. The compiler does not say
+ * when the React types gain a block: after an update of @types/react delete
+ * the file, and keep it deleted when the type check passes.
  * Reading: references/css/native-elements.md
  */
 export {};

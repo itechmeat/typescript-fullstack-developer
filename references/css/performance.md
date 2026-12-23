@@ -137,7 +137,7 @@ lay out at once; in a loop that is one layout per item.
 
 ```css
 @media print {
-  :root { color-scheme: light; }
+  :root, :root.dark { color-scheme: light; }
   nav, .actions, video { display: none; }
   a[href^="http"]::after { content: " (" attr(href) ")"; }
   .card, figure, tr { break-inside: avoid; }

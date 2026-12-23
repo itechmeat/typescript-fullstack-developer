@@ -130,8 +130,8 @@ html:has(dialog:modal) { overflow: hidden; }
 1. **Every `:hover` rule goes inside `@media (hover: hover)`.** With touch
    emulation, `(hover: hover)` was false in both engines; a touch screen
    then never gets the hover look.
-2. **Give pressable elements an `:active` look** too: it works for touch,
-   mouse and keyboard.
+2. **Give pressable elements an `:active` look** too: it works for
+   touch and mouse; from the keyboard only for Space, and not in every browser.
 3. **Hover is never the only way to reach something.** A menu that opens on
    hover also opens on click and on focus.
 

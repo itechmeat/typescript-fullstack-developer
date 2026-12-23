@@ -24,7 +24,7 @@ export class FakeInstallPromptEvent extends Event implements BeforeInstallPrompt
   prompts = 0;
 
   constructor(outcome: "accepted" | "dismissed") {
-    super("beforeinstallprompt");
+    super("beforeinstallprompt", { cancelable: true });
     this.userChoice = Promise.resolve({ outcome, platform: "web" });
   }
 
@@ -38,18 +38,21 @@ export class FakePushSubscription implements PushSubscription {
   readonly endpoint: string;
   readonly expirationTime = null;
   readonly #keys: Readonly<Record<string, string>>;
+  readonly #serverKey: ArrayBuffer | null;
   unsubscribed = false;
 
   constructor(
     endpoint: string,
     keys: Readonly<Record<string, string>> = { p256dh: "p", auth: "a" },
+    serverKey: ArrayBuffer | null = null,
   ) {
     this.endpoint = endpoint;
+    this.#serverKey = serverKey;
     this.#keys = keys;
   }
 
   get options(): PushSubscriptionOptions {
-    return unused("PushSubscription.options");
+    return { applicationServerKey: this.#serverKey, userVisibleOnly: true };
   }
 
   getKey(): ArrayBuffer | null {

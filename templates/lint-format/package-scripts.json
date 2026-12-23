@@ -9,9 +9,10 @@
     "test": "bun test",
     "verify:fast": "bun run format:check && bun run lint:check && bun run typecheck",
     "verify": "bun run verify:fast && bun run test",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install || echo 'Git hooks were not installed'"
   },
   "devDependencies": {
+    "@types/bun": "1.5.0",
     "lefthook": "2.3.3",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",

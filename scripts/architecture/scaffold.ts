@@ -19,7 +19,7 @@
  *   1  a template of the skill does not hold the text that the script
  *      replaces. Nothing was written
  *   2  input error (no argument, a target that is not empty, a bad name, a
- *      template that is missing)
+ *      template that is missing, a folder that cannot be written)
  *
  * Needs only Bun, and the folder of the skill around it.
  */
@@ -35,7 +35,7 @@ const USAGE = `Usage: bun scaffold.ts --list
 Creates a workspace with an API, a front end and their contract package.
 
   --out <folder>  where to create it. It must not exist or must be empty
-  --name <name>   lower case letters, digits and hyphens (default: workspace, scope @app)
+  --name <name>   lower case letters, digits and hyphens, a letter first (default: workspace, scope @app)
   --list          print each file and the template it comes from, write nothing
   --help          print this text
 
@@ -134,7 +134,7 @@ function lintConfig(): string {
   if (entry === undefined) throw new Changed("templates/react/oxlintrc.react.json");
   const files = replaced(entry, "templates/react/oxlintrc.react.json", [
     ["// SUBJECT: the folders of React code.", "// The folders of React code."],
-    [`["src/**/*.tsx", "src/**/use*.ts"]`, `["apps/web/src/**/*.tsx", "apps/web/src/**/use*.ts"]`],
+    [`["src/**/*.tsx", "src/**/*.ts"]`, `["apps/web/src/**/*.tsx", "apps/web/src/**/*.ts"]`],
   ]);
   const base = "templates/lint-format/oxlintrc.app.json";
   return replaced(read(base), base, [[`"overrides": [\n`, `"overrides": [\n${files},\n`]]);
@@ -203,7 +203,9 @@ runScript(USAGE, (argv) => {
   if (out === undefined) throw new InputError("name the new folder with --out, or use --list");
   const name = args.value("--name");
   if (name !== undefined && !NAME.test(name))
-    throw new InputError(`--name "${name}": use lower case letters, digits and hyphens`);
+    throw new InputError(
+      `--name "${name}": use lower case letters, digits and hyphens, a letter first`,
+    );
   const target = resolve(out);
   if (existsSync(target) && (!statSync(target).isDirectory() || readdirSync(target).length > 0))
     throw new InputError(`${target} is not an empty folder`);

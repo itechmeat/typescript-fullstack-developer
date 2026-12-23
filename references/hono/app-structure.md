@@ -78,9 +78,11 @@ the module has **at that moment** into the app.
    first and filled later is empty in the parent: the request is a 404
    with no error anywhere (checked). With route modules built by a
    function, this cannot happen.
-2. **Middleware registered with `use()` on a module applies only to the
-   routes of that module** (checked). Middleware for the whole API goes on
-   the top-level app.
+2. **Middleware registered with `use()` on a module runs for every path
+   under its mount prefix,** also for routes of other modules mounted later
+   under that prefix (checked). Give the module a prefix of its own, or list
+   the middleware in each route. Middleware for the whole API goes on the
+   top-level app.
 3. **Mount with a plain prefix.** Use `basePath("/api")` on an app for a
    prefix of all its routes. A `*` in the prefix of `app.route` matches a
    path segment and is easy to get wrong.
@@ -99,7 +101,9 @@ the module has **at that moment** into the app.
    is tested without HTTP.
 3. When a handler must live in another file, define it with
    `factory.defineHandler()` from a factory of the app's `Env` (next
-   section). It keeps its types in any file. It is experimental in 5.0.
+   section). It types the variables; for the path parameters pass a schema,
+   `factory.defineHandler({ param: Schema })((c, { param }) => ...)`, or the
+   path, `factory.defineHandler<Env, "/:id">(...)`. It is experimental in 5.0.
 
 ## Factories: the `Env` written once
 
@@ -181,6 +185,6 @@ Use a factory when several route modules share variables. In Hono 5
 | --- | --- | --- |
 | A route answers 404 although it exists | The sub-app was mounted before its routes were added, or a catch-all was registered first | Build modules with a function; put fallbacks last |
 | The RPC client or `testClient` has no routes | Routes were added in separate statements | Chain them in one expression |
-| `c.req.param("id")` is `string \| undefined` in a handler | The handler is typed with a bare `Context` | Write it inline, or use `factory.defineHandler()` |
+| `c.req.param("id")` is `string \| undefined` in a handler | The handler is typed with a bare `Context` | Write it inline, or use `factory.defineHandler()` with a `param` schema or the path as a type argument |
 | `Cannot find package 'hono'` importing `hono/bun` | The adapter moved in Hono 5 | Install `@hono/bun` and import from it |
 | `GET /path/` is 404 | Strict mode | Register the path without the slash and redirect, or `strict: false` |

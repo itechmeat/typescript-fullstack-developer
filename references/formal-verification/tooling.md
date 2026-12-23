@@ -45,13 +45,15 @@ example of this topic.
   `quint verify` downloads the Apalache checker, together about 190 MB,
   into `~/.quint`. This needs network access once. In the build, cache
   that folder.
-- `quint verify` starts a checker server on a fixed local port for the
-  time of the check. Run checks one at a time, never in parallel.
+- `quint verify` starts a checker server on the fixed port 8822, on all
+  network interfaces, for the time of the check. Run checks one at a time,
+  never in parallel, and keep the port closed on a shared network.
 - The checker writes the folders `_apalache-out` and `tmp` into the
   working directory. `verify-models.ts` runs it in a temporary folder.
   When calling `quint verify` by hand, add both names to `.gitignore`.
-- The exit code of `quint verify` is 1 both for a counterexample and for a
-  wrong module or definition name. Read the text: `[ok]` or `[violation]`.
+- The exit code of `quint verify` is 1 for a counterexample, for a wrong
+  module or definition name and for a deadlock. Read the text: `[ok]`, or
+  `[violation]` without `reached a deadlock`.
   `verify-models.ts` does this and reports everything else as
   INCONCLUSIVE.
 
@@ -78,7 +80,7 @@ so that people and the build use the same commands:
 {
   "scripts": {
     "verify:models": "bun <skill>/scripts/formal-verification/verify-models.ts",
-    "verify:traces": "bun <skill>/scripts/formal-verification/verify-models.ts --save-traces && git diff --exit-code -- verification",
+    "verify:traces": "bun <skill>/scripts/formal-verification/verify-models.ts --save-traces && git add -N verification && git diff --exit-code -- verification",
     "verify:weakening": "bun <skill>/scripts/formal-verification/weakening-scan.ts --base origin/main"
   }
 }
@@ -112,14 +114,15 @@ the files the checker wrote (Oxfmt 0.84.0).
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `env: 'node': No such file or directory` | `quint` was started without Node | Use `bunx --bun quint` |
-| `input error: Quint is not installed` | No Quint in `node_modules` of the root | `bun add -d @informalsystems/quint`, or pass `--root` |
+| `input error: Quint is not installed` | No Quint in `node_modules` of the root or a folder above | `bun add -d @informalsystems/quint`, or pass `--root` |
 | `input error: Java was not found` | No Java on PATH | Install Java 17 or newer |
-| INCONCLUSIVE with `Name '...' not found` | `name` or `main` in `checks.json` does not match the model | Fix the name |
+| INCONCLUSIVE with `reached a deadlock` | No execution can take another step before `maxSteps` | When the protocol may end, add an action that changes nothing |
+| INCONCLUSIVE with `Name '...' not found` or `module ... does not exist` | `name` or `main` in `checks.json` does not match the model | Fix the name |
 | INCONCLUSIVE with a timeout | The world is too large | Lower the number of actors or values, not the steps that the witness needs |
 | A witness is PASS | The bound is shorter than the shortest path to the situation, or a guard is never true | Raise `maxSteps`, or fix the model |
 | A control is PASS | The rule under test is not what protects the statement | Rethink the rule or the statement |
 | A scripted run fails at random | The run uses steps that pick arguments with `nondet` | Name the arguments in the run |
-| A law fails only sometimes | A real counterexample that is rare | Replay it with the printed seed and path |
+| A law fails only sometimes | A real counterexample that is rare | Replay it with the printed seed and path; for `fc.commands` also pass the printed `replayPath` in its options |
 | A seeded fault is not caught | The generator or the sequences are too weak | See [generators.md](generators.md); for sequences [stateful-and-races.md](stateful-and-races.md) |
 | A property test passes instantly whatever the code | `fc.assert` is not awaited | Add `await` |
 

@@ -105,8 +105,9 @@ what happens to be on disk and not by a proxy.
 - Match tokens structurally, not by substring. `includes("scripts")` also
   matches `scripts-dev`. Parse the fields and compare them whole; when
   prefixes can nest, take the longest match.
-- Compare versions by their numeric parts, never as text: "10" sorts
-  before "9" as a string.
+- Compare versions with `Bun.semver.order` or the package `semver`, never as
+  text ("10" sorts before "9") nor by the numbers alone (`1.0.0-rc.1` is
+  before `1.0.0`).
 - Parse numbers strictly: a pattern for digits only, not a parser that
   turns "1440px" into 1440.
 - Resolve a baseline before comparing with it. A reference that does not
@@ -165,7 +166,8 @@ The tests of a check are about the ways it could say "fine" wrongly.
 5. one unreadable item among good ones fails;
 6. a shape the rule does not know is refused;
 7. every syntactic form the rule can be written in is covered, one test
-   each.
+   each;
+8. the program itself exits with the right code, with JSON when asked.
 
 Then prove it on the real repository: break the rule, see red for that
 reason, restore. A check that is wired in without ever having been red

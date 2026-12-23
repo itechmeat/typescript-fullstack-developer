@@ -4,6 +4,7 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "sortImports": true,
-  // SUBJECT: add generated files and text that must keep its layout.
+  // SUBJECT: add generated files and text that must keep its layout. Patterns start at the folder
+  // of this file: a monorepo adds "packages/*/dist/**" and "packages/*/coverage/**".
   "ignorePatterns": ["dist/**", "coverage/**"]
 }

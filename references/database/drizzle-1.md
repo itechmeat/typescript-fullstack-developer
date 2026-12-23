@@ -70,8 +70,8 @@ The order the documentation gives, with the checks of this folder:
 - [ ] 1. Back up the database and the migrations folder
 - [ ] 2. bun add drizzle-orm@rc && bun add -d drizzle-kit@rc (pin the exact version)
 - [ ] 3. bunx drizzle-kit up: converts the folder; the SQL must stay byte for byte the same
-- [ ] 4. Read the diff: one folder per old migration, no SQL changed
-- [ ] 5. bunx drizzle-kit check
+- [ ] 4. Read the diff: one folder per old migration, no SQL changed, the names sort in the order of the old journal
+- [ ] 5. bunx drizzle-kit check; migrate an empty database
 - [ ] 6. Move relations to defineRelations and queries to relational queries v2
 - [ ] 7. Replace drizzle-zod imports with drizzle-orm/zod; remove the casing option
 - [ ] 8. Run migration-audit.ts --db against a copy of production before the deploy
@@ -82,8 +82,12 @@ The order the documentation gives, with the checks of this folder:
    every local migration whose folder name is missing from the database,
    even an older one. Keep folder names stable, and check with step 8 that
    only the expected migrations are pending.
-2. When the conversion reports a missing SQL file or snapshot, restore it
+2. `up` cuts the times to seconds, so two migrations of one second sort by
+   name, and a fresh database gets them in the wrong order; `check` does not
+   see it (run). Rename the later folder to the next free second before any
+   database is upgraded.
+3. When the conversion reports a missing SQL file or snapshot, restore it
    from version control; never delete an applied migration to make the
    history fit.
-3. A release candidate can change before 1.0; read the release notes of
+4. A release candidate can change before 1.0; read the release notes of
    each candidate before moving to the next.

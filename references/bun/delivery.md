@@ -103,7 +103,8 @@ Images: `oven/bun:<version>` (Debian), `-slim`, `-alpine` (musl),
 3. **Stop cleanly**: without an init process and a SIGTERM handler,
    `docker stop` waits 10 seconds and kills the server (exit 137). With
    `docker run --init` (or `init: true` in Compose) and a handler that
-   calls `server.stop()`, it stops at once with exit 0.
+   calls `server.stop()` with a deadline below those 10 seconds, it drains
+   and exits 0 ([http-server.md](http-server.md), "Shutdown").
 4. Install with the lockfile: copy `package.json`, `bun.lock` (and every
    workspace manifest, `bunfig.toml`, `.npmrc`) first, then `bun ci`, then
    the sources, so the install layer is cached.
@@ -112,7 +113,8 @@ Images: `oven/bun:<version>` (Debian), `-slim`, `-alpine` (musl),
 6. A server built with `bun build` (see [fullstack.md](fullstack.md)) needs
    only the `dist` folder in the final image; set `WORKDIR` to it.
 7. Exclude `node_modules`, `.git`, `.env` and build output with
-   `.dockerignore`.
+   `.dockerignore`. Its patterns match from the context root only: write
+   `**/.env` and `**/node_modules`, or those of nested packages get in.
 
 `templates/bun/Dockerfile` and `templates/bun/dockerignore` hold these
 rules.
@@ -185,5 +187,5 @@ rules.
 | Port below 1024 denied after an upgrade | `setcap` lost | `AmbientCapabilities` |
 | `Failed to download bun` from the installer | Version without `bun-v` | `bash -s "bun-v1.5.0"` |
 | `Error: Bun's postinstall script was not run` | npm install of `bun` with scripts off | Allow its script or use the installer |
-| `GLIBC_... not found` | Old glibc | The musl build |
+| `GLIBC_... not found` | Old glibc | A base image or system with glibc 2.17 or newer; the musl build runs only on a musl system |
 | Type check changes without code changes | `@types/bun` is `latest` | Pin it |

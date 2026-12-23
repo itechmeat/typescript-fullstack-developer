@@ -5,12 +5,13 @@
  * finds a ring of files; two slices that use each other through different
  * files are a ring that no file is part of, and only this script sees it.
  *
- *   bun slice-graph.ts [--root <folder>] [--json]
+ *   bun slice-graph.ts [<folder> | --root <folder>] [--json]
  *
  * A slice is a folder directly under a "root" of the list "slices". An edge is
  * an import of a file in another slice, by a relative path or by an alias of
- * the `imports` field in the nearest package.json. Type-only imports count.
- * Tests do not: a test may set up whatever it needs. Reported:
+ * `imports` in package.json or `paths` in tsconfig.json. Type-only imports
+ * count. Tests do not: a test may set up whatever it needs (*.test.*, *.spec.*,
+ * and the folders test, tests, e2e, __tests__ and __mocks__ in a slice). Reported:
  *
  *   undeclared-use  a slice uses another and architecture.json does not say so
  *   stale-use       architecture.json allows an edge that is not in the code
@@ -18,6 +19,10 @@
  *   unlisted-slice  a slice that architecture.json does not name
  *   stale-slice     a slice in architecture.json that has no folder
  *   loose-file      a file beside the slices that belongs to none
+ *
+ * Printed as "not checked", and no finding: an edge between slices of two roots,
+ * for which architecture.json has no line, and an alias that leads to no file.
+ * Not seen: a computed path and `import.meta.glob`.
  *
  * Exit codes:
  *   0  no finding
@@ -29,19 +34,18 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 
 import {
   importsOf,
   InputError,
-  isRecord,
   isTestFile,
+  localFile,
   printFindings,
+  printResult,
   readArchitecture,
   readArgs,
-  readJson,
   readRoot,
-  resolveFile,
   runScript,
   shownFrom,
   sourceFiles,
@@ -49,11 +53,11 @@ import {
   type SliceRule,
 } from "./source.ts";
 
-const USAGE = `Usage: bun slice-graph.ts [--root <folder>] [--json]
+const USAGE = `Usage: bun slice-graph.ts [<folder> | --root <folder>] [--json]
 
 Prints which slice uses which and compares it with architecture.json.
 
-  --root <folder>  the root of the workspace (default: the current folder)
+  --root <folder>  the root of the workspace, also as <folder> (default: the current folder)
   --json           print the graph and the findings as JSON
   --help           print this text
 
@@ -68,24 +72,6 @@ interface Edge {
   readonly file: string;
   readonly line: number;
   readonly imports: number;
-}
-
-/** The aliases of the nearest package.json, longest prefix first: `#app/*` to the folder. */
-function aliasesOf(folder: string): readonly (readonly [prefix: string, target: string])[] {
-  let at = folder;
-  while (!existsSync(join(at, "package.json"))) {
-    if (dirname(at) === at) return [];
-    at = dirname(at);
-  }
-  const { imports } = readJson(join(at, "package.json"));
-  if (!isRecord(imports)) return [];
-  return Object.entries(imports)
-    .flatMap(([key, target]) =>
-      typeof target === "string"
-        ? [[key.replace(/\*$/, ""), join(at, target.replace(/\*$/, ""))] as const]
-        : [],
-    )
-    .toSorted((a, b) => b[0].length - a[0].length);
 }
 
 /** The groups of slices that reach each other. */
@@ -109,13 +95,12 @@ function rings(edges: readonly Edge[]): string[][] {
   return [...new Map(groups.map((group) => [group.join(), group])).values()];
 }
 
-function graphOf(root: string, rule: SliceRule) {
+function graphOf(root: string, rule: SliceRule, rules: readonly SliceRule[]) {
   const folder = join(root, rule.root);
   if (!existsSync(folder)) throw new InputError(`the slice root ${rule.root} does not exist`);
   const shown = shownFrom(root);
-  const files = sourceFiles(folder);
-  if (files.length === 0) throw new InputError(`${rule.root} holds no TypeScript file`);
-  const aliases = aliasesOf(folder);
+  const files = sourceFiles(folder, true);
+  if (files.length === 0) throw new InputError(`${rule.root} holds no source file`);
 
   /** The slice of a file, "" for a file beside the slices, undefined outside the root. */
   const sliceOf = (path: string): string | undefined => {
@@ -124,7 +109,17 @@ function graphOf(root: string, rule: SliceRule) {
     return parts.length === 1 ? "" : parts[0];
   };
 
+  /** The slice of a file under one of the other roots, with the root. */
+  const elsewhere = (path: string): string | undefined => {
+    const other = rules.find(({ root: at }) => shown(path).startsWith(`${at}/`));
+    const [slice, ...rest] = shown(path)
+      .slice((other?.root.length ?? 0) + 1)
+      .split("/");
+    return other === undefined || rest.length === 0 ? undefined : `${other.root}/${slice}`;
+  };
+
   const findings: Finding[] = [];
+  const notChecked = new Set<string>();
   const edges = new Map<string, Edge>();
   for (const file of files) {
     const from = sliceOf(file) ?? "";
@@ -136,14 +131,17 @@ function graphOf(root: string, rule: SliceRule) {
       });
       continue;
     }
-    if (isTestFile(shown(file))) continue;
-    for (const { specifier, line } of importsOf(readFileSync(file, "utf8"))) {
-      const alias = aliases.find(([prefix]) => specifier.startsWith(prefix));
-      if (alias === undefined && !specifier.startsWith(".")) continue;
-      const path =
-        alias === undefined ? specifier : join(alias[1], specifier.slice(alias[0].length));
-      const target = resolveFile(file, path);
+    if (isTestFile(relative(join(folder, from), file))) continue;
+    for (const { specifier, line } of importsOf(readFileSync(file, "utf8"), file)) {
+      const target = localFile(file, specifier);
+      if (target === undefined) continue;
       const to = target === null ? undefined : sliceOf(target);
+      if (to === undefined) {
+        const other = target === null ? undefined : elsewhere(target);
+        if (other !== undefined) notChecked.add(`${rule.root}/${from} uses ${other}, another root`);
+        if (target === null && !specifier.startsWith("."))
+          notChecked.add(`${shown(file)}:${line} "${specifier}" is an alias that leads to no file`);
+      }
       if (to === undefined || to === "" || to === from) continue;
       const key = `${from} ${to}`;
       const known = edges.get(key);
@@ -160,7 +158,7 @@ function graphOf(root: string, rule: SliceRule) {
   const slices = [...new Set(files.map((file) => sliceOf(file) ?? ""))].filter(
     (name) => name !== "",
   );
-  return { slices, edges: [...edges.values()], findings };
+  return { slices, edges: [...edges.values()], findings, notChecked: [...notChecked] };
 }
 
 function compare(rule: SliceRule, slices: readonly string[], edges: readonly Edge[]): Finding[] {
@@ -213,21 +211,24 @@ runScript(USAGE, (argv) => {
   if (rules.length === 0) throw new InputError(`${FILE} names no slice root under "slices"`);
 
   const graphs = rules.map((rule) => {
-    const { slices, edges, findings } = graphOf(root, rule);
+    const { slices, edges, findings, notChecked } = graphOf(root, rule, rules);
     return {
       root: rule.root,
       slices,
       edges,
+      notChecked,
       findings: [...findings, ...compare(rule, slices, edges)],
     };
   });
   const findings = graphs.flatMap((graph) => graph.findings);
+  const notChecked = graphs.flatMap((graph) => graph.notChecked);
   if (args.has("--json"))
     console.log(
       JSON.stringify(
         {
           roots: graphs.map((g) => ({ root: g.root, slices: g.slices, edges: g.edges })),
           findings,
+          notChecked,
         },
         null,
         2,
@@ -240,7 +241,7 @@ runScript(USAGE, (argv) => {
         console.log(`  ${from} -> ${to} (${imports} import(s))`);
     }
     printFindings(findings);
-    console.log(findings.length === 0 ? "ok: no finding" : `${findings.length} finding(s)`);
+    printResult(findings, notChecked);
   }
   return findings.length === 0 ? 0 : 1;
 });

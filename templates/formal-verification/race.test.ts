@@ -1,6 +1,7 @@
 /**
- * Template: asynchronous code checked under every interleaving that the
- * fast-check scheduler can produce, with `bun test`.
+ * Template: asynchronous code checked under random interleavings from the
+ * fast-check scheduler, with `bun test`. The default is 100 per run: raise
+ * `numRuns` for a race that needs one rare order.
  *
  * How to adapt:
  * 1. Replace the SUBJECT block with an import of the real code.
@@ -10,7 +11,8 @@
  * 3. State what must hold once everything has settled, whatever the order.
  * 4. Keep the seeded fault and the run that catches it.
  *
- * Needs fast-check 4.2 or newer (`waitIdle`).
+ * Needs fast-check 5 or newer: `fc.property` with an async predicate. From
+ * 4.2 on, `fc.asyncProperty` does the same.
  * Reading: references/formal-verification/stateful-and-races.md
  */
 import { describe, expect, test } from "bun:test";
@@ -76,7 +78,7 @@ const showsTheLastQuery = (create: (fetcher: Fetcher) => SearchBox) =>
 // RUNS ------------------------------------------------------------------------
 
 describe("search box", () => {
-  test("shows the answer to the last query under every interleaving", async () => {
+  test("shows the answer to the last query whatever order answers arrive in", async () => {
     await fc.assert(showsTheLastQuery(createSearchBox));
   });
 

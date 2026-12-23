@@ -23,4 +23,5 @@ Reading: references/lint-format/overview.md
    `.oxlintrc.json` with its reason and the number of findings. Do not make
    it yourself.
 6. Run `bun SUBJECT/scripts/lint-format/suppression-scan.ts --base origin/main`
-   before opening a pull request. It must exit 0.
+   before opening a pull request. It must exit 0. Exit 2 with `touches no
+   file this scan reads` is fine for a change without code or text files.

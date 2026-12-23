@@ -37,7 +37,7 @@ which starts Bun's runner instead.
 ```tsx
 test("a refused value keeps the text and points at the field", async () => {
   vi.stubGlobal("fetch", vi.fn());
-  const screen = await renderWithProviders(<SubjectForm />);
+  const screen = await renderWithProviders(<SubjectForm userId="u1" />);
   const name = screen.getByRole("textbox", { name: "Name" });
 
   await name.fill("   ");

@@ -21,6 +21,8 @@ export async function sendWelcome(to: string): Promise<void> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to }),
+    // A service that accepts and never answers must not hold the caller.
+    signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`mail service answered ${response.status}`);
 }

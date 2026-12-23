@@ -53,12 +53,13 @@ the one error shape ([errors.md](errors.md)):
 
 1. **Use `validate()` everywhere, never a validator directly.** A route
    that calls `zValidator` without the hook answers in another shape.
-2. **The details carry the path, the code and the message, never the input.** A
+2. **The details carry the path, the code and the message, never a value of the input.** A
    password or a token in a rejected body must not come back in the
    response or the log.
 3. When the API publishes OpenAPI, the project uses
    `validateDocumented()` of `templates/hono/openapi.ts` instead, in every
-   route; it validates the same way. See [openapi.md](openapi.md).
+   route; it validates the same way, but the keys of a `header` schema must be
+   in lower case (checked). See [openapi.md](openapi.md).
 
 ## Why not a validator's own 400
 

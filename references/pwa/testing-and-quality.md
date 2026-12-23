@@ -46,8 +46,8 @@ in its own package (vite-setup.md, "The push server, a package on Bun").
 
 1. Keep worker logic out of the worker file: pure modules for routes and
    payloads, the outbox over IndexedDB, stores that take their
-   environment as a parameter. All the templates do; the 49 tests of the
-   front end run in about 0.7 s, the 5 of the server in about 50 ms.
+   environment as a parameter. All the templates do; the 67 tests of the
+   front end run in about 0.8 s, the 7 of the server in about 50 ms.
 2. `import "fake-indexeddb/auto"` puts an in-memory IndexedDB on the
    global; one database name per test, deleted afterwards.
 3. Fake the browser at the edge of a module, not inside it: a
@@ -57,10 +57,8 @@ in its own package (vite-setup.md, "The push server, a package on Bun").
    (`prompts.browser.test.tsx`): found by role and name, clicked like a
    user (`references/vitest/browser-mode.md`). How a screen reader speaks
    the change is checked by hand.
-5. A test that needs a held lock sets a fake with
-   `Object.defineProperty(navigator, "locks", ...)` and removes it after.
-   Node 26.15.1 has Web Locks, so the other outbox tests take the real lock
-   path.
+5. Node 26.15.1 has Web Locks, so the outbox tests take the real lock path:
+   two connections to one database behave like two tabs.
 
 ## The build checks
 
@@ -139,8 +137,8 @@ installation exist only in a browser.
 6. Permissions in context, from gestures; a Permissions-Policy header
    that allows only what the app uses (see [platforms.md](platforms.md)).
 7. Push endpoints are capability URLs: never log them; validate them
-   before the server calls them (`push-server.ts` refuses non-https,
-   IP literals and `localhost`).
+   before the server calls them (`push-server.ts` accepts only `https`
+   endpoints on the hosts of its `PUSH_SERVICES` list).
 
 ## Accessibility of the prompts
 

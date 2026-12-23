@@ -35,8 +35,14 @@ export interface ErrorReporter {
 /** The code of a failure for logs, metrics and grouping. Never a message: those are without number. */
 export function errorCodeOf(thrown: unknown): string {
   if (!(thrown instanceof Error)) return "thrown-non-error";
-  if ("code" in thrown && typeof thrown.code === "string" && thrown.code !== "") return thrown.code;
-  return thrown.name;
+  try {
+    if ("code" in thrown && typeof thrown.code === "string" && thrown.code !== "")
+      return thrown.code;
+    return thrown.name;
+  } catch {
+    // A getter that throws must not cost the event of the request.
+    return "Error";
+  }
 }
 
 /** The function of the first stack line. Without file, line and column: they change with every release. */

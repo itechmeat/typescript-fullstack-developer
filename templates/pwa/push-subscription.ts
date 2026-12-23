@@ -13,6 +13,8 @@
  * - Subscriptions change or expire, and iOS never fires
  *   pushsubscriptionchange. So send the current subscription to the server
  *   on every start; the server stores it by endpoint (an upsert).
+ * - A subscription belongs to the VAPID key it was made with. After a new
+ *   key pair `enablePush()` replaces it; the old one gets no message.
  *
  * SUBJECT: where the VAPID public key comes from is the caller's choice
  * (a VITE_ variable or an endpoint); nothing else to edit.
@@ -65,6 +67,14 @@ export function browserPushSupport(): PushSupport {
   });
 }
 
+/** Whether a subscription was made with this key. True when the browser does not tell. */
+function madeWith(subscription: PushSubscription, key: Uint8Array): boolean {
+  const used = subscription.options.applicationServerKey;
+  if (used === null) return true;
+  const bytes = new Uint8Array(used);
+  return bytes.length === key.length && bytes.every((byte, i) => byte === key[i]);
+}
+
 export async function enablePush(options: {
   readonly registration: ServiceWorkerRegistration;
   readonly vapidPublicKey: string;
@@ -75,13 +85,14 @@ export async function enablePush(options: {
   const permission = await ask();
   if (permission === "denied") return "denied";
   if (permission !== "granted") return "dismissed";
-  const existing = await options.registration.pushManager.getSubscription();
-  const subscription =
-    existing ??
-    (await options.registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToBytes(options.vapidPublicKey),
-    }));
+  const { pushManager } = options.registration;
+  const applicationServerKey = urlBase64ToBytes(options.vapidPublicKey);
+  let subscription = await pushManager.getSubscription();
+  if (subscription !== null && !madeWith(subscription, applicationServerKey)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
   await options.server.save(subscription.toJSON());
   return "subscribed";
 }

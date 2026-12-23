@@ -2,21 +2,27 @@
 /**
  * Lists the CSS features a project's stylesheets use with their Baseline
  * status, and reports every use below the project's floor that has no
- * guard: no enclosing @supports, no fallback declaration of the same
- * property earlier in the same rule, and not a feature whose absence
- * leaves a finished page by design.
+ * guard: no enclosing @supports whose condition tests the same feature, no
+ * fallback declaration of the same property earlier in the same rule, and
+ * not a feature whose absence leaves a finished page by design. A fallback
+ * declaration is no guard for a custom property or for a value with var():
+ * the browser accepts both and drops the value only when it is computed.
  *
- *   bun baseline-check.ts [paths...] [--floor widely|newly] [--data <file>]
+ *   bun baseline-check.ts [paths...] [--root <dir>] [--floor widely|newly] [--data <file>]
  *                         [--all] [--json]
  *   bun baseline-check.ts --refresh-asset <web-features data.json>
  *
  * paths      .css files or folders. Default: src/ of the current folder.
+ * --root     start in this folder: the default paths, the paths and files
+ *            named here and what is read next to the project count from it.
  * --floor    widely (default): a feature must be Baseline widely available
  *            to be used without a guard. newly: Baseline newly available is
  *            enough.
  * --data     web-features data.json to read statuses from. Default: the
  *            project's node_modules/web-features/data.json when it exists,
- *            else the snapshot in assets/css/baseline-features.json.
+ *            else the snapshot in assets/css/baseline-features.json. A
+ *            feature the file does not have keeps the status of the
+ *            snapshot and is named on stderr.
  * --all      list every feature found, not only the ones below the floor.
  * --json     print one JSON object instead of lines.
  * --refresh-asset  print the asset with statuses copied from the given
@@ -30,18 +36,28 @@
  * Exit codes:
  *   0  no unguarded use below the floor
  *   1  at least one unguarded use below the floor (each is listed)
- *   2  input error: a missing path, no .css file, an unreadable data file,
- *      a bad argument
+ *   2  input error: a missing or unreadable path, no .css file, a data
+ *      file that is unreadable or has no features, a bad argument
  *
  * Needs only Bun. It reads files and changes nothing.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import { collectFiles, inside, parse, type Block, type Declaration } from "./css-source.ts";
+import {
+  collectFiles,
+  InputError,
+  messageOf,
+  parse,
+  readText,
+  splitTop,
+  type Block,
+  type Declaration,
+  type Statement,
+} from "./css-source.ts";
 
-const USAGE = `Usage: bun baseline-check.ts [paths...] [--floor widely|newly] [--data <file>] [--all] [--json]
+const USAGE = `Usage: bun baseline-check.ts [paths...] [--root <dir>] [--floor widely|newly] [--data <file>] [--all] [--json]
        bun baseline-check.ts --refresh-asset <web-features data.json>
 
 Finds the CSS features a project uses, gives each its Baseline status, and
@@ -90,13 +106,7 @@ interface Use {
   readonly guarded: string | null;
 }
 
-class InputError extends Error {}
-
 const ASSET = join(import.meta.dir, "..", "..", "assets", "css", "baseline-features.json");
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -176,7 +186,8 @@ function statusesFrom(path: string): Map<string, Status> {
   const features = isRecord(data) ? data["features"] : undefined;
   if (features === undefined)
     throw new InputError(`${path} has no "features": is it web-features data.json?`);
-  if (!isRecord(features)) throw new InputError(`${path}: "features" is not an object`);
+  if (!isRecord(features) || Object.keys(features).length === 0)
+    throw new InputError(`${path}: "features" is empty or not an object`);
   const map = new Map<string, Status>();
   for (const [id, feature] of Object.entries(features)) {
     if (!isRecord(feature)) throw new InputError(`${path}: feature ${id} is not an object`);
@@ -237,23 +248,54 @@ function formatAsset(asset: Asset): string {
   return `{\n  "description": ${JSON.stringify(asset.description)},\n  "source": ${JSON.stringify(asset.source)},\n  "features": [\n${lines.join(",\n")}\n  ]\n}`;
 }
 
-function matches(
-  detector: Detector,
-  kind: "declaration" | "rule" | "at",
-  text: { property?: string; value?: string; prelude?: string },
-): boolean {
-  if (kind === "declaration") {
-    if (detector.selector !== undefined || detector.at !== undefined) return false;
+interface Tested {
+  readonly property?: string;
+  readonly value?: string;
+  readonly selector?: string;
+  readonly at?: string;
+}
+
+const patterns = new Map<string, RegExp>();
+function test(pattern: string, text: string | undefined): boolean {
+  if (text === undefined) return false;
+  const regex = patterns.get(pattern) ?? new RegExp(pattern, "i");
+  patterns.set(pattern, regex);
+  return regex.test(text);
+}
+
+/** `none`, a CSS-wide keyword, or the `auto` that means no timeline and no anchor: the feature is off. */
+const OFF = /^(none|normal|inherit|initial|unset|revert|revert-layer)$/i;
+const isOff = (property: string, value: string): boolean =>
+  OFF.test(value) ||
+  (/^auto$/i.test(value) && /^(animation-timeline|position-anchor)$/.test(property));
+
+/** `tested`: the text is the condition of an @supports, where any value will do. */
+function uses(feature: Feature, text: Tested, tested = false): boolean {
+  return feature.detect.some((detector) => {
+    if (detector.selector !== undefined) return test(detector.selector, text.selector);
+    if (detector.at !== undefined) return test(detector.at, text.at);
+    if (text.property === undefined || text.value === undefined) return false;
     if (detector.property !== undefined && detector.property !== text.property) return false;
-    if (detector.value !== undefined && !new RegExp(detector.value, "i").test(text.value ?? ""))
-      return false;
-    return detector.property !== undefined || detector.value !== undefined;
-  }
-  if (kind === "rule")
-    return (
-      detector.selector !== undefined && new RegExp(detector.selector, "i").test(text.prelude ?? "")
-    );
-  return detector.at !== undefined && new RegExp(detector.at, "i").test(text.prelude ?? "");
+    if (detector.value !== undefined) return test(detector.value, text.value);
+    return tested || !isOff(text.property, text.value);
+  });
+}
+
+/** True when the condition of an @supports holds only where the feature is supported. */
+function requires(condition: string, feature: Feature): boolean {
+  const text = condition.trim();
+  const alternatives = splitTop(text, /\bor\b/);
+  if (alternatives.length > 1) return alternatives.every((part) => requires(part, feature));
+  const parts = splitTop(text, /\band\b/);
+  if (parts.length > 1) return parts.some((part) => requires(part, feature));
+  const [, name = "", inner = ""] = /^([\w-]*)\s*\(([\s\S]*)\)$/.exec(text) ?? [];
+  if (/^selector$/i.test(name)) return uses(feature, { selector: inner });
+  if (/^at-rule$/i.test(name)) return uses(feature, { at: inner.trim() });
+  if (name !== "") return false; // `not (...)`, and functions this script does not know
+  const declaration = /^\s*([\w-]+)\s*:([\s\S]*)$/.exec(inner);
+  if (declaration === null) return inner !== "" && requires(inner, feature);
+  const property = (declaration[1] ?? "").toLowerCase().replace(/^-(webkit|moz|ms)-/, "");
+  return uses(feature, { property, value: (declaration[2] ?? "").trim() }, true);
 }
 
 function guardOf(
@@ -263,17 +305,39 @@ function guardOf(
   siblings: readonly Declaration[],
 ): string | null {
   if (feature.enhancement === true) return "enhancement";
-  if (inside(context, "supports")) return "@supports";
-  if (declaration !== null) {
-    const earlier = siblings.find(
-      (other) =>
-        other.property === declaration.property &&
-        (other.line < declaration.line ||
-          (other.line === declaration.line && other.column < declaration.column)),
-    );
-    if (earlier !== undefined) return "fallback";
-  }
+  if (
+    context.some(
+      (block) =>
+        block.atName === "supports" && requires(block.prelude.replace(/^@supports/i, ""), feature),
+    )
+  )
+    return "@supports";
+  // With var() the declaration is accepted and fails only when it is computed: no fallback is left.
+  if (
+    declaration !== null &&
+    !declaration.property.startsWith("--") &&
+    !/\b(var|env)\(/i.test(declaration.value) &&
+    siblings
+      .slice(0, siblings.indexOf(declaration))
+      .some((other) => other.property === declaration.property && !uses(feature, other))
+  )
+    return "fallback";
   return null;
+}
+
+/**
+ * Goes into the folder of --root before a path is read, so every path and
+ * default means what it means when the script is started there.
+ */
+function enterRoot(argv: readonly string[]): void {
+  const at = argv.indexOf("--root");
+  if (at === -1) return;
+  const root = argv[at + 1];
+  if (root === undefined || root.startsWith("--")) throw new InputError("--root needs a folder");
+  if (argv.includes("--root", at + 1)) throw new InputError("--root is given twice");
+  if (statSync(root, { throwIfNoEntry: false })?.isDirectory() !== true)
+    throw new InputError(`--root ${root} is not a folder: files go into [paths...]`);
+  process.chdir(root);
 }
 
 function main(argv: readonly string[]): number {
@@ -286,6 +350,7 @@ function main(argv: readonly string[]): number {
   let dataPath: string | null = null;
   let all = false;
   let json = false;
+  enterRoot(argv);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
     if (arg === "--refresh-asset") {
@@ -294,7 +359,8 @@ function main(argv: readonly string[]): number {
         throw new InputError("--refresh-asset takes one data.json and nothing else");
       return refreshAsset(resolve(value));
     }
-    if (arg === "--json") json = true;
+    if (arg === "--root") index += 1;
+    else if (arg === "--json") json = true;
     else if (arg === "--all") all = true;
     else if (arg === "--floor") {
       const value = argv[++index];
@@ -319,78 +385,47 @@ function main(argv: readonly string[]): number {
       ? asset.source
       : `web-features ${readVersion(dataPath)} (${relative(process.cwd(), dataPath)})`;
 
-  let files: string[];
-  try {
-    files = collectFiles(paths, [".css"]);
-  } catch (error) {
-    throw new InputError(messageOf(error));
-  }
+  const files = collectFiles(paths, [".css"]);
   if (files.length === 0) throw new InputError("no .css file to check");
 
-  const uses = new Map<string, Use[]>();
-  const record = (feature: Feature, use: Use): void => {
-    const list = uses.get(feature.id) ?? [];
-    list.push(use);
-    uses.set(feature.id, list);
-  };
+  const found = new Map<string, Use[]>();
   for (const path of files) {
     const shown = relative(process.cwd(), path);
-    const sheet = parse(readFileSync(path, "utf8"));
+    const sheet = parse(readText(path));
     const byBlock = new Map<Block | undefined, Declaration[]>();
     for (const d of sheet.declarations) {
-      const owner = d.context[d.context.length - 1];
-      byBlock.set(owner, [...(byBlock.get(owner) ?? []), d]);
+      const owner = d.context.at(-1);
+      const list = byBlock.get(owner);
+      if (list === undefined) byBlock.set(owner, [d]);
+      else list.push(d);
     }
     for (const feature of asset.features) {
-      for (const d of sheet.declarations) {
+      const record = (at: Block | Declaration | Statement, guarded: string | null): void => {
+        const list = found.get(feature.id) ?? [];
+        list.push({ file: shown, line: at.line, column: at.column, guarded });
+        found.set(feature.id, list);
+      };
+      for (const d of sheet.declarations)
+        if (uses(feature, d))
+          record(d, guardOf(feature, d.context, d, byBlock.get(d.context.at(-1)) ?? []));
+      for (const block of sheet.blocks)
         if (
-          feature.detect.some((detector) =>
-            matches(detector, "declaration", { property: d.property, value: d.value }),
-          )
-        ) {
-          record(feature, {
-            file: shown,
-            line: d.line,
-            column: d.column,
-            guarded: guardOf(
-              feature,
-              d.context,
-              d,
-              byBlock.get(d.context[d.context.length - 1]) ?? [],
-            ),
-          });
-        }
-      }
-      for (const block of sheet.blocks) {
-        const kind = block.kind === "rule" ? "rule" : "at";
-        if (
-          feature.detect.some((detector) => matches(detector, kind, { prelude: block.prelude }))
-        ) {
-          // An @supports block guards itself; its own prelude is the test.
-          const guard =
-            block.atName === "supports" ? "@supports" : guardOf(feature, block.context, null, []);
-          record(feature, { file: shown, line: block.line, column: block.column, guarded: guard });
-        }
-      }
-      for (const statement of sheet.statements) {
-        if (
-          feature.detect.some((detector) => matches(detector, "at", { prelude: statement.text }))
-        ) {
-          record(feature, {
-            file: shown,
-            line: statement.line,
-            column: statement.column,
-            guarded: guardOf(feature, statement.context, null, []),
-          });
-        }
-      }
+          uses(feature, block.kind === "rule" ? { selector: block.prelude } : { at: block.prelude })
+        )
+          record(block, guardOf(feature, block.context, null, []));
+      for (const statement of sheet.statements)
+        if (uses(feature, { at: statement.text }))
+          record(statement, guardOf(feature, statement.context, null, []));
     }
   }
+  const fromSnapshot = live === null ? [] : [...found.keys()].filter((id) => !live.has(id));
+  if (fromSnapshot.length > 0)
+    console.error(`status from the snapshot (${asset.source}): ${fromSnapshot.join(", ")}`);
 
   const below = (status: Status | undefined): boolean =>
     status === undefined ||
     (floor === "widely" ? status.baseline !== "high" : status.baseline === false);
-  const rows = [...uses.entries()].map(([id, list]) => {
+  const rows = [...found.entries()].map(([id, list]) => {
     const feature = asset.features.find((f) => f.id === id);
     const status = live?.get(id) ?? feature?.status;
     const unguarded = list.filter((use) => use.guarded === null);
@@ -440,7 +475,7 @@ function main(argv: readonly string[]): number {
       console.log(`${row.id}: ${label}; ${row.uses} use(s)`);
       for (const use of row.unguarded)
         console.log(
-          `  ${use.file}:${use.line}:${use.column} unguarded: wrap in @supports, add a fallback declaration first, or keep it out`,
+          `  ${use.file}:${use.line}:${use.column} unguarded: wrap in an @supports that tests it, add a fallback declaration first (no guard for a value with var()), or keep it out`,
         );
     }
     console.log(

@@ -44,6 +44,7 @@ export async function readJson<S extends z.ZodType>(
   request: Request,
   schema: S,
 ): Promise<Parsed<z.output<S>>> {
+  if (request.bodyUsed) throw new Error("The request body was already read.");
   let raw: unknown;
   try {
     raw = await request.json();
@@ -59,7 +60,8 @@ export async function readJson<S extends z.ZodType>(
 /**
  * Builds a plain object from the query and parses it. A key listed in
  * `listKeys` always becomes an array, so one `?tag=a` is still a list.
- * `Object.fromEntries(searchParams)` would keep only the last value.
+ * `Object.fromEntries(searchParams)` would keep only the last value. The
+ * schema must be synchronous: an async check throws here.
  */
 export function readQuery<S extends z.ZodType>(
   url: URL,

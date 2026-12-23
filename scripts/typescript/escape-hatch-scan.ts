@@ -3,49 +3,62 @@
  * Counts the places where TypeScript code steps outside the type checker,
  * and fails when there are more of them than a saved baseline allows.
  *
- *   bun escape-hatch-scan.ts [paths...] [--baseline <file>] [--update] [--json] [--list]
+ *   bun escape-hatch-scan.ts [paths...] [--root <dir>] [--baseline <file>] [--update] [--json] [--list]
  *
  * An escape hatch is one of:
  *   any          the type `any` written in a type position (`as any` counts
  *                here and as a cast)
- *   cast         `as T` and `<T>value` (not `as const`, not `satisfies`)
- *   double-cast  `as unknown as T`
- *   non-null     the postfix `!`
- *   suppression  `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`
+ *   cast         `as T` and `<T>value` (not the const assertion, not `satisfies`)
+ *   double-cast  `as unknown as T`, also with parentheses or as `<T><unknown>value`
+ *   non-null     the postfix `!`, also in a definite assignment (`x!: T`)
+ *   suppression  a comment that is a `@ts-ignore`, `@ts-nocheck` or `@ts-expect-error`
  *   lint-off     a comment that turns a lint rule off
  *
  * Without --baseline it prints the counts and exits 0: an inventory.
  * With --baseline it compares the counts of every kind with the file and
- * exits 1 when one of them grew. --update writes the current counts to the
- * baseline file; a kind whose count went down is always written down by
- * --update, so the allowance only shrinks unless someone edits the file.
+ * exits 1 when one of them grew. --update creates the file, or lowers the
+ * kinds whose count went down. It never raises a number: a kind that grew
+ * still exits 1, and only an edit of the file allows it.
  *
  * paths      files or folders. Default: the current folder. Folders named
  *            node_modules, dist, build, coverage, out and folders that
- *            start with a dot are skipped. Declaration files are skipped.
+ *            start with a dot are skipped. Declaration files are skipped,
+ *            and generated files are, with their number on stderr: *.gen.ts,
+ *            *.gen.tsx, and a comment at the top with "@generated",
+ *            "auto-generated file" or "DO NOT EDIT". Their escapes grow with
+ *            each run of the generator, and no author can remove them.
+ * --root     start in this folder: the default paths, the paths and files
+ *            named here and what is read next to the project count from it.
  * --list     print every place as file:line, not only the counts.
  * --json     print one JSON object instead of text.
  *
- * The scan reads the text with a small lexer that skips strings, template
- * text, comments and regular expressions. It does not run the compiler, so
- * it can miss an unusual form and it can report a `<T>` that is a JSX tag
- * in a .tsx file only when the tag looks like a type assertion. Treat a
- * number that looks wrong as a reason to read the listed lines.
+ * The scan splits the text into words and marks and skips strings, comments,
+ * regular expressions and the text of JSX elements. It does not run the
+ * compiler, so in a file that declares a value named `any` it counts only the
+ * clear type positions. A file whose brackets do not close for the scan is
+ * named as UNREAD: its counts can be wrong.
  *
  * Exit codes:
  *   0  inventory printed, or no kind grew above the baseline
  *   1  at least one kind grew above the baseline (each is listed)
  *   2  input error (missing path, no TypeScript file under the paths,
- *      unreadable baseline, bad argument)
+ *      a file or baseline that cannot be read or written, bad argument)
  *
  * Needs only Bun. It changes nothing except the baseline file under
  * --update.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-const USAGE = `Usage: bun escape-hatch-scan.ts [paths...] [--baseline <file>] [--update] [--json] [--list]
+const USAGE = `Usage: bun escape-hatch-scan.ts [paths...] [--root <dir>] [--baseline <file>] [--update] [--json] [--list]
 
 Counts any, casts, non-null assertions, compiler suppressions and lint
 switches in TypeScript files.
@@ -53,7 +66,7 @@ switches in TypeScript files.
 Examples:
   bun escape-hatch-scan.ts src                       an inventory
   bun escape-hatch-scan.ts src --list                with every place
-  bun escape-hatch-scan.ts src --baseline hatches.json --update   save the allowance
+  bun escape-hatch-scan.ts src --baseline hatches.json --update   save or lower the allowance
   bun escape-hatch-scan.ts src --baseline hatches.json            fail when a kind grew
 
 Exit codes: 0 no growth, 1 a kind grew above the baseline, 2 input error.`;
@@ -74,201 +87,457 @@ class InputError extends Error {}
 const SKIPPED_FOLDERS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 const SOURCE_FILE = /\.[cm]?tsx?$/;
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+const GENERATED_FILE = /\.gen\.tsx?$/;
+/** What a generator writes into the comment at the top of a file. */
+const GENERATED_HEADER =
+  /@generated\b|\b[Aa]uto-?generated (?:file|by|code)\b|\bautomatically generated by\b|\bDO NOT (?:EDIT|MODIFY)\b/;
+const TOP_COMMENTS = /^(?:\s|\/\/[^\n]*|\/\*[^]*?\*\/)*/;
 
-function collect(path: string, into: string[]): void {
-  const stat = statSync(path);
-  if (stat.isFile()) {
-    if (SOURCE_FILE.test(path) && !DECLARATION_FILE.test(path)) into.push(path);
+/** Runs a call of the file system; a refusal of the system is an input error, not a crash. */
+function onDisk<T>(path: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new InputError(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** Adds the TypeScript files under a path. `seen` holds real paths, so nothing is read twice. */
+function collect(path: string, into: string[], seen: Set<string>): void {
+  const isSource = SOURCE_FILE.test(path) && !DECLARATION_FILE.test(path);
+  // A link that leads nowhere is an error only when its name says TypeScript.
+  if (!existsSync(path) && !isSource) return;
+  const real = onDisk(path, () => realpathSync(path));
+  if (seen.has(real)) return;
+  if (!onDisk(path, () => statSync(path)).isDirectory()) {
+    if (!isSource) return;
+    seen.add(real);
+    into.push(path);
     return;
   }
-  for (const name of readdirSync(path).toSorted()) {
+  seen.add(real);
+  for (const name of onDisk(path, () => readdirSync(path)).toSorted()) {
     if (name.startsWith(".") || SKIPPED_FOLDERS.has(name)) continue;
-    const child = join(path, name);
-    const childStat = statSync(child);
-    if (childStat.isDirectory()) collect(child, into);
-    else if (SOURCE_FILE.test(name) && !DECLARATION_FILE.test(name)) into.push(child);
+    collect(join(path, name), into, seen);
   }
+}
+
+/** The text of a file, decoded by its byte order mark as the compiler does it. */
+function readSource(path: string): string {
+  const bytes = onDisk(path, () => readFileSync(path));
+  const mark = bytes.subarray(0, 2).toString("hex");
+  const encoding = mark === "fffe" ? "utf-16le" : mark === "feff" ? "utf-16be" : "utf-8";
+  return new TextDecoder(encoding).decode(bytes);
+}
+
+interface Token {
+  /** The text of a word or a mark; for a literal and an element only its kind. */
+  readonly text: string;
+  readonly word: boolean;
+  readonly line: number;
+  readonly afterBreak: boolean;
+  /** An expression can end here, so a slash divides, `<` compares and `!` is a postfix. */
+  readonly ends: boolean;
+  /** The index of the bracket this token stands in, -1 at the top. */
+  readonly parent: number;
+  /** The index of the other bracket of a pair. */
+  pair: number;
 }
 
 interface Lexed {
-  /** The code with strings, template text, comments and regular expressions blanked. Line breaks stay. */
-  readonly code: string;
+  readonly tokens: readonly Token[];
   readonly comments: readonly { readonly text: string; readonly line: number }[];
+  /** False when a bracket, a template, a comment or an element is still open at the end. */
+  readonly complete: boolean;
 }
 
-/** A character before which a slash starts a regular expression, not a division. */
-const REGEX_MAY_FOLLOW = /[=(,:;!&|?{}[\n+\-*%<>~^]/;
-const KEYWORD_BEFORE_REGEX =
-  /\b(return|typeof|case|do|else|in|of|void|delete|throw|new|await|yield)$/;
+/** Words after which an expression starts. */
+const BEFORE_EXPRESSION = new Set(
+  "return typeof case do else in of void delete throw new await yield instanceof import export default const let var function class if while for with".split(
+    " ",
+  ),
+);
+const CLOSES = new Map([
+  [")", "("],
+  ["]", "["],
+  ["}", "{"],
+  ["`end", "`"],
+]);
+const WORD = /[#\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/uy;
+const NUMBER = /\d[\w.]*/y;
+const REGEX = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/\w*/y;
+const STRING = /"(?:\\(?:\r\n|[^])|[^"\\\n])*"?|'(?:\\(?:\r\n|[^])|[^'\\\n])*'?/y;
+const MARK = /=>|\?\.(?!\d)|\.\.\.|\+\+|--|!==?|[^]/uy;
 
-/** The text with every character but a line break turned into a space. */
-function blank(text: string): string {
-  return text.replace(/[^\n]/g, " ");
-}
-
-function lex(source: string): Lexed {
-  let code = "";
+/**
+ * Splits the source into words, marks and literals. The state is a stack of
+ * what is open: a bracket, a template, the tag of an element or its text.
+ */
+function lex(source: string, isTsx: boolean): Lexed {
+  const tokens: Token[] = [];
   const comments: { text: string; line: number }[] = [];
+  const brackets: number[] = [];
+  const open: ("brace" | "template" | "tag" | "closing-tag" | "text")[] = [];
+  let index = source.startsWith("#!") ? source.search(/\n|$/) : 0;
   let line = 1;
-  let index = 0;
-  /** One entry per open template literal: the depth of braces inside its current `${`. */
-  const templates: number[] = [];
+  let afterBreak = false;
+  let complete = true;
+  /** The depth of type arguments in a tag, and the last mark of the tag before the current place. */
+  let angles = 0;
+  let tagMark = "";
 
-  const take = (text: string, keep: boolean): void => {
-    code += keep ? text : blank(text);
-    for (const char of text) if (char === "\n") line += 1;
-    index += text.length;
+  const skip = (end: number): string => {
+    const text = source.slice(index, end);
+    const breaks = text.split("\n").length - 1;
+    line += breaks;
+    if (breaks > 0) afterBreak = true;
+    index = end;
+    return text;
   };
-
-  const readTemplateText = (): void => {
-    // Called just after a backtick or after the brace that closes `${ ... }`.
-    let end = index;
-    while (end < source.length) {
-      const char = source[end];
-      if (char === "\\") end += 2;
-      else if (char === "`") {
-        take(source.slice(index, end), false);
-        take("`", true);
-        templates.pop();
-        return;
-      } else if (char === "$" && source[end + 1] === "{") {
-        take(source.slice(index, end), false);
-        // The marks stay: a slash after "${" starts a regular expression, after a backtick it divides.
-        take("${", true);
-        templates[templates.length - 1] = 0;
-        return;
-      } else end += 1;
+  const match = (pattern: RegExp): string => {
+    pattern.lastIndex = index;
+    return pattern.exec(source)?.[0] ?? "";
+  };
+  const push = (text: string, ends: boolean, word = false): void => {
+    const opener = CLOSES.get(text);
+    let pair = -1;
+    if (opener !== undefined) {
+      const at = brackets.at(-1) ?? -1;
+      if (tokens[at]?.text === opener) {
+        pair = at;
+        brackets.pop();
+      } else complete = false;
     }
-    take(source.slice(index), false);
+    const parent = brackets.at(-1) ?? -1;
+    tokens.push({ text, word, line, afterBreak, ends, parent, pair });
+    const opened = tokens[pair];
+    if (opened !== undefined) opened.pair = tokens.length - 1;
+    if (text === "(" || text === "[" || text === "{" || text === "`")
+      brackets.push(tokens.length - 1);
+    afterBreak = false;
+  };
+  const startTag = (closing: boolean): void => {
+    if (!closing) push("<element", true);
+    skip(index + (closing ? 2 : 1));
+    open.push(closing ? "closing-tag" : "tag");
+    angles = 0;
+    tagMark = "";
+  };
+  /** In a .tsx file: is this `<` a tag, and not the type parameters of a function? */
+  const isTag = (): boolean => {
+    const start = source.slice(index, index + 300);
+    const [, name = "", next = ""] = /^<\s*([\w$.:-]*)\s*([^]?)/.exec(start) ?? [];
+    if (name === "") return next === ">";
+    if (/^<\s*(?:const\s|[\w$]+\s*(?:,|=|extends\s)|(?:in|out)\s+[\w$])/.test(start)) return false;
+    return next !== ">" || source.includes(`</${name}`, index);
   };
 
   while (index < source.length) {
+    const state = open.at(-1);
     const char = source.charAt(index);
-    const next = source[index + 1];
-    // The open brace depth of the innermost template substitution, if inside one.
-    const depth = templates.at(-1);
+    const last = tokens.at(-1);
 
-    if (char === "/" && next === "/") {
-      const end = source.indexOf("\n", index);
-      const text = source.slice(index, end < 0 ? source.length : end);
-      comments.push({ text, line });
-      take(text, false);
-    } else if (char === "/" && next === "*") {
-      const end = source.indexOf("*/", index + 2);
-      const text = source.slice(index, end < 0 ? source.length : end + 2);
-      comments.push({ text, line });
-      take(text, false);
-    } else if (char === '"' || char === "'") {
-      let end = index + 1;
-      while (end < source.length && source[end] !== char && source[end] !== "\n")
-        end += source[end] === "\\" ? 2 : 1;
-      take(source.slice(index, end + 1), false);
-    } else if (char === "`") {
-      templates.push(0);
-      take(char, true);
-      readTemplateText();
-    } else if (char === "{" && depth !== undefined) {
-      templates[templates.length - 1] = depth + 1;
-      take(char, true);
-    } else if (char === "}" && depth !== undefined) {
-      if (depth === 0) {
-        take(char, true);
-        readTemplateText();
-      } else {
-        templates[templates.length - 1] = depth - 1;
-        take(char, true);
-      }
-    } else if (char === "/") {
-      const before = code.trimEnd();
-      const last = before.at(-1) ?? "\n";
-      const regex = REGEX_MAY_FOLLOW.test(last) || KEYWORD_BEFORE_REGEX.test(before);
-      if (!regex) take(char, true);
+    if (state === "template") {
+      const end = /(?:\\[^]|\$(?!\{)|[^`$\\])*/y;
+      end.lastIndex = index;
+      skip(index + (end.exec(source)?.[0].length ?? 0));
+      if (source[index] === "`") {
+        open.pop();
+        push("`end", true);
+        skip(index + 1);
+      } else if (source[index] === "$") {
+        push("{", false);
+        open.push("brace");
+        skip(index + 2);
+      } else skip(source.length);
+      continue;
+    }
+    if (state === "text") {
+      if (char === "{") {
+        push("{", false);
+        open.push("brace");
+        skip(index + 1);
+      } else if (char === "<") startTag(source[index + 1] === "/");
       else {
-        let end = index + 1;
-        let inClass = false;
-        while (end < source.length && source[end] !== "\n") {
-          const at = source[end];
-          if (at === "\\") end += 2;
-          else {
-            if (at === "[") inClass = true;
-            else if (at === "]") inClass = false;
-            else if (at === "/" && !inClass) break;
-            end += 1;
-          }
-        }
-        take(source.slice(index, end + 1), false);
+        const length = source.slice(index).search(/[<{]/);
+        skip(length < 0 ? source.length : index + length);
       }
-    } else take(char, true);
+      continue;
+    }
+    if (/\s/.test(char)) {
+      skip(index + 1);
+      continue;
+    }
+    if (char === "/" && (source[index + 1] === "/" || source[index + 1] === "*")) {
+      const single = source[index + 1] === "/";
+      const end = source.indexOf(single ? "\n" : "*/", index + 2);
+      if (end < 0 && !single) complete = false;
+      const at = line;
+      comments.push({ text: skip(end < 0 ? source.length : single ? end : end + 2), line: at });
+      continue;
+    }
+    if ((state === "tag" || state === "closing-tag") && angles === 0) {
+      if (char === "{") {
+        push("{", false);
+        open.push("brace");
+      } else if (char === ">" || (char === "/" && source[index + 1] === ">")) {
+        open.pop();
+        if (state === "closing-tag") open.pop();
+        if (state === "tag" && char === ">") open.push("text");
+        else push("element>", true);
+        if (char === "/") skip(index + 1);
+      } else if (char === "<" && tagMark === "=") {
+        startTag(false);
+        continue;
+      } else if (char === "<") {
+        push("<", false);
+        angles = 1;
+      } else if (char === '"' || char === "'") {
+        const end = source.indexOf(char, index + 1);
+        skip(end < 0 ? source.length : end);
+      }
+      tagMark = char;
+      skip(index + 1);
+      continue;
+    }
+
+    const word = match(WORD);
+    if (word !== "") {
+      const isName = last?.text === "." || last?.text === "?.";
+      push(word, isName || !BEFORE_EXPRESSION.has(word), true);
+      skip(index + word.length);
+      continue;
+    }
+    const literal =
+      match(NUMBER) || match(STRING) || (char === "/" && last?.ends !== true ? match(REGEX) : "");
+    if (literal !== "") {
+      push("literal", true);
+      skip(index + literal.length);
+      continue;
+    }
+    const mark = match(MARK);
+    // The second mark of a shift, `(hash << 5)`, starts no tag.
+    const isShift = mark === "<" && source[index - 1] === "<";
+    if (mark === "<" && isTsx && last?.ends !== true && !isShift && isTag()) {
+      startTag(false);
+      continue;
+    }
+    if (state === "tag" && mark === "<") angles += 1;
+    if (state === "tag" && mark === ">") angles -= 1;
+    if (mark === "{") open.push("brace");
+    if (mark === "`") open.push("template");
+    if (mark === "}" && open.pop() !== "brace") complete = false;
+    let ends = mark === "]";
+    if (mark === "!" || mark === "++" || mark === "--") ends = last?.ends === true && !afterBreak;
+    if (mark === ")") {
+      const before = tokens[(brackets.at(-1) ?? 0) - 1];
+      ends = before?.ends !== false || !/^(?:if|while|for|with)$/.test(before.text);
+    }
+    push(mark, ends);
+    skip(index + mark.length);
   }
-  return { code, comments };
+  return { tokens, comments, complete: complete && open.length === 0 && brackets.length === 0 };
 }
 
-const SUPPRESSION = /@ts-(ignore|nocheck|expect-error)\b/;
-const LINT_OFF = /\b(eslint-disable|oxlint-disable|biome-ignore|deno-lint-ignore)\b/;
+const SUPPRESSION = /^@ts-(?:ignore|nocheck|expect-error)\b/;
+const LINT_OFF =
+  /^(?:(?:eslint|oxlint)-disable|deno-lint-ignore|tslint:disable|biome-ignore(?:-all|-start)?\s+lint)\b/;
+/** `eslint no-console: "off"` in a block comment. */
+const LINT_CONFIGURED_OFF = /^eslint\s[^]*:\s*\[?\s*(?:["']?off\b|0\b)/;
 
-const PATTERNS: readonly { readonly kind: Kind; readonly pattern: RegExp }[] = [
-  { kind: "double-cast", pattern: /\bas\s+unknown\s+as\b/g },
-  // `any` in a type position: after a colon, a bracket, a comma, a bar, an arrow, `as`, `extends`, `keyof` and the like.
-  {
-    kind: "any",
-    pattern: /(?<=(?:[:<,|&([=]|=>|\b(?:as|extends|keyof|is|readonly|infer))\s*)any\b(?!\s*[:(.])/g,
-  },
-  // `as T`, but not `as const`, not the `as` of an import or export, not `as unknown as`.
-  { kind: "cast", pattern: /(?<![.\w$])as\s+(?!const\b|unknown\s+as\b)[A-Za-z_$({[<'"`\d-]/g },
-  // `<T>value` in a .ts file.
-  {
-    kind: "cast",
-    pattern: /(?<=[=(,:?[!&|]\s*|\breturn\s+)<[A-Za-z_$][\w$.<>,\s[\]|&]*>\s*(?=[\w$({[])/g,
-  },
-  // Postfix `!`: after a name, a closing bracket or a closing parenthesis, and not part of `!=`.
-  { kind: "non-null", pattern: /(?<=[\w$)\]])!(?!=)(?=\s*[.[)\],;:?}]|\s*$)/gm },
-];
+/** Words before a member or a declaration that is itself named `as`. */
+const BEFORE_NAME =
+  /^(?:get|set|async|static|public|private|protected|override|abstract|readonly|declare|accessor|type|interface|namespace)$/;
+const STARTS_TYPE = new Set(["(", "{", "[", "<", "|", "&", "-", "`", "literal"]);
+const STARTS_VALUE = new Set(["(", "{", "[", "<", "!", "+", "-", "~", "++", "--", "`", "literal"]);
+/** After these `any` is a type also when the file has a value of that name. */
+const BEFORE_TYPE = new Set(": | & => as satisfies keyof is extends".split(" "));
+/** After these it is a type as long as the file has no value named `any`. */
+const BEFORE_TYPE_OR_VALUE = new Set("< ( , [ = ... { ? in readonly".split(" "));
 
-const IMPORT_EXPORT_AS =
-  /^\s*(import|export)\b[^;]*$|^\s*[\w$\s,*]*\bas\s+[\w$]+\s*,?\s*$|\{[^}]*\bas\s+[\w$]+[^}]*\}\s*(from\b|;|$)/;
+/** Every escape in the code, as a kind and the line it stands on. */
+function findEscapes(tokens: readonly Token[]): { kind: Kind; line: number }[] {
+  const text = (at: number): string => tokens[at]?.text ?? "";
+  const pair = (at: number): number => tokens[at]?.pair ?? -1;
+  const found: { kind: Kind; line: number }[] = [];
 
-function scanFile(file: string, shown: string): Place[] {
-  const source = readFileSync(file, "utf8");
-  const { code, comments } = lex(source);
+  /** The `>` that closes the `<` at this place, or -1 when it is a comparison. */
+  const closeAngle = (from: number): number => {
+    let depth = 0;
+    for (let at = from; at < tokens.length; at += 1) {
+      const mark = text(at);
+      if (mark === "<") depth += 1;
+      else if (mark === ">") depth -= 1;
+      else if (mark === ";" || CLOSES.has(mark)) return -1;
+      else if (pair(at) > at) at = pair(at);
+      if (depth === 0) return at;
+    }
+    return -1;
+  };
+  /** True for the `(` after `<T>` that opens parameters: `<T>(x: T) => T`, `<T>(x: T): T`. */
+  const opensParameters = (at: number): boolean => {
+    const after = text(pair(at) + 1);
+    if (after === "=>" || after === "{") return true;
+    if (after !== ":") return false;
+    const first = at + 1;
+    if (text(first) === ")" || text(first) === "...") return true;
+    const name = pair(first) > first ? pair(first) : first;
+    return [":", "?", ",", "="].includes(text(name + 1));
+  };
+
+  // The names of an import or an export: every `as` there renames.
+  const names = new Set<number>();
+  for (const [at, token] of tokens.entries()) {
+    if (!token.word || (token.text !== "import" && token.text !== "export")) continue;
+    if (text(at - 1) === ".") continue;
+    let brace = at + 1;
+    while (
+      text(brace) === "type" ||
+      (token.text === "import" && (tokens[brace]?.word === true || text(brace) === ","))
+    )
+      brace += 1;
+    if (text(brace) !== "{") continue;
+    for (let name = brace; name < pair(brace); name += 1) names.add(name);
+  }
+
+  // Casts: the place of every `as T` and of every `<T>value`.
+  const casts = new Set<number>();
+  const assertionEnds = new Set<number>();
+  for (const [at, token] of tokens.entries()) {
+    const before = tokens[at - 1];
+    // `find?.<T>(...)` passes a type argument.
+    const isPlace = before?.ends !== true && before?.text !== "class" && before?.text !== "?.";
+    if (token.text === "<" && isPlace && (before?.text !== ">" || assertionEnds.has(at - 1))) {
+      const close = closeAngle(at);
+      const value = tokens[close + 1];
+      if (close < 0 || value === undefined) continue;
+      if (value.text === "(" && opensParameters(close + 1)) continue;
+      if (!value.word && !STARTS_VALUE.has(value.text)) continue;
+      assertionEnds.add(close);
+      if (!(text(at + 1) === "const" && close === at + 2)) casts.add(at);
+    }
+    if (token.text !== "as" || token.afterBreak || names.has(at)) continue;
+    if (before === undefined || !(before.ends || before.text === "}" || before.text === ">"))
+      continue;
+    if (BEFORE_NAME.test(before.text) && !tokens[at - 2]?.text.startsWith(".")) {
+      if (["(", "?", ":", "<", "="].includes(text(at + 1))) continue;
+    }
+    const type = tokens[at + 1];
+    if (type === undefined || type.text === "const") continue;
+    if (!type.word && !STARTS_TYPE.has(type.text)) continue;
+    // `{ [K in keyof T as Name]: ... }` renames a key.
+    const isMapped =
+      text(token.parent) === "[" &&
+      text(token.parent + 2) === "in" &&
+      ["{", "readonly"].includes(text(token.parent - 1));
+    if (!isMapped) casts.add(at);
+  }
+
+  // Two casts in a row with `unknown` between them are one double cast.
+  const isGroup = (at: number): boolean =>
+    text(at) === "(" &&
+    ((tokens[at - 1]?.ends !== true && text(at - 1) !== ">") || assertionEnds.has(at - 1));
+  for (const at of casts) {
+    let outer = -1;
+    if (text(at) === "<" && text(at + 1) === "unknown" && text(at + 2) === ">") {
+      let left = at - 1;
+      while (isGroup(left)) left -= 1;
+      outer = assertionEnds.has(left)
+        ? ([...casts].findLast((cast) => cast < left && closeAngle(cast) === left) ?? -1)
+        : left < at - 1
+          ? pair(left + 1) + 1
+          : -1;
+    } else if (text(at) === "as" && text(at + 1) === "unknown") {
+      let right = at + 2;
+      while (text(right) === ")" && isGroup(pair(right))) {
+        const left = pair(right) - 1;
+        if (assertionEnds.has(left))
+          outer = [...casts].findLast((cast) => cast < left && closeAngle(cast) === left) ?? -1;
+        right += 1;
+      }
+      if (casts.has(right) && text(right) === "as") outer = right;
+    }
+    if (!casts.has(outer) || !casts.has(at)) continue;
+    casts.delete(at);
+    casts.delete(outer);
+    found.push({ kind: "double-cast", line: tokens[Math.min(at, outer)]?.line ?? 1 });
+  }
+  for (const at of casts) found.push({ kind: "cast", line: tokens[at]?.line ?? 1 });
+
+  /** Inside `<...>`, looking back to the bracket this token stands in. */
+  const inTypeArguments = (at: number): boolean => {
+    let depth = 0;
+    for (let left = at - 1; left > (tokens[at]?.parent ?? -1); left -= 1) {
+      if (text(left) === "<") depth += 1;
+      else if (text(left) === ">") depth -= 1;
+      else if (pair(left) >= 0) left = pair(left);
+      if (depth > 0) return closeAngle(left) >= 0;
+    }
+    return false;
+  };
+  /** `any` as the name of a value: a declaration, a parameter, a shorthand property. */
+  const isValueName = (at: number): boolean => {
+    if (names.has(at)) return true;
+    if (text(at + 1) === "=>") return !BEFORE_TYPE.has(text(at - 1));
+    if (/^(?:const|let|var|function|class)$/.test(text(at - 1))) return true;
+    if (!["{", "(", ","].includes(text(at - 1))) return false;
+    if (![",", "}", ")", "="].includes(text(at + 1)) || inTypeArguments(at)) return false;
+    const parent = tokens[at]?.parent ?? -1;
+    if (text(parent) === "(") return ["=>", "{"].includes(text(pair(parent) + 1));
+    return text(parent) === "{" && text(tokens[parent]?.parent ?? -1) !== "`";
+  };
+
+  const anys = [...tokens.keys()].filter((at) => tokens[at]?.word === true && text(at) === "any");
+  const declared = anys.some(isValueName);
+  for (const at of anys) {
+    const after = tokens[at + 1];
+    const before = text(at - 1);
+    const surely = BEFORE_TYPE.has(before) || inTypeArguments(at);
+    if (names.has(at) || after?.text === "." || after?.text === "in") continue;
+    if ((after?.text === "(" || after?.text === "<") && !after.afterBreak) continue;
+    if (!surely && (declared || !BEFORE_TYPE_OR_VALUE.has(before))) continue;
+    // A member, a parameter or a field of that name.
+    if (!surely && after?.text === ":" && before !== "?") continue;
+    if (!surely && ["?", "=", "=>"].includes(after?.text ?? "")) continue;
+    found.push({ kind: "any", line: tokens[at]?.line ?? 1 });
+  }
+
+  for (const token of tokens)
+    if (token.text === "!" && token.ends) found.push({ kind: "non-null", line: token.line });
+  return found;
+}
+
+/** The text of a comment without its marks. */
+function directive(comment: string): string {
+  return comment.replace(/^[\s/*]+/, "");
+}
+
+/** The escapes of a file, or nothing when a program wrote the file. */
+function scanFile(file: string, shown: string): { places: Place[]; complete: boolean } | undefined {
+  const source = readSource(file);
+  if (GENERATED_FILE.test(file) || GENERATED_HEADER.test(TOP_COMMENTS.exec(source)?.[0] ?? ""))
+    return undefined;
+  const { tokens, comments, complete } = lex(source, file.endsWith("x"));
+  const found = findEscapes(tokens);
+  for (const { text, line } of comments) {
+    // The compiler reads the last line of a comment, a linter its start.
+    const lines = text.split("\n");
+    if (SUPPRESSION.test(directive(lines.at(-1) ?? "")))
+      found.push({ kind: "suppression", line: line + lines.length - 1 });
+    const start = directive(text);
+    if (LINT_OFF.test(start) || (text.startsWith("/*") && LINT_CONFIGURED_OFF.test(start)))
+      found.push({ kind: "lint-off", line });
+  }
   const sourceLines = source.split("\n");
-  const codeLines = code.split("\n");
-  const places: Place[] = [];
-  const add = (kind: Kind, line: number): void => {
-    places.push({
+  const places = found
+    .toSorted((a, b) => a.line - b.line)
+    .map(({ kind, line }) => ({
       kind,
       file: shown,
       line,
       text: (sourceLines[line - 1] ?? "").trim().slice(0, 160),
-    });
-  };
-
-  for (const comment of comments) {
-    if (SUPPRESSION.test(comment.text)) add("suppression", comment.line);
-    if (LINT_OFF.test(comment.text)) add("lint-off", comment.line);
-  }
-
-  const isTsx = file.endsWith("x");
-  for (const [lineIndex, lineText] of codeLines.entries()) {
-    const taken = new Set<number>();
-    for (const [patternIndex, { kind, pattern }] of PATTERNS.entries()) {
-      if (patternIndex === 3 && isTsx) continue; // angle-bracket assertions do not exist in .tsx
-      pattern.lastIndex = 0;
-      for (const match of lineText.matchAll(pattern)) {
-        const at = match.index;
-        if (kind === "cast" && patternIndex === 2) {
-          if (IMPORT_EXPORT_AS.test(lineText)) continue;
-          if (taken.has(at)) continue;
-        }
-        if (kind === "double-cast") {
-          // Mark the two `as` of the double cast so they are not counted again as casts.
-          taken.add(at);
-          taken.add(at + match[0].lastIndexOf("as"));
-        }
-        add(kind, lineIndex + 1);
-      }
-    }
-  }
-  return places;
+    }));
+  return { places, complete };
 }
 
 /** A count of zero for every kind, in the order of KINDS. */
@@ -286,7 +555,8 @@ function countsOf(places: readonly Place[]): Counts {
   return counts;
 }
 
-function readBaseline(path: string): Counts {
+/** The numbers of the file. A kind that it does not name is undefined. */
+function readBaseline(path: string): Partial<Counts> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(path, "utf8"));
@@ -297,7 +567,7 @@ function readBaseline(path: string): Counts {
   }
   const counts = isRecord(parsed) ? parsed.counts : undefined;
   if (!isRecord(counts)) throw new InputError(`${path} has no "counts" object`);
-  const result = zeroCounts();
+  const result: Partial<Counts> = {};
   for (const kind of KINDS) {
     const value = counts[kind];
     if (value === undefined) continue;
@@ -307,6 +577,21 @@ function readBaseline(path: string): Counts {
     result[kind] = value;
   }
   return result;
+}
+
+/**
+ * Goes into the folder of --root before a path is read, so every path and
+ * default means what it means when the script is started there.
+ */
+function enterRoot(argv: readonly string[]): void {
+  const at = argv.indexOf("--root");
+  if (at === -1) return;
+  const root = argv[at + 1];
+  if (root === undefined || root.startsWith("--")) throw new InputError("--root needs a folder");
+  if (argv.includes("--root", at + 1)) throw new InputError("--root is given twice");
+  if (statSync(root, { throwIfNoEntry: false })?.isDirectory() !== true)
+    throw new InputError(`--root ${root} is not a folder: files go into [paths...]`);
+  process.chdir(root);
 }
 
 function main(): number {
@@ -320,15 +605,18 @@ function main(): number {
   let update = false;
   let json = false;
   let list = false;
+  enterRoot(argv);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--update") update = true;
+    if (arg === "--root") index += 1;
+    else if (arg === "--update") update = true;
     else if (arg === "--json") json = true;
     else if (arg === "--list") list = true;
     else if (arg === "--baseline") {
       const value = argv[index + 1];
-      if (value === undefined) throw new InputError("--baseline needs a file");
+      if (value === undefined || value.startsWith("--"))
+        throw new InputError("--baseline needs a file");
       baselinePath = resolve(value);
       index += 1;
     } else if (arg.startsWith("--")) throw new InputError(`unknown argument ${arg}`);
@@ -339,37 +627,60 @@ function main(): number {
   if (paths.length === 0) paths.push(".");
 
   const files: string[] = [];
+  const seen = new Set<string>();
   for (const path of paths) {
     const full = resolve(path);
     if (!existsSync(full)) throw new InputError(`${path} does not exist`);
-    collect(full, files);
+    collect(full, files, seen);
   }
   if (files.length === 0)
     throw new InputError(`no .ts, .tsx, .mts or .cts file under ${paths.join(", ")}`);
 
-  const places = files.flatMap((file) => scanFile(file, relative(process.cwd(), file) || file));
+  const places: Place[] = [];
+  const unread: string[] = [];
+  let generated = 0;
+  for (const file of files) {
+    const shown = relative(process.cwd(), file) || file;
+    const scanned = scanFile(file, shown);
+    if (scanned === undefined) {
+      generated += 1;
+      continue;
+    }
+    places.push(...scanned.places);
+    if (!scanned.complete) unread.push(shown);
+  }
+  if (generated > 0) console.error(`${generated} generated file(s) skipped`);
+  if (generated === files.length)
+    throw new InputError(`only generated files under ${paths.join(", ")}`);
   const counts = countsOf(places);
 
-  let baseline: Counts | undefined;
-  if (baselinePath !== undefined && existsSync(baselinePath)) baseline = readBaseline(baselinePath);
+  let saved: Partial<Counts> | undefined;
+  if (baselinePath !== undefined && existsSync(baselinePath)) saved = readBaseline(baselinePath);
   else if (baselinePath !== undefined && !update)
     throw new InputError(`the baseline ${baselinePath} does not exist. Create it with --update`);
 
+  const baseline = saved === undefined ? undefined : { ...zeroCounts(), ...saved };
   const grown = baseline === undefined ? [] : KINDS.filter((kind) => counts[kind] > baseline[kind]);
 
   if (update && baselinePath !== undefined) {
-    writeFileSync(baselinePath, `${JSON.stringify({ counts }, null, 2)}\n`);
+    const lowered = { ...counts };
+    for (const kind of KINDS)
+      lowered[kind] = Math.min(counts[kind], baseline?.[kind] ?? counts[kind]);
+    const path = baselinePath;
+    onDisk(path, () => writeFileSync(path, `${JSON.stringify({ counts: lowered }, null, 2)}\n`));
   }
 
-  const failed = !update && grown.length > 0;
+  const failed = grown.length > 0;
   if (json) {
     console.log(
       JSON.stringify(
         {
-          files: files.length,
+          files: files.length - generated,
+          generatedSkipped: generated,
           counts,
           baseline: baseline ?? null,
-          grown: update ? [] : grown,
+          grown,
+          unread,
           places: list || failed ? places : undefined,
         },
         null,
@@ -377,10 +688,10 @@ function main(): number {
       ),
     );
   } else {
-    console.log(`${files.length} file(s)`);
+    console.log(`${files.length - generated} file(s)`);
     for (const kind of KINDS) {
       const allowed = baseline === undefined ? "" : `  (baseline ${baseline[kind]})`;
-      const mark = !update && grown.includes(kind) ? "  GREW" : "";
+      const mark = grown.includes(kind) ? "  GREW" : "";
       console.log(`${kind.padEnd(12)} ${String(counts[kind]).padStart(5)}${allowed}${mark}`);
     }
     const shown = list
@@ -390,10 +701,12 @@ function main(): number {
         : [];
     for (const place of shown)
       console.log(`${place.kind.padEnd(12)} ${place.file}:${place.line}  ${place.text}`);
+    for (const file of unread)
+      console.log(`UNREAD       ${file}: a bracket, a string or an element does not close`);
     if (update) console.log(`baseline written to ${baselinePath}`);
-    else if (failed)
+    if (failed)
       console.log(
-        `${grown.join(", ")} grew above the baseline. Remove the new ones, or record the decision and run with --update.`,
+        `${grown.join(", ")} grew above the baseline. Remove the new ones, or record the decision and raise the number in the baseline by hand.`,
       );
   }
   return failed ? 1 : 0;

@@ -19,7 +19,7 @@ import * as z from "zod";
 import { clientReportRoutes } from "./client-report-routes.ts";
 import { errorBody } from "./error-body.ts";
 import type { ErrorReporter } from "./error-reporter.ts";
-import { notFound, notFoundError, onError, validate } from "./errors.ts";
+import { ApiError, notFound, notFoundError, onError, validate } from "./errors.ts";
 import { HEALTH_ROUTES, healthRoutes, type ReadinessCheck } from "./health.ts";
 import type { Log } from "./logger.ts";
 import { requestEvent, type RequestEventEnv } from "./request-event.ts";
@@ -42,6 +42,9 @@ export interface ObservedAppDeps {
   readonly findNote: (id: string) => Promise<Note | undefined>;
   readonly translatorUrl: string;
 }
+
+/** SUBJECT: how long the other system may take. Below the idle time of the server, which cuts the client. */
+const TRANSLATOR_MS = 5_000;
 
 /** Its reports are lines of their own. The event of the request would only repeat that they came. */
 const REPORTS = "/api/client-reports";
@@ -75,9 +78,20 @@ export function createObservedApp(deps: ObservedAppDeps) {
         ),
       );
       if (note === undefined) throw notFoundError("Note");
-      const answer = await facts.measure("http", () =>
-        tracedFetch(translatorUrl, { method: "POST", body: note.text }),
-      );
+      const budget = AbortSignal.timeout(TRANSLATOR_MS);
+      const answer = await facts
+        .measure("http", () =>
+          tracedFetch(translatorUrl, {
+            method: "POST",
+            body: note.text,
+            signal: AbortSignal.any([c.req.raw.signal, budget]),
+          }),
+        )
+        .catch((error: unknown) => {
+          // A used-up budget is an outcome, not a defect: 504 without a report.
+          if (budget.aborted) throw new ApiError(504, "timeout", "The translator was too slow");
+          throw error;
+        });
       if (!answer.ok) throw new Error(`the translator answered ${answer.status}`);
       return c.json({ id: note.id, text: await answer.text() }, 200);
     });

@@ -26,7 +26,7 @@ example is `templates/database/schema.ts`.
    the identity before the insert (the domain can refer to it, a retry can
    reuse it), the values sort by creation time, so the primary key index
    grows at its end, and an outside party cannot count or guess records.
-2. Postgres 19 also has `uuidv7()` as a column default (run on PGlite).
+2. Postgres has `uuidv7()` as a column default since version 18 (run on 18.7).
    Do not rely on it as the source: an insert that forgets the identity
    then succeeds silently, and the SQLite tests take another path.
 3. An integer key (`integer().primaryKey()`, an alias of the rowid in
@@ -70,7 +70,8 @@ and with better words; the constraint is what holds when the domain was
 bypassed.
 
 1. NOT NULL by default. A nullable column needs a reason (below).
-2. CHECK for ranges and formats: `amount_minor >= 0`,
+2. CHECK for ranges and formats: `typeof(amount_minor) = 'integer' AND
+   amount_minor >= 0` (without `typeof` SQLite stores 1.5 and 'abc', run),
    `currency GLOB '[A-Z][A-Z][A-Z]'`, `date(due_on) IS due_on` (refuses
    `2026-02-30` on SQLite), `length(description) BETWEEN 1 AND 500`.
 3. CHECK across columns for a rule of a state:
@@ -78,10 +79,10 @@ bypassed.
 4. **A CHECK holds literal SQL.** `check("c", inArray(t.status, list))`
    makes drizzle-kit 0.31.11 write `CHECK("t"."status" in (?, ?))` into the
    migration. Write the condition in the `sql` template with no `${value}`
-   other than columns. `scripts/database/db-scan.ts` reports the mistake.
-5. Name every constraint and index. The name appears in error messages
-   (`CHECK constraint failed: invoices_amount_nonnegative`), which is how a
-   test and a log say which rule refused.
+   other than columns. `scripts/database/db-scan.ts` reports a filter function
+   there, `migration-audit.ts` the `?` or `$1` in the generated CHECK.
+5. Name every constraint and index. A test and a log say with it which rule
+   refused ([queries.md](queries.md) has what each driver gives).
 6. A test proves each constraint with a pair: the edge that is accepted
    and the near miss that is refused (`templates/database/subject-repository.test.ts`, R4).
 
@@ -94,8 +95,8 @@ bypassed.
    tie it to the status with a CHECK, or move the state's data into its
    own table.
 3. `exactOptionalPropertyTypes` meets nullability at the insert type: a
-   nullable column is an optional key whose value may be `null`, never
-   `undefined` passed on purpose.
+   nullable column is an optional key whose value may be `null`. Drizzle's
+   type also accepts `undefined`, which means "not given": write `null`.
 
 ## Closed sets
 
@@ -116,7 +117,7 @@ is not implemented. Changing a CHECK is an ordinary migration.
 1. **Integer minor units with the currency beside them**:
    `amount_minor integer` and `currency text` with a CHECK. Never `real`
    or `double precision`: binary floats cannot hold 0.1, and sums drift.
-   The first migration of the templates holds that mistake and the next two
+   The first migration of the templates holds that mistake and the next four
    repair it.
 2. The number of decimal places differs by currency (JPY has none). Keep
    the scale in the domain's table of currencies, not in the column.
@@ -150,7 +151,7 @@ is not implemented. Changing a CHECK is an ordinary migration.
 ## JSON columns, and when not
 
 Use a JSON column (`text({ mode: "json" })` on SQLite, `jsonb` on
-Postgres) only when all of these hold: the database never filters, joins,
+Postgres, declared as [postgres.md](postgres.md) says) only when all of these hold: the database never filters, joins,
 sorts or constrains on what is inside, one writer owns the shape, and the
 value is read and written whole (settings of a user, a raw payload kept
 for audit).

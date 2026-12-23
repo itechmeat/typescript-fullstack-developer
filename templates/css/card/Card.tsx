@@ -18,11 +18,18 @@ export interface CardProps {
   readonly image?: { readonly src: string; readonly alt: string };
   /** Buttons or links that act on the item; each stays its own target. */
   readonly actions?: ReactNode;
+  /** A class of the caller that sets the component tokens of card.module.css. */
+  readonly className?: string;
 }
 
-export function Card({ title, href, description, image, actions }: CardProps) {
+export function Card({ title, href, description, image, actions, className }: CardProps) {
+  // `actions={condition && <button />}` gives false: no empty row for it.
+  const hasActions = actions !== undefined && actions !== null && actions !== false;
   return (
-    <div className={styles.root} data-slot="card">
+    <div
+      className={className === undefined ? styles.root : `${styles.root} ${className}`}
+      data-slot="card"
+    >
       <article className={styles.card}>
         {image === undefined ? null : (
           <div className={`frame ${styles.media}`}>
@@ -36,7 +43,7 @@ export function Card({ title, href, description, image, actions }: CardProps) {
             </a>
           </h3>
           <p className={styles.description}>{description}</p>
-          {actions === undefined ? null : <div className={styles.actions}>{actions}</div>}
+          {hasActions ? <div className={styles.actions}>{actions}</div> : null}
         </div>
       </article>
     </div>

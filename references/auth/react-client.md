@@ -2,7 +2,7 @@
 
 Read this when building sign-in pages, the session of a React application,
 a guard, or a control that depends on rights. The templates were run with
-better-auth 1.7.31, TanStack Query 5.108.9, TanStack Router 1.172.1 and
+better-auth 1.7.32, TanStack Query 5.108.9, TanStack Router 1.172.1 and
 React 19.3.1 in a browser.
 
 ## Contents
@@ -33,8 +33,9 @@ the page believed.
 2. Each plugin of the server with endpoints for the page has its client
    part in `plugins`: `passkeyClient()`, `twoFactorClient()`. A missing one
    is a type error at the call.
-3. Its functions return `{ data, error }` and do not throw. Check `error`
-   before `data`.
+3. Its functions return `{ data, error }` for every answer of the server.
+   Check `error` before `data`. Without an answer (offline) they reject
+   (checked): catch that too, or the page falls to its error boundary.
 4. The client keeps the `fetch` it finds when the module is loaded. A test
    that replaces `fetch` later is not seen (checked), so the template passes
    a `customFetchImpl` that looks it up at each call.
@@ -78,8 +79,8 @@ sign-in page.
 | The result is announced, and `twoFactorRedirect` opens the field for the code | The application opens without the second factor, and each request fails |
 
 `signIn` returns a word, not an exception: `"wrong"`, `"not-verified"`,
-`"second-factor"`, `"too-many"`, `"failed"`. Each has a sentence, in a record
-over the type, so a forgotten one does not compile.
+`"second-factor"`, `"too-many"`, `"failed"` (also when no answer came). Each has
+a sentence, in a record over the type, so a forgotten one does not compile.
 
 The target after the sign-in comes from the address of the page and is
 checked with the redirect check of the topic `routing`.
@@ -122,9 +123,10 @@ user before the page moves on.
    `src/session.ts` and `src/routes/sign-in.tsx` are replaced.
 2. Import `policy.ts` from a package that the server shares. In a project
    without one, copy it into `src/` together with `policy.test.ts`, and
-   import `expect` and `test` there from `vitest`: a policy without its laws
+   import `expect` and `test` there from `vitest`, then format it: a policy without its laws
    is a finding of `auth-audit.ts`, and two copies can drift apart.
-3. The route tree is written anew by the next build.
+3. Run `bunx vite build` once, or start Vite: it writes the route tree anew. `bun run build`
+   fails before that, because its type check needs the new tree.
 4. Add the two entries of `oxlintrc.auth.json` to the lint configuration.
 5. In `main.tsx`, after the router is created:
 

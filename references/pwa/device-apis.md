@@ -62,7 +62,7 @@ answering a prompt.
 | Web Bluetooth | 70 (off by default on Linux) | 56 | no | no | no |
 | WebUSB | 61 | 61 | no | no | no |
 | Web NFC (`NDEFReader`) | no | 89 | no | no | no |
-| Web Serial | 89 | 148 (Bluetooth serial only) | 151 desktop (with a site permission add-on) | no | no |
+| Web Serial | 89 | 148 (138 to 147: Bluetooth serial only) | 151 desktop (with a site permission add-on) | no | no |
 | WebHID | 89 | no | no | no | no |
 
 ## Geolocation
@@ -163,12 +163,13 @@ fields with `autocomplete="email"` and `"tel"`.
    `navigator.usb.requestDevice({ filters })`,
    `navigator.serial.requestPort({ filters })`, `new NDEFReader().scan()`.
    Each needs a user gesture and shows a chooser; afterwards
-   `getDevices()` or `getPorts()` return devices already granted.
+   `getDevices()` (USB, HID) or `getPorts()` (serial) return devices already
+   granted. `bluetooth.getDevices()` is behind a flag: the user chooses again.
 2. Permissions-Policy names: `bluetooth`, `usb`, `serial`, `hid`.
 3. Filter by vendor and product ids or service UUIDs; never ask for all
    devices in production.
-4. Web Bluetooth on Linux is off by default; Web Serial on Android works
-   only over Bluetooth serial (Chrome 148); Firefox 151 has Web Serial on
+4. Web Bluetooth on Linux is off by default; Web Serial on Android is
+   complete since Chrome 148 (138 to 147: only over Bluetooth serial); Firefox 151 has Web Serial on
    desktop behind a generated site-permission add-on the user installs.
 5. Fallback: a native companion app, or instructions to use a supported
    browser. Detect with `"bluetooth" in navigator` and so on; types for

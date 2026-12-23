@@ -88,6 +88,7 @@ test("a schema refusal shows under its field and clears when the value changes",
   const screen = await render(<InviteForm onInvite={onInvite} />);
   const team = screen.getByRole("textbox", { name: "Team" });
 
+  const borderBefore = getComputedStyle(team.element()).borderColor;
   await screen.getByRole("textbox", { name: "Email" }).fill("a@example.com");
   await team.fill(" O ");
   await screen.getByRole("button", { name: "Invite" }).click();
@@ -96,6 +97,11 @@ test("a schema refusal shows under its field and clears when the value changes",
   await expect.element(message).toBeVisible();
   await expect.element(team).toHaveAttribute("aria-invalid", "true");
   await expect.element(team).toHaveAccessibleDescription("A team name has at least 2 characters");
+  await vi.waitFor(() => {
+    const border = getComputedStyle(team.element()).borderColor;
+    expect(border).not.toBe(borderBefore);
+    expect(border).toBe(getComputedStyle(message.element()).color);
+  });
   expect(onInvite).not.toHaveBeenCalled();
 
   await team.fill("Ops");

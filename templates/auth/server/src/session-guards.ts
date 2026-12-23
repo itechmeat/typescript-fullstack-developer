@@ -26,7 +26,7 @@
  *
  * SUBJECT: the endpoints that need a second factor.
  * Reading: references/auth/passkeys-and-two-factor.md, references/auth/sessions.md
- * Checked against better-auth 1.7.31.
+ * Checked against better-auth 1.7.32.
  */
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 

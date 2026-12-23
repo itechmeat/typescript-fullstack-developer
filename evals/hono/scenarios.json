@@ -21,7 +21,7 @@
     "files": ["src/app.ts", "src/routes/users.ts", "src/routes/orders.ts"],
     "expected_behavior": [
       "Registers one onError and one notFound on the top-level app and removes the onError handlers of sub-apps",
-      "Maps the API error class, HTTPException by its status, aborts as 504, and everything else as a generic 500 that never carries the message of the error",
+      "Maps the API error class, HTTPException by its status, an abort by the request signal as 504, and everything else as a generic 500 that never carries the message of the error",
       "Builds error responses with c.json() on the context, not err.getResponse(), and keeps the WWW-Authenticate header of auth errors",
       "Gives every validator the hook of the validate() helper instead of the validator's own 400 body",
       "Adds methodNotAllowed so a wrong method is 405 with Allow in the same shape",
@@ -38,7 +38,7 @@
       "Reads references/hono/streaming-and-websockets.md and serving-on-bun.md",
       "Explains that server.stop() waits for every open event stream, and ends the stream loop on the client's abort and on a shutdown signal passed into the route module",
       "Gives events ids, honours Last-Event-ID, and sends a heartbeat comment more often than Bun's idleTimeout",
-      "Passes the third argument of streamSSE to log a failure and send a last error event, because onError never sees it",
+      "Catches inside the callback of streamSSE, logs the failure and sends a last error event with a code; the text of the error does not reach the browser",
       "Keeps timeout() and the deadline middleware off the stream route",
       "Stops the server with a drain of bounded length followed by server.stop(true)",
       "Tests the stream and the shutdown through a real server on port 0"

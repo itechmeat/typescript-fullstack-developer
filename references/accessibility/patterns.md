@@ -23,7 +23,7 @@ the criteria are from WCAG 2.2.
 ## Removing the element with the focus
 
 A deleted row takes its "Delete" button with it. The focus falls to `body`,
-and the next Tab starts at the top of the page.
+and where the next Tab starts depends on the browser.
 
 1. **Move the focus before the removal**, while the target is still on the
    page: the same button of the next item, else of the previous one, else
@@ -41,8 +41,9 @@ and the next Tab starts at the top of the page.
 
 6. **Ignore a held key.** Enter repeats while it is pressed, and each repeat
    clicks the button that has the focus now: the next "Remove". Without
-   `onKeyDown={(event) => event.repeat && event.preventDefault()}` the list
-   empties itself (run).
+   `onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}`
+   the list empties itself (run). A held Tab must stay free. The second click
+   of a double click hits the next "Remove" too: ignore `event.detail > 1`.
 
 `templates/accessibility/SubjectOrder.tsx` does all but the dialog.
 
@@ -103,8 +104,8 @@ A native button that turns `disabled` while it has the focus loses it.
    of Chromium). Hide it visually when the heading above says the same.
 2. **`aria-sort` is on the `th`, the click on a button inside it**, and only
    the sorted column has it.
-3. **A wide table scrolls in its own wrapper** with `tabIndex={0}`,
-   `role="region"` and a name, so the page itself does not scroll sideways.
+3. **A wide table scrolls in its own wrapper**,
+   `<section tabIndex={0} aria-label="...">`, so the page itself does not scroll sideways.
 4. `display: grid` or `flex` on table parts needs a check of the
    accessibility tree: the roles can go with the layout.
 
@@ -113,8 +114,8 @@ A native button that turns `disabled` while it has the focus loses it.
 1. **One link per card**, with the title as its text, stretched over the
    card in CSS (`templates/css/card/Card.tsx`). Three links to the same
    address are three stops and three times the same words.
-2. **Never wrap the whole card in a link** when it holds buttons: a control
-   inside a link is `nested-interactive`.
+2. **Never wrap the whole card in a link** when it holds buttons: HTML forbids
+   a control inside a link, and axe reports only a link inside a button.
 3. An action that is hidden until hover is shown on `:focus-within` as well,
    and always on touch.
 4. Do not take a working button out of the tab order with `tabIndex={-1}`
@@ -134,7 +135,7 @@ A native button that turns `disabled` while it has the focus loses it.
    by itself, and nothing is hidden. Its items stay reachable: no `inert` and
    no `aria-hidden` on what is out of view, since the browser scrolls to it when
    Tab or a screen reader gets there. Items without a link or a button need a
-   scroll area that takes the focus (`tabIndex={0}`, a role and a name).
+   scroll area that takes the focus (`tabIndex={0}` and a name).
 2. **What starts by itself and runs longer than five seconds has a pause
    button** (2.2.2, A). A pause on hover alone does not reach the keyboard.
    Nothing flashes more than three times in a second (2.3.1, A).
@@ -174,7 +175,7 @@ A native button that turns `disabled` while it has the focus loses it.
    filled in or can be chosen: "Same as billing address".
 2. **Sign-in works without memory** (3.3.8, AA): paste is never blocked, the
    right `autocomplete` lets a password manager fill in, a one-time code
-   field takes the whole code at once. A puzzle needs an alternative. Fields
+   field takes the whole code at once. A puzzle needs an alternative. Fields:
    `references/auth/react-client.md`; passkeys:
    `references/auth/passkeys-and-two-factor.md`.
 3. **A time limit warns and can be extended** with a simple action, at least

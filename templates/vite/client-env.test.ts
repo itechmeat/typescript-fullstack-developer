@@ -44,11 +44,16 @@ describe("readPublicEnv", () => {
     expect(problems).not.toContain(secretLooking);
   });
 
-  test("refuses a protocol-relative URL, which would leave the site's origin", () => {
-    expect(() => readPublicEnv({ ...valid, VITE_API_BASE_URL: "//evil.example.com" })).toThrow(
-      PublicEnvError,
-    );
+  test("refuses an empty value, which an unset CI variable gives", () => {
+    expect(() => readPublicEnv({ ...valid, VITE_RELEASE: "" })).toThrow(PublicEnvError);
   });
+
+  test.each(["//evil.example.com", "/\\evil.example.com", "/\t/evil.example.com"])(
+    "refuses %j, which would leave the site's origin",
+    (url) => {
+      expect(() => readPublicEnv({ ...valid, VITE_API_BASE_URL: url })).toThrow(PublicEnvError);
+    },
+  );
 });
 
 describe("keysWithoutPrefix", () => {

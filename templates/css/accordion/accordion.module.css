@@ -30,7 +30,8 @@
 
     &::details-content {
       block-size: 0;
-      overflow: clip;
+      /* Only the block axis: a focus ring keeps its room at the sides. */
+      overflow-y: clip;
       /* css-audit-ignore transition-layout: the disclosure pattern; block-size animates only with interpolate-size */
       transition:
         block-size var(--duration-normal) var(--ease-out),
@@ -79,8 +80,9 @@
 
   .content {
     /* Padding goes here, never on ::details-content: there it would stay
-       visible when the item is closed. */
-    padding-block-end: var(--accordion-padding);
+       visible when the item is closed. The start leaves room for the focus
+       ring of a link on the first line. */
+    padding-block: calc(var(--focus-width) + var(--focus-offset)) var(--accordion-padding);
     color: var(--muted-foreground);
   }
 }

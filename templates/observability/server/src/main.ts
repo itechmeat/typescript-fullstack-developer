@@ -23,7 +23,8 @@ import { exitOnUnhandledErrors } from "./process-errors.ts";
 import { startTelemetry } from "./telemetry.ts";
 import { correlation } from "./tracing.ts";
 
-const GRACE_MS = 10_000;
+/** Below the 10 s after which `docker stop` kills the process: the last spans need time too. */
+const GRACE_MS = 8_000;
 /** Above the longest answer: Bun cuts a connection that is silent for longer (10 s by default). */
 const IDLE_SECONDS = 15;
 
@@ -46,7 +47,13 @@ const telemetry = startTelemetry({
 });
 const log = createLogger({ ...identity, level: config.LOG_LEVEL, correlation });
 const reporter = consoleReporter(log);
-exitOnUnhandledErrors(log, reporter);
+exitOnUnhandledErrors(log, {
+  ...reporter,
+  // The spans of the crash are still in memory.
+  flush: async () => {
+    await Promise.all([telemetry.shutdown(), reporter.flush()]);
+  },
+});
 
 // SUBJECT: the database and the other systems ----------------------------------
 const db = new Database(":memory:");
@@ -76,6 +83,7 @@ log.info("process.started", { port: server.port, bun: Bun.version });
 const settled = async (): Promise<void> => {};
 
 async function stop(signal: string): Promise<void> {
+  if (stopping.signal.aborted) return;
   stopping.abort();
   const deadline = Bun.sleep(GRACE_MS);
   await Promise.race([server.stop(), deadline]);
@@ -86,5 +94,6 @@ async function stop(signal: string): Promise<void> {
   log.info("process.stopped", { signal });
   process.exit(0);
 }
-process.once("SIGTERM", () => void stop("SIGTERM"));
-process.once("SIGINT", () => void stop("SIGINT"));
+// `on`, not `once`: without a handler a second signal ends the process and cuts the open requests.
+process.on("SIGTERM", () => void stop("SIGTERM"));
+process.on("SIGINT", () => void stop("SIGINT"));

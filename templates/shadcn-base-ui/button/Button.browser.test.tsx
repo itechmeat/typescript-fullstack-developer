@@ -38,6 +38,26 @@ test("variant and size reach the element as data attributes for the CSS Module",
   await expect.element(button).toHaveAttribute("data-slot", "button");
 });
 
+test("the variant changes the look, and a token set by the caller wins over every variant", async () => {
+  const screen = await render(
+    <>
+      <Button>Save</Button>
+      <Button variant="outline">Cancel</Button>
+      <Button variant="outline" size="sm" className="special">
+        Special
+      </Button>
+      <style>
+        {"@layer components { .special { --button-bg: rgb(1 2 3); --button-height: 60px; } }"}
+      </style>
+    </>,
+  );
+  const look = (name: string) => getComputedStyle(screen.getByRole("button", { name }).element());
+
+  expect(look("Save").backgroundColor).not.toBe(look("Cancel").backgroundColor);
+  expect(look("Special").backgroundColor).toBe("rgb(1, 2, 3)");
+  expect(look("Special").height).toBe("60px");
+});
+
 test("a busy button stays focusable but does not act", async () => {
   const onClick = vi.fn();
   const screen = await render(

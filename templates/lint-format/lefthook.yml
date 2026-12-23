@@ -1,5 +1,7 @@
 # Template: Git hooks. Copy to `lefthook.yml` at the root of the repository.
-# Checked with lefthook 2.3.3. The hook checks the staged files and never writes.
+# Checked with lefthook 2.3.3. The jobs check the staged files and never write.
+# Lefthook hides the unstaged part of a file while they run; after a killed hook it is in
+# `git stash list` as "lefthook auto backup".
 # The full gate (`bun run verify`) runs in CI and before a change is reported done.
 # Reading: references/lint-format/gate.md
 pre-commit:

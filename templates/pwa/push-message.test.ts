@@ -18,6 +18,13 @@ test("a well formed payload is read as sent", () => {
   );
 });
 
+test("a long text is cut, never dropped, and a long tag stays itself", () => {
+  const long = "x".repeat(600);
+  const message = readPushMessage({ title: long, body: long, tag: long, url: "/inbox" });
+  expect([message.title.length, message.body.length]).toEqual([120, 500]);
+  expect([message.tag, message.url]).toEqual([long, "/inbox"]);
+});
+
 test("anything unusable still yields a notification", () => {
   for (const input of [null, "text", 42, {}, { title: "" }, { title: 7 }]) {
     expect(readPushMessage(input)).toEqual(FALLBACK_MESSAGE);

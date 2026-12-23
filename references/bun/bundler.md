@@ -147,8 +147,10 @@ Command flag to API option, where they differ:
 2. Built HTML links assets relatively (`./index-<hash>.js`). A page served
    at a nested path then requests the wrong URL. Add `--public-path=/` when
    the HTML is served for nested routes.
-3. CSS: `@import` chains are merged; nesting is flattened and prefixes
-   added for the default browser targets; `--css-target` changes them.
+3. CSS: `@import` chains are merged; nesting is flattened and some
+   prefixes are added for the default browser targets; `--css-target`
+   changes them. Write `-webkit-user-select`, `-webkit-mask-*` and
+   `-webkit-backdrop-filter` yourself: Bun does not add them.
    Small `url()` assets are inlined as `data:` URLs.
 4. CSS modules need no setup: `import styles from "./button.module.css"`
    gives a class map, also at run time and in tests. `composes` must come
@@ -162,9 +164,10 @@ Command flag to API option, where they differ:
 1. `import { stamp } from "./stamp.ts" with { type: "macro" }` runs
    `stamp()` at bundle time and inlines its JSON-serialisable result. The
    arguments must be known at build time. Macros also run under `bun run`.
-2. **Code inside `node_modules` cannot run macros**: `For security
-   reasons, macros cannot be run from node_modules.` A macro is build-time
-   code with full access: review it like a build script.
+2. **Code inside `node_modules` cannot call macros**: `For security
+   reasons, macros cannot be run from node_modules.` A macro that project
+   code imports from a package does run. It is build-time code with full
+   access: review it like a build script.
 3. `--no-macros` disables them. `bun compile` refuses them (`Macros are
    disabled`).
 4. Macros run on another thread and share no globals or environment

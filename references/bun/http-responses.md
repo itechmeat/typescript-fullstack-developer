@@ -44,5 +44,6 @@ cookies or CSRF tokens. The server itself is in
    { secret, sessionId })` (default lifetime 24 hours). **Always pass a
    shared secret** (the default secret differs per process and dies on
    restart) **and the session id** (without it a token issued to one user
-   works for every user). `verify` returns `false` for garbage, it does not
-   throw.
+   works for every user). `verify` returns `false` for garbage, but throws
+   a `TypeError` for a missing or empty token: test `if (!token)` first and
+   answer 403.

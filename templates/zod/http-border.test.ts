@@ -10,9 +10,10 @@ async function createUser(request: Request): Promise<Response> {
   const input = await readJson(request, CreateUserRequest);
   if (!input.ok) return input.response;
   const user = {
-    id: UserId.parse(crypto.randomUUID()),
+    id: UserId.parse("123e4567-e89b-42d3-a456-426614174000"),
     email: input.value.email,
     name: input.value.name,
+    passwordHash: "never sent",
     createdAt: new Date("2026-01-15T10:30:00.000Z"),
   };
   return sendJson(User, user, { status: 201 });
@@ -28,16 +29,27 @@ const post = (body: string): Request =>
 describe("readJson", () => {
   test("a valid body gives a typed value and the response is encoded", async () => {
     const response = await createUser(
-      post(JSON.stringify({ email: "ada@example.com", name: "Ada" })),
+      post(JSON.stringify({ email: "ada@example.com", name: " Ada " })),
     );
     expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({ createdAt: "2026-01-15T10:30:00.000Z" });
+    expect(await response.json()).toEqual({
+      id: "123e4567-e89b-42d3-a456-426614174000",
+      email: "ada@example.com",
+      name: "Ada",
+      createdAt: "2026-01-15T10:30:00.000Z",
+    });
   });
 
   test("bad JSON is a 400 with its own code", async () => {
     const response = await createUser(post("{"));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: { code: "bad_request" } });
+  });
+
+  test("a body that was read before is a bug of the server, not a 400", async () => {
+    const request = post("{}");
+    await request.text();
+    await expect(readJson(request, CreateUserRequest)).rejects.toThrow("already read");
   });
 
   test("a body that fails the schema is a 400 naming the field", async () => {

@@ -21,7 +21,10 @@ app.use(
    `import.meta.dir`.
 2. **A missing file calls `next()`** (checked), so the request goes on to
    later routes and to `notFound`. Register a single-page fallback last:
-   `app.get("*", serveStatic({ path: "./public/index.html" }))`.
+   `app.get("*", serveStatic({ path: "./public/index.html" }))`. End the API
+   and the assets before it (`app.all("/api/*", (c) => c.notFound())`), or a
+   wrong path there answers 200 with HTML (checked); see
+   [../routing/deployment.md](../routing/deployment.md).
 3. Encoded traversal (`/assets/%2e%2e/secret.txt`) is refused with 404
    (checked).
 4. **Protected files do not belong under the served root.** The
@@ -35,8 +38,8 @@ app.use(
    `onNotFound`, `precompressed` (per the documentation it serves a
    `.br`, `.zst` or `.gz` file next to the original by `Accept-Encoding`).
 6. `secureHeaders()` sets `Cross-Origin-Resource-Policy: same-origin`,
-   which stops another origin from embedding the files. Set another value
-   on the static route when that is wanted ([security.md](security.md)).
+   which stops another origin from embedding the files. To allow it,
+   see [security.md](security.md).
 
 A front end built by Vite and served by the same process is the topic
 `bun` (HTML imports and `routes` of `Bun.serve`) and the topic `vite`.

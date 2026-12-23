@@ -111,6 +111,12 @@ test("a record is not found through another organization the caller belongs to",
     headers: user.headers,
   });
   expect(response.status).toBe(404);
+  // The list of the one holds nothing of the other either, and no cache may keep it.
+  const list = await fixture.app.request(`/api/organizations/${mine}/documents`, {
+    headers: user.headers,
+  });
+  expect(await list.json()).toEqual({ documents: [] });
+  expect(list.headers.get("Cache-Control")).toBe("no-store");
 });
 
 test("no session is 401 before the input is looked at", async () => {

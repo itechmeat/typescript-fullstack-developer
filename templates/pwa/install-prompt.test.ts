@@ -4,10 +4,15 @@
  * SUBJECT: add the cases of the project's own rules next to these.
  */
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { FakeInstallPromptEvent } from "../test/pwa-fakes.ts";
-import { createInstallPrompt, DISMISS_DAYS, type InstallEnvironment } from "./install-prompt.ts";
+import {
+  browserInstallEnvironment,
+  createInstallPrompt,
+  DISMISS_DAYS,
+  type InstallEnvironment,
+} from "./install-prompt.ts";
 
 function fake(options: { hasInstallEvent: boolean; standalone?: boolean; dismissedAt?: number }) {
   let onPrompt: ((event: BeforeInstallPromptEvent) => void) | undefined;
@@ -68,6 +73,39 @@ test("a dismissal hides the offer for the stated days, then it may return", asyn
   f.env.time += (DISMISS_DAYS + 1) * 24 * 60 * 60 * 1000;
   f.firePrompt(f.event("accepted").value);
   expect(p.getSnapshot()).toBe("prompt");
+});
+
+test("Not now hides the offer; a dismissal from a clock that was ahead does not", () => {
+  const f = fake({ hasInstallEvent: true });
+  const p = createInstallPrompt(f.env);
+  f.firePrompt(f.event("accepted").value);
+  p.dismiss();
+  expect(p.getSnapshot()).toBe("hidden");
+
+  const ahead = fake({ hasInstallEvent: true, dismissedAt: 2_000_000_000_000 });
+  const later = createInstallPrompt(ahead.env);
+  ahead.firePrompt(ahead.event("accepted").value);
+  expect(later.getSnapshot()).toBe("prompt");
+});
+
+test("the browser's own banner is held back, and blocked storage stops nothing", async () => {
+  const page = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false }) });
+  vi.stubGlobal("window", page);
+  vi.stubGlobal("localStorage", {
+    getItem: () => {
+      throw new Error("denied");
+    },
+    setItem: () => {
+      throw new Error("denied");
+    },
+  });
+  const p = createInstallPrompt(browserInstallEnvironment());
+  const event = new FakeInstallPromptEvent("dismissed");
+  page.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(await p.install()).toBe("dismissed");
+  // prompt() works once per event, so the button must go.
+  expect(p.getSnapshot()).not.toBe("prompt");
 });
 
 test("browsers without the event get instructions; installed apps get nothing", () => {

@@ -15,7 +15,7 @@ linker = "isolated"
 
 [test]
 # Built output is discovered as tests unless ignored.
-pathIgnorePatterns = ["dist/**", "build/**", "coverage/**"]
+pathIgnorePatterns = ["**/dist/**", "**/build/**", "**/coverage/**"]
 preload = ["./test-preload.ts"]
 # Spies are restored before each test.
 restoreMocks = true
@@ -23,7 +23,7 @@ restoreMocks = true
 coverageThreshold = { lines = 0.8, functions = 0.8 }
 # The entry file: its signal handler runs only in a separate process, which
 # coverage does not see. server.test.ts runs it as one. Leave out entry files only.
-coveragePathIgnorePatterns = ["server.ts"]
+coveragePathIgnorePatterns = ["**/server.ts"]
 coverageReporter = ["text", "lcov"]
 # There is no timeout key: put `--timeout=<ms>` into the test script.
 

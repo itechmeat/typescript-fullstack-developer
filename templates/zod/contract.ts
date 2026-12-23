@@ -7,7 +7,9 @@
  * one schema both reads the wire form and writes it back.
  *
  * How to adapt: edit the SUBJECT block. Keep request schemas strict and
- * response schemas stripping (references/zod/objects-and-unions.md).
+ * response schemas stripping (references/zod/objects-and-unions.md). Exported
+ * schemas have inferred types: a library package that turns on
+ * `isolatedDeclarations` must turn it off for them.
  *
  * Reading: references/zod/shared-and-stored.md, references/zod/types-and-inference.md
  * Checked against Zod 4.6.7, TypeScript 7.1.2, Bun 1.5.0.

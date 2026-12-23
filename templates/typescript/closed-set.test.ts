@@ -10,10 +10,9 @@ type Equal<A, B> =
     : false;
 type Expect<T extends true> = T;
 export type RoleIsTheUnionOfTheList = Expect<Equal<Role, "owner" | "editor" | "viewer">>;
-export type RankKeepsItsLiterals = Expect<Equal<(typeof ROLE_RANK)["owner"], 3>>;
 
 // @ts-expect-error a table that misses a member does not compile
-export const incomplete = { owner: 1, editor: 2 } as const satisfies Record<Role, number>;
+export const incomplete: typeof ROLE_RANK = { owner: 1, editor: 2 };
 
 test("the list and the table have the same members", () => {
   expect(Object.keys(ROLE_RANK).toSorted()).toEqual(ROLES.toSorted());
@@ -32,5 +31,9 @@ test("the tables answer for every member", () => {
   expect(ROLES.filter(canWrite)).toEqual(["owner", "editor"]);
   expect(outranks("owner", "viewer")).toBe(true);
   expect(outranks("viewer", "viewer")).toBe(false);
-  for (const role of ROLES) expect(greet(role, "Ada")).toContain("Ada");
+  expect(ROLES.map((role) => greet(role, "Ada"))).toEqual([
+    "Ada owns this",
+    "Ada may edit this",
+    "Ada may read this",
+  ]);
 });

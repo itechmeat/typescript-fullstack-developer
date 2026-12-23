@@ -1,10 +1,10 @@
 {
   "//": "Template: merge into the package.json of the front end, next to the scripts of the topics vite, vitest and routing. SUBJECT: keep the versions exact and equal to those of the API package: the client reads types the server package of the same version defines. Reading: references/auth/react-client.md",
   "dependencies": {
-    "@better-auth/passkey": "1.7.31",
+    "@better-auth/passkey": "1.7.32",
     "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.172.1",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"

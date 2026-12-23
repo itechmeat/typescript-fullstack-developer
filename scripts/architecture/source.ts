@@ -1,15 +1,16 @@
 /**
  * What the scripts of the topic architecture share: reading
- * `architecture.json`, listing source files, and reading imports and
- * declarations from the text of a file. Not a program of its own.
+ * `architecture.json`, listing source files, reading imports from the text of
+ * a file and finding the file they name. Not a program of its own.
  *
  * Text that is not code (comments, strings, template text, regular
- * expressions) never counts as an import or a declaration.
+ * expressions, text between JSX tags) never counts as an import or a declaration.
+ * Not read: a computed path, `import.meta.glob`, an alias that only a bundler knows.
  *
  * Needs only Bun. It reads files and changes nothing.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 /** A wrong input: the script prints the message and its usage, and exits 2. */
@@ -35,6 +36,78 @@ export function readJson(path: string): Record<string, unknown> {
 }
 
 // --- architecture.json --------------------------------------------------------
+
+/** What the package manager reads about the workspace. */
+export interface Workspace {
+  /** The file that holds it. */
+  readonly file: "package.json" | "pnpm-workspace.yaml";
+  readonly patterns: readonly string[];
+  /** By name; the catalog without a name is "". */
+  readonly catalogs: ReadonlyMap<string, Record<string, unknown>>;
+  /** The values of `overrides` and `resolutions`. */
+  readonly overrides: readonly unknown[];
+  /** pnpm takes a package of the workspace for a plain range too (`linkWorkspacePackages`). */
+  readonly linksRanges: boolean;
+}
+
+/**
+ * pnpm reads pnpm-workspace.yaml and not the `workspaces` of package.json. Beside a Bun
+ * lockfile, or with another `packageManager`, that file is a leftover of a migration.
+ */
+function usesPnpm(root: string, manifest: Record<string, unknown>): boolean {
+  const has = (name: string): boolean => existsSync(join(root, name));
+  if (!has("pnpm-workspace.yaml")) return false;
+  const { packageManager } = manifest;
+  if (typeof packageManager === "string") return packageManager.startsWith("pnpm@");
+  return has("pnpm-lock.yaml") || !(has("bun.lock") || has("bun.lockb"));
+}
+
+function readYaml(path: string): Record<string, unknown> {
+  try {
+    const value: unknown = Bun.YAML.parse(readFileSync(path, "utf8"));
+    if (value === null || value === undefined) return {};
+    if (isRecord(value)) return value;
+  } catch (error) {
+    throw new InputError(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  throw new InputError(`${path} holds no settings`);
+}
+
+export function readWorkspace(root: string): Workspace {
+  const manifest = readJson(join(root, "package.json"));
+  const isPnpm = usesPnpm(root, manifest);
+  const file = isPnpm ? "pnpm-workspace.yaml" : "package.json";
+  const { workspaces, pnpm } = manifest;
+  const settings = isPnpm ? readYaml(join(root, file)) : isRecord(workspaces) ? workspaces : {};
+  const list = isPnpm || isRecord(workspaces) ? settings["packages"] : workspaces;
+  const patterns = Array.isArray(list)
+    ? list.filter((item): item is string => typeof item === "string")
+    : [];
+  if (patterns.length === 0)
+    throw new InputError(
+      isPnpm
+        ? `${file} names no "packages"; pnpm does not read "workspaces" of package.json`
+        : `package.json of the root names no "workspaces"`,
+    );
+  const catalogs = new Map<string, Record<string, unknown>>();
+  for (const holder of isPnpm ? [settings] : [manifest, settings]) {
+    const named = isRecord(holder["catalogs"]) ? holder["catalogs"] : {};
+    for (const [name, entries] of [["", holder["catalog"]] as const, ...Object.entries(named)]) {
+      const key = name === "default" ? "" : name;
+      if (isRecord(entries)) catalogs.set(key, { ...catalogs.get(key), ...entries });
+    }
+  }
+  const holders = [manifest, ...(isPnpm ? [settings, isRecord(pnpm) ? pnpm : {}] : [])];
+  return {
+    file,
+    patterns,
+    catalogs,
+    overrides: holders.flatMap((holder) => [holder["overrides"], holder["resolutions"]]),
+    linksRanges:
+      isPnpm &&
+      (settings["linkWorkspacePackages"] === true || settings["linkWorkspacePackages"] === "deep"),
+  };
+}
 
 export interface PackageRule {
   readonly name: string;
@@ -186,33 +259,58 @@ export function readArchitecture(root: string): Architecture {
 
 // --- files --------------------------------------------------------------------
 
-const SOURCE_FILE = /\.[cm]?tsx?$/;
-const DECLARATION_FILE = /\.d\.([\w-]+\.)?[cm]?ts$/;
-const GENERATED_FILE = /\.gen\.[cm]?tsx?$/;
-const LEFT_OUT_FOLDERS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
+const LEFT_OUT_FILE = /\.d\.([\w-]+\.)?[cm]?ts$|\.gen\.[cm]?[jt]sx?$|\.min\.[cm]?js$/;
+/** Output and copied files, unless the folder stands under `src/` or a slice root. */
+const LEFT_OUT_FOLDERS = new Set(["dist", "build", "coverage", "out", "public"]);
 
-/** The TypeScript files under a folder, without declarations, generated files and build output. */
-export function sourceFiles(folder: string): string[] {
-  return readdirSync(folder)
-    .toSorted()
-    .flatMap((name) => {
-      const path = join(folder, name);
-      if (name.startsWith(".") || LEFT_OUT_FOLDERS.has(name)) return [];
-      if (statSync(path).isDirectory()) return sourceFiles(path);
-      const isSource =
-        SOURCE_FILE.test(name) && !DECLARATION_FILE.test(name) && !GENERATED_FILE.test(name);
-      return isSource ? [path] : [];
-    });
+/**
+ * The TypeScript and JavaScript files under a folder, without declarations,
+ * generated files, build output, and a .js file beside its .ts source.
+ */
+export function sourceFiles(folder: string, isSource = false): string[] {
+  return walk(folder, isSource, []);
 }
 
-/** A test, a type test, or a helper in a folder named test, tests or e2e. */
+function walk(folder: string, isSource: boolean, above: readonly string[]): string[] {
+  const real = realpathSync(folder);
+  if (above.includes(real)) return []; // a link to a folder that holds it
+  const names = readdirSync(folder).toSorted();
+  return names.flatMap((name) => {
+    const path = join(folder, name);
+    if (name.startsWith(".") || name === "node_modules") return [];
+    if (!isSource && LEFT_OUT_FOLDERS.has(name)) return [];
+    if (!existsSync(path)) {
+      console.error(`not read: ${path} is a link to nothing`);
+      return [];
+    }
+    if (statSync(path).isDirectory())
+      return walk(path, isSource || name === "src", [...above, real]);
+    if (!SOURCE_FILE.test(name) || LEFT_OUT_FILE.test(name)) return [];
+    const typed = name.replace(/js(x?)$/, "ts");
+    const isOutput = typed !== name && (names.includes(typed) || names.includes(`${typed}x`));
+    return isOutput ? [] : [path];
+  });
+}
+
+/** What a generator writes into the comment at the top of a file, or the name it gives the file. */
+export const isGenerated = (path: string, source: string): boolean =>
+  /\.gen\.[cm]?[jt]sx?$/.test(path) ||
+  /@generated\b|\b[Aa]uto-?generated (?:file|by|code)\b|\bautomatically generated by\b|\bDO NOT (?:EDIT|MODIFY)\b/.test(
+    /^(?:\s|\/\/[^\n]*|\/\*[^]*?\*\/)*/.exec(source)?.[0] ?? "",
+  );
+
+/** A test, a type test, or a helper in a folder named test, tests, e2e, __tests__ or __mocks__. */
 export const isTestFile = (path: string): boolean =>
-  /\.(test|spec|test-d|journey)\.[cm]?tsx?$/.test(path) || /(^|\/)(tests?|e2e)\//.test(path);
+  /\.(test|spec|test-d|journey)\.[cm]?[jt]sx?$/.test(path) ||
+  /(^|\/)(tests?|e2e|__tests__|__mocks__)\//.test(path);
 
 export const shownFrom =
   (root: string) =>
   (path: string): string =>
     relative(root, path).split("\\").join("/");
+
+const ENDINGS = [".ts", ".tsx", ".mts", ".cts", ".d.ts", ".js", ".jsx", ".mjs", ".cjs"] as const;
 
 /** The file a path without a package name points at, or null when there is none. */
 export function resolveFile(fromFile: string, specifier: string): string | null {
@@ -220,140 +318,342 @@ export function resolveFile(fromFile: string, specifier: string): string | null 
   const candidates = [
     base,
     base.replace(/\.([cm]?)js(x?)$/, ".$1ts$2"),
-    `${base}.ts`,
-    `${base}.tsx`,
-    join(base, "index.ts"),
-    join(base, "index.tsx"),
+    base.replace(/\.js$/, ".tsx"),
+    ...ENDINGS.map((ending) => `${base}${ending}`),
+    ...ENDINGS.map((ending) => join(base, `index${ending}`)),
   ];
   return candidates.find((path) => existsSync(path) && statSync(path).isFile()) ?? null;
+}
+
+// --- aliases ------------------------------------------------------------------
+
+/** `#app/*` and the paths it stands for. Without a star in the name `after` is undefined. */
+interface Alias {
+  readonly before: string;
+  readonly after: string | undefined;
+  readonly targets: readonly string[];
+}
+
+/** Every text in a value: a target, a list of targets, or an object of conditions. */
+const textsIn = (value: unknown): string[] => {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textsIn);
+  return isRecord(value) ? Object.values(value).flatMap(textsIn) : [];
+};
+
+const aliasOf = (name: string, targets: readonly string[]): Alias => {
+  const [before = "", after] = name.split("*");
+  return { before, after, targets };
+};
+
+/** The nearest file of this name in the folder or above it. */
+function nearest(folder: string, name: string): string | undefined {
+  const path = join(folder, name);
+  if (existsSync(path)) return path;
+  return dirname(folder) === folder ? undefined : nearest(dirname(folder), name);
+}
+
+/** The `paths` and the `baseUrl` of a tsconfig, of what it extends, and of its references beside it. */
+function tsconfigAliases(file: string, seen: Set<string>, configDir = dirname(file)): Alias[] {
+  if (seen.has(file) || !existsSync(file)) return [];
+  seen.add(file);
+  const { compilerOptions, extends: parents, references } = readJson(file);
+  const { paths, baseUrl } = isRecord(compilerOptions) ? compilerOptions : {};
+  const folder = dirname(file);
+  const base = resolve(folder, typeof baseUrl === "string" ? baseUrl : ".");
+  const own = Object.entries(isRecord(paths) ? paths : {}).map(([name, targets]) =>
+    aliasOf(
+      name,
+      textsIn(targets).map((path) => resolve(base, path.replace("${configDir}", configDir))),
+    ),
+  );
+  if (typeof baseUrl === "string") own.push(aliasOf("*", [join(base, "*")]));
+  const extended = textsIn(parents).flatMap((parent) => {
+    const path = parent.startsWith(".")
+      ? resolve(folder, parent)
+      : nearest(folder, join("node_modules", parent));
+    if (path === undefined) return [];
+    return tsconfigAliases(path.endsWith(".json") ? path : `${path}.json`, seen, configDir);
+  });
+  const beside = (Array.isArray(references) ? references : []).flatMap((item: unknown) => {
+    const path = isRecord(item) ? resolve(folder, textsIn(item["path"])[0] ?? ".") : "";
+    return dirname(path) === folder && path.endsWith(".json") ? tsconfigAliases(path, seen) : [];
+  });
+  return [...(isRecord(paths) ? own : [...own, ...extended]), ...beside];
+}
+
+const aliasesByFolder = new Map<string, readonly Alias[]>();
+
+/** The aliases a file can use, the longest name first. */
+function aliasesOf(folder: string): readonly Alias[] {
+  const known = aliasesByFolder.get(folder);
+  if (known !== undefined) return known;
+  const manifest = nearest(folder, "package.json");
+  const imports = manifest === undefined ? undefined : readJson(manifest)["imports"];
+  const config = nearest(folder, "tsconfig.json") ?? nearest(folder, "jsconfig.json");
+  const aliases = [
+    ...Object.entries(isRecord(imports) ? imports : {}).map(([name, target]) =>
+      aliasOf(
+        name,
+        textsIn(target)
+          .filter((path) => path.startsWith("./"))
+          .map((path) => join(dirname(manifest ?? ""), path)),
+      ),
+    ),
+    ...(config === undefined ? [] : tsconfigAliases(config, new Set())),
+  ].toSorted((a, b) => b.before.length - a.before.length);
+  aliasesByFolder.set(folder, aliases);
+  return aliases;
+}
+
+/**
+ * The file an import names, by a relative path or by an alias of `imports` in
+ * package.json or `paths` in tsconfig.json. Null: a path or an alias that leads
+ * to no file. Undefined: a package.
+ */
+export function localFile(fromFile: string, specifier: string): string | null | undefined {
+  if (specifier.startsWith(".")) return resolveFile(fromFile, specifier);
+  let isAlias = /^(#|~|@\/)/.test(specifier);
+  for (const { before, after, targets } of aliasesOf(dirname(fromFile))) {
+    const isMatch =
+      after === undefined
+        ? specifier === before
+        : specifier.startsWith(before) && specifier.endsWith(after);
+    if (!isMatch) continue;
+    if (targets.length === 0) return undefined; // it stands for a package
+    const rest = specifier.slice(before.length, specifier.length - (after ?? "").length);
+    for (const target of targets) {
+      const found = resolveFile(
+        fromFile,
+        target.replaceAll("*", () => rest),
+      );
+      if (found !== null) return found;
+    }
+    isAlias ||= before !== "";
+  }
+  return isAlias ? null : undefined;
+}
+
+// --- text ---------------------------------------------------------------------
+
+const isJsxFile = (path: string): boolean => /\.([jt]sx|[cm]?js)$/.test(path);
+
+/** A slash or a `<` after one of these begins a regular expression or a tag; after a value it is an operator. */
+const BEFORE_VALUE =
+  /(^|[=(,:;&|?{}[*%<>~^]|(?<!\+)\+|(?<!-)-|(?<![\w$)\]])!|(?<![\w$.])(return|typeof|case|in|of|throw|await|yield|default|else|do|void|delete|new))$/;
+const TAG_NAME = /<\s*([A-Za-z_$][\w$.:-]*)?/y;
+
+/**
+ * Blanks comments, template text, regular expressions, the text between JSX
+ * tags and the inside of quoted strings. Offsets and lines stay. With `keepText`
+ * only the comments are blanked. JSX is read only when `path` is a file that
+ * can hold it: elsewhere `<T>` is a type.
+ */
+export function blank(source: string, keepText = false, path = ""): string {
+  const isJsx = isJsxFile(path);
+  const blanked: (readonly [from: number, to: number])[] = [];
+  const noTags = new Set<number>();
+  const parens: boolean[] = [];
+  let at = 0;
+  /** The last character that is code, and whether it closes the head of an `if` or a loop. */
+  let last = -1;
+  let isHead = false;
+
+  const clear = (from: number, to: number): void => {
+    if (!keepText) blanked.push([from, to]);
+  };
+  const wordBefore = (): string => source.slice(Math.max(0, last - 10), last + 1);
+  const isValueNext = (): boolean => isHead || BEFORE_VALUE.test(wordBefore());
+  const token = (end: number): void => {
+    last = end - 1;
+    at = end;
+    isHead = false;
+  };
+  const comment = (): boolean => {
+    const next = source[at + 1];
+    const isHashbang = at === 0 && source.startsWith("#!");
+    if (!isHashbang && (source[at] !== "/" || (next !== "/" && next !== "*"))) return false;
+    const close = next === "*" ? source.indexOf("*/", at + 2) : source.indexOf("\n", at);
+    const end = close < 0 ? source.length : next === "*" ? close + 2 : close;
+    blanked.push([at, end]);
+    at = end;
+    return true;
+  };
+  /** A quoted string. In code it ends with the line at the latest, in a tag only at its quote. */
+  const quoted = (isAttribute: boolean): void => {
+    const quote = source[at];
+    const stop = isAttribute ? "" : "\n";
+    let end = at + 1;
+    while (end < source.length && source[end] !== quote && source[end] !== stop)
+      end += source[end] === "\\" && !isAttribute ? 2 : 1;
+    clear(at + 1, Math.min(end, source.length));
+    token(source[end] === quote ? end + 1 : end);
+  };
+  const template = (): void => {
+    let start = at + 1;
+    for (let end = start; end < source.length; end += 1) {
+      if (source[end] === "\\") end += 1;
+      else if (source[end] === "`") {
+        clear(start, end);
+        token(end + 1);
+        return;
+      } else if (source[end] === "$" && source[end + 1] === "{") {
+        clear(start, end);
+        token(end + 2);
+        code(true);
+        start = at;
+        end = at - 1;
+      }
+    }
+    clear(start, source.length);
+    at = source.length;
+  };
+  const regularExpression = (): boolean => {
+    let isClass = false;
+    for (let end = at + 1; end < source.length && source[end] !== "\n"; end += 1) {
+      const char = source[end];
+      if (char === "\\") end += 1;
+      else if (char === "[") isClass = true;
+      else if (char === "]") isClass = false;
+      else if (char === "/" && !isClass) {
+        clear(at, end + 1);
+        token(end + 1);
+        return true;
+      }
+    }
+    return false;
+  };
+  /** Reads a JSX element with its children. False, with everything as before: it is none. */
+  const element = (): boolean => {
+    const before = { at, last, isHead, blanked: blanked.length, parens: parens.length };
+    if (!noTags.has(at) && tag()) return true;
+    noTags.add(before.at);
+    ({ at, last, isHead } = before);
+    blanked.length = before.blanked;
+    parens.length = before.parens;
+    return false;
+  };
+  /** Steps over the `<Option>` of `<Select<Option> ...>`. */
+  const typeArguments = (): void => {
+    let depth = 0;
+    do {
+      if (source[at] === "<") depth += 1;
+      else if (source[at] === ">" && source[at - 1] !== "=") depth -= 1;
+      at += 1;
+    } while (depth > 0 && at < source.length);
+  };
+  const tag = (): boolean => {
+    TAG_NAME.lastIndex = at;
+    const [opening = "", name = ""] = TAG_NAME.exec(source) ?? [];
+    token(at + opening.length);
+    // `<T,>` and `<T extends X>` are the parameters of a generic function.
+    if (opening === "" || /^\s*(,|=|extends\s)/.test(source.slice(at, at + 99))) return false;
+    if (source[at] === "<") typeArguments();
+    while (source[at] !== ">") {
+      const char = source[at];
+      if (char === undefined) return false;
+      if (comment()) continue;
+      if (char === "/" && source[at + 1] === ">") {
+        token(at + 2);
+        return true;
+      }
+      if (char === '"' || char === "'") quoted(true);
+      else if (char === "{") {
+        token(at + 1);
+        code(true);
+      } else if (char === "<") {
+        if (!element()) return false;
+      } else if (/[\w$.:=\s-]/.test(char)) at += 1;
+      else return false;
+    }
+    at += 1;
+    for (;;) {
+      const start = at;
+      while (at < source.length && source[at] !== "<" && source[at] !== "{") at += 1;
+      clear(start, at);
+      if (at >= source.length) return false;
+      if (source[at] === "{") {
+        token(at + 1);
+        code(true);
+      } else if (/^<\s*\//.test(source.slice(at, at + 9))) {
+        const close = source.indexOf(">", at);
+        const closed = source.slice(at, close).replace(/^<\s*\//, "");
+        token(close + 1);
+        return close > 0 && closed.trim() === name;
+      } else if (!element()) return false;
+    }
+  };
+  /** Reads code to the end, or up to the `}` that closes the part of a template or a tag. */
+  const code = (isPart: boolean): void => {
+    let depth = 0;
+    while (at < source.length) {
+      const char = source.charAt(at);
+      if (/\s/.test(char)) at += 1;
+      else if (comment()) continue;
+      else if (char === '"' || char === "'") quoted(false);
+      else if (char === "`") template();
+      else if (char === "/" && isValueNext() && regularExpression()) continue;
+      else if (char === "<" && isJsx && isValueNext() && element()) continue;
+      else {
+        if (char === "(")
+          parens.push(/(?<![\w$.])(if|while|for|for\s+await|with)$/.test(wordBefore()));
+        const head = char === ")" && parens.pop() === true;
+        token(at + 1);
+        isHead = head;
+        if (char === "{") depth += 1;
+        else if (char === "}") {
+          if (depth === 0 && isPart) return;
+          depth -= 1;
+        }
+      }
+    }
+  };
+  code(false);
+  let out = "";
+  let copied = 0;
+  for (const [from, to] of blanked) {
+    out += source.slice(copied, from) + source.slice(from, to).replace(/[^\n]/g, " ");
+    copied = to;
+  }
+  return out + source.slice(copied);
 }
 
 // --- imports ------------------------------------------------------------------
 
 export interface RawImport {
+  /** Without a query such as `?raw`. */
   readonly specifier: string;
   readonly line: number;
   readonly typeOnly: boolean;
 }
 
-const spaces = (part: string): string => part.replace(/[^\n]/g, " ");
-
-/**
- * Blanks comments, template text and regular expressions, and the inside of
- * quoted strings. Offsets and lines stay. With `keepText` only the comments
- * are blanked.
- */
-export function blank(source: string, keepText = false): string {
-  const kept = keepText ? (part: string): string => part : spaces;
-  let out = "";
-  let index = 0;
-  const templates: number[] = [];
-  const templateText = (): void => {
-    let end = index;
-    while (end < source.length) {
-      const char = source[end];
-      if (char === "\\") end += 2;
-      else if (char === "`") {
-        out += `${kept(source.slice(index, end))}\``;
-        index = end + 1;
-        templates.pop();
-        return;
-      } else if (char === "$" && source[end + 1] === "{") {
-        out += `${kept(source.slice(index, end))}\${`;
-        index = end + 2;
-        templates[templates.length - 1] = 0;
-        return;
-      } else end += 1;
-    }
-    out += kept(source.slice(index));
-    index = source.length;
-  };
-  while (index < source.length) {
-    const char = source.charAt(index);
-    const next = source[index + 1];
-    if (char === "/" && (next === "/" || next === "*")) {
-      const close = next === "/" ? source.indexOf("\n", index) : source.indexOf("*/", index + 2);
-      const end = close < 0 ? source.length : next === "/" ? close : close + 2;
-      out += spaces(source.slice(index, end));
-      index = end;
-    } else if (char === '"' || char === "'") {
-      let end = index + 1;
-      while (end < source.length && source[end] !== char && source[end] !== "\n")
-        end += source[end] === "\\" ? 2 : 1;
-      out += char + kept(source.slice(index + 1, end)) + (source[end] === char ? char : "");
-      index = end + 1;
-    } else if (char === "`") {
-      templates.push(0);
-      out += char;
-      index += 1;
-      templateText();
-    } else if (char === "{" && templates.length > 0) {
-      templates[templates.length - 1] = (templates.at(-1) ?? 0) + 1;
-      out += char;
-      index += 1;
-    } else if (char === "}" && templates.length > 0) {
-      const depth = templates.at(-1) ?? 0;
-      if (depth === 0) {
-        out += char;
-        index += 1;
-        templateText();
-      } else {
-        templates[templates.length - 1] = depth - 1;
-        out += char;
-        index += 1;
-      }
-    } else if (
-      char === "/" &&
-      /[=(,:;!&|?{}[\n+\-*%<>~^]$|\b(return|typeof|case|in|of|throw|await)$/.test(
-        out.trimEnd() || "\n",
-      )
-    ) {
-      let end = index + 1;
-      let inClass = false;
-      while (end < source.length && source[end] !== "\n") {
-        const at = source[end];
-        if (at === "\\") end += 2;
-        else {
-          if (at === "[") inClass = true;
-          else if (at === "]") inClass = false;
-          else if (at === "/" && !inClass) break;
-          end += 1;
-        }
-      }
-      out += kept(source.slice(index, end + 1));
-      index = end + 1;
-    } else {
-      out += char;
-      index += 1;
-    }
-  }
-  return out;
-}
-
 /** In the blanked text a quoted string is a pair of quotes around spaces; the real text is read from the source. */
 const IMPORT_SHAPES: readonly RegExp[] = [
-  /(?<![\w.$])(import|export)\b(\s+type\b)?[^;'"]*?\bfrom\s*(["'])( *)\3/g,
-  /(?<![\w.$])(import)()\s*(["'])( *)\3/g,
-  /(?<![\w.$])(import|require)()\s*\(\s*(["'])( *)\3\s*\)/g,
+  /(?<![\w.$])(?:import|export)\b(?<type>\s+type\b(?!\s*(?:,|from\s*["'])))?(?:(?!\b(?:import|export)\b)[^;'"`=(){}]|\{[^{}]*\}|\bas\s*["'] *["'])*?\bfrom\s*(?<mark>["'])(?<path> *)\k<mark>/g,
+  /(?<![\w.$])import\s*(?<mark>["'])(?<path> *)\k<mark>/g,
+  /(?<![\w.$])(?:import|require)\s*\(\s*(?<mark>["'`])(?<path> *)\k<mark>\s*[,)]/g,
 ];
+/** `import { type A, type B } from`: every name carries the modifier. */
+const TYPE_NAMES = /^(import|export)\s*\{\s*(type\s+[\w$]+(\s+as\s+[\w$]+)?\s*,?\s*)+\}\s*from/;
 
 /** Every import with a literal path: static, side effect, re-export, dynamic and `require`. */
-export function importsOf(source: string): RawImport[] {
-  const code = blank(source);
+export function importsOf(source: string, path = ""): RawImport[] {
+  const code = blank(source, false, path);
   const found: RawImport[] = [];
   for (const shape of IMPORT_SHAPES) {
     for (const match of code.matchAll(shape)) {
-      const [statement, , , marker, quoted] = match;
-      if (marker === undefined || quoted === undefined) continue;
-      const start = match.index + statement.lastIndexOf(marker) - quoted.length;
-      const specifier = source.slice(start, start + quoted.length);
+      const [statement] = match;
+      const { type, mark = "", path: quoted = "" } = match.groups ?? {};
+      const start = match.index + statement.lastIndexOf(mark) - quoted.length;
+      const [specifier = ""] = source.slice(start, start + quoted.length).split("?");
       if (specifier === "") continue;
-      const typeOnly =
-        (match[2] ?? "") !== "" ||
-        // `import { type A, type B } from`: every name carries the modifier.
-        /^\s*(import|export)\s*\{\s*(type\s+[\w$]+(\s+as\s+[\w$]+)?\s*,?\s*)+\}\s*from/.test(
-          statement,
-        );
+      const end = match.index + statement.length;
+      // `import("x").T` and `typeof import("x")` are types; a promise has these three names only.
+      const isTypeQuery =
+        statement.endsWith(")") &&
+        (/\btypeof\s*$/.test(code.slice(Math.max(0, match.index - 20), match.index)) ||
+          /^\s*\.\s*(?!then\b|catch\b|finally\b)[\w$]/.test(code.slice(end, end + 99)));
+      const typeOnly = type !== undefined || TYPE_NAMES.test(statement) || isTypeQuery;
       found.push({ specifier, line: source.slice(0, match.index).split("\n").length, typeOnly });
     }
   }
@@ -373,6 +673,15 @@ export function printFindings(findings: readonly Finding[]): void {
     console.log(`${kind.padEnd(20)} ${file}${line === undefined ? "" : `:${line}`}  ${detail}`);
 }
 
+/** The last lines of a check: what it could not judge, and "ok" only for the rest. */
+export function printResult(findings: readonly Finding[], notChecked: readonly string[]): void {
+  for (const what of notChecked) console.log(`not checked: ${what}`);
+  const rest = notChecked.length === 0 ? "" : `, ${notChecked.length} import(s) not checked`;
+  console.log(
+    `${findings.length === 0 ? "ok: no finding" : `${findings.length} finding(s)`}${rest}`,
+  );
+}
+
 /** Runs a script: `--help`, the exit code, and an input error with the usage on stderr. */
 export function runScript(usage: string, main: (argv: readonly string[]) => number): never {
   const argv = process.argv.slice(2);
@@ -383,13 +692,17 @@ export function runScript(usage: string, main: (argv: readonly string[]) => numb
   try {
     process.exit(main(argv));
   } catch (error) {
-    if (!(error instanceof InputError)) throw error;
+    // An error of the file system has a code: a folder that cannot be read, a file that cannot be written.
+    if (!(error instanceof InputError) && !(error instanceof Error && "code" in error)) throw error;
     console.error(`input error: ${error.message}\n\n${usage}`);
     process.exit(2);
   }
 }
 
-/** Reads `--name value` and `--flag` arguments. An argument that is not named here is an input error. */
+/**
+ * Reads `--name value` and `--flag` arguments. An argument that is not named here is an input
+ * error, except one folder where `--root` is named: it means the same as `--root <folder>`.
+ */
 export function readArgs(
   argv: readonly string[],
   values: readonly string[],
@@ -399,6 +712,7 @@ export function readArgs(
   readonly has: (flag: string) => boolean;
 } {
   const found = new Map<string, string>();
+  const folders: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
     if (flags.includes(arg)) found.set(arg, "");
@@ -407,7 +721,16 @@ export function readArgs(
       if (next === undefined || next.startsWith("--")) throw new InputError(`${arg} needs a value`);
       found.set(arg, next);
       index += 1;
-    } else throw new InputError(`unknown argument ${arg}`);
+    } else if (values.includes("--root") && /^[^-]/.test(arg)) folders.push(arg);
+    else throw new InputError(`unknown argument ${arg}`);
+  }
+  const [folder] = folders;
+  if (folder !== undefined) {
+    if (folders.length > 1 || found.has("--root"))
+      throw new InputError(`one project folder, as <folder> or as --root <folder>: ${folder}`);
+    if (statSync(folder, { throwIfNoEntry: false })?.isFile() === true)
+      throw new InputError(`${folder} is a file: give the project folder, as --root <folder>`);
+    found.set("--root", folder);
   }
   return { value: (name) => found.get(name), has: (flag) => found.has(flag) };
 }

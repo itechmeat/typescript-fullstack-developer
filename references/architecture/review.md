@@ -50,8 +50,9 @@ that nobody mentioned are a normal result: a script in a schedule, a second work
 1. Write a first `architecture.json` with every package, `uses` empty, and the slice
    roots. It stands at the root of the workspace, where the scripts read it. Do not commit
    it during the review.
-2. Run `workspace-check.ts` and `slice-graph.ts` with `--root`. Every edge that exists is
-   now a finding, and that list is the map.
+2. Run `workspace-check.ts` and `slice-graph.ts` with `--root`. The edges they print and
+   the findings are the map. Read the lines "not checked" too: they are imports whose file
+   the scripts did not find.
 3. If there are no slices, the first folders are layers. Then the graph of slices is in
    the names: group files by subject and count how many folders one subject has.
 4. Look at rings first, then at what everybody imports. A package that all use and that
@@ -87,10 +88,10 @@ newest, which has the most uses, is there a record.
 ## Step 6: what changes together
 
 The history knows the borders better than the folders. Which files were changed in the
-same commits over the last months:
+same commits over the last months (name the source folders of this repository):
 
 ```bash
-git log --since=6.months --name-only --pretty=format:'--' -- apps packages
+git log --since=6.months --name-only --pretty=format:'--' -- src
 ```
 
 Files of different slices that always change together are one slice. A folder whose files

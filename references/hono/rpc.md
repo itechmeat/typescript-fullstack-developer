@@ -67,15 +67,16 @@ Nothing else: not `onError`, not `notFound`, not middleware.
 | `return c.notFound()` | `unknown` (checked) | Throw the API's 404 error, or `c.json(body, 404)` |
 | A handler returning a `.then()` chain | `unknown` (checked) | Write it with `async` and `await` |
 | Routes added in separate statements | No route at all (checked) | Chain them |
-| A handler typed `(c: Context) => ...` outside the route | Input and output lost | Inline handler or `factory.defineHandler()` |
+| A handler typed `(c: Context) => ...` outside the route | Input lost; output too when the return type is written as `Response` (checked) | Inline handler or `factory.defineHandler()` with the schemas |
 | A status set with `c.status()` in `defineHandler` | Status missing | Return `c.json(body, status)` |
 
 ## Calling the client
 
 1. **Path and query values are strings,** also where the schema coerces
    them: `query: { limit: "10" }`.
-2. `hc` does not URL-encode `param` values. A value with `/` changes the
-   route; encode it or give the route a pattern parameter.
+2. `hc` does not URL-encode `param` values. A value with `/`, `?`, `#` or
+   `..` is cut or reaches another route (checked): pass
+   `encodeURIComponent(value)`, unless it is known to be safe, like a UUID.
 3. Common headers go into the options of `hc(url, { headers })`; per call
    into the second argument `{ headers }` or `{ init: { signal } }`. With
    cookies across origins pass `init: { credentials: "include" }`.
@@ -84,7 +85,7 @@ Nothing else: not `onError`, not `notFound`, not middleware.
 5. `parseResponse(client.x.$get())` parses by content type and rejects on
    a non-2xx status with a `DetailedError`.
 6. **Tests call the client against the app without a server** by passing
-   `fetch: (input: RequestInfo | URL, init?: RequestInit) => app.request(input, init)`
+   `fetch: (input: string | URL | Request, init?: RequestInit) => app.request(input, init)`
    in the options; without the types the strict configuration refuses it
    (checked), or use `testClient(app)` ([testing.md](testing.md)).
 7. A typed response from the client is not assignable to Bun's `Response`

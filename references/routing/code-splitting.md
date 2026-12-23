@@ -19,7 +19,8 @@ component is still loading. So the data and the code load side by side.
 
 1. **An exported component.** Another file could import it, so it stays in
    the main bundle. In the check the chunk of the page disappeared, and the
-   build printed nothing about it. A route file exports only `Route`.
+   build printed nothing about it. A name in `export { Page }` breaks the build
+   (run). A route file exports only `Route`.
 2. **An import of the page from outside.** Shared parts belong in their own
    files, not in a route file.
 3. **The root route** is never split. It is needed on every page, so keep

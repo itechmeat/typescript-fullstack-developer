@@ -11,11 +11,15 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { describe, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { userEvent } from "vitest/browser";
 
+import { privateKey } from "./private-queries.ts";
 import { createTestQueryClient } from "./query-client.ts";
 import { createAppRouter } from "./router.tsx";
+import { sessionOptions, signIn } from "./session.ts";
 import { subjectKeys, subjectOptions } from "./subject-queries.ts";
-import { ADA, stubApi } from "./test/fake-api.ts";
+import { SUBJECTS_PER_PAGE } from "./subject-search.ts";
+import { ADA, BOB, stubApi } from "./test/fake-api.ts";
 
 const RENAMED = { ...ADA, name: "Ada Lovelace" };
 
@@ -47,10 +51,31 @@ describe("the guard", () => {
 
   test("signing out leaves the private page", async () => {
     stubApi({ signedIn: true });
-    const { screen, router } = await renderApp("/subjects");
+    const { screen, router, queryClient } = await renderApp("/subjects");
     await screen.getByRole("button", { name: "Sign out" }).click();
     await expect.element(screen.getByRole("heading", { name: "Sign in" })).toBeVisible();
     expect(router.state.location.search).toEqual({ redirect: "/subjects" });
+    expect(queryClient.getQueriesData({ queryKey: privateKey("u1") })).toEqual([]);
+  });
+
+  test("an answer from before the sign-in does not replace the new session", async () => {
+    stubApi({ signedIn: false });
+    const { screen, router, queryClient } = await renderApp("/sign-in");
+    await expect.element(screen.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    const server = globalThis.fetch;
+    const late = Promise.withResolvers<Response>();
+    // Only the first question is late: the session of the topic `auth` asks again after a sign-in.
+    const answers = [late.promise];
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+      init?.method === "POST" ? server(input, init) : (answers.shift() ?? server(input, init)),
+    );
+    const guard = queryClient.query({ ...sessionOptions, staleTime: 0 }).catch(() => null);
+    await signIn(queryClient, { email: "kim@app.test", password: "correct horse battery" });
+    late.resolve(Response.json({ user: null }));
+    await guard;
+    vi.stubGlobal("fetch", server);
+    await router.navigate({ to: "/subjects" });
+    expect(router.state.location.href).toBe("/subjects");
   });
 
   test("a sign-out that fails is said, and the page stays", async () => {
@@ -71,6 +96,19 @@ describe("navigation", () => {
     await screen.getByRole("link", { name: "Ada" }).click();
     await expect.element(screen.getByRole("heading", { name: "Ada" })).toHaveFocus();
     await expect.poll(() => document.title).toBe("Ada - Subjects app");
+  });
+
+  test("the title of a record is gone when the next answer is a 404", async () => {
+    stubApi({ signedIn: true });
+    const { screen, router, queryClient } = await renderApp("/subjects/s1");
+    await expect.poll(() => document.title).toBe("Ada - Subjects app");
+    await router.navigate({ to: "/subjects" });
+
+    stubApi({ signedIn: true, subjects: [BOB] });
+    await queryClient.invalidateQueries({ queryKey: subjectKeys.all("u1") });
+    await router.navigate({ to: "/subjects/$subjectId", params: { subjectId: "s1" } });
+    await expect.element(screen.getByRole("heading", { name: "Subject not found" })).toBeVisible();
+    await expect.poll(() => document.title).toBe("Subject - Subjects app");
   });
 
   test("a stale record in the cache is asked for before its page opens", async () => {
@@ -109,13 +147,28 @@ describe("navigation", () => {
     const { screen, router } = await renderApp("/subjects?sort=-name");
     const field = screen.getByLabelText("Name contains");
     await field.fill("bo");
-    await screen.getByRole("button", { name: "Search" }).click();
+    await userEvent.keyboard("{Enter}");
     await expect.element(screen.getByRole("link", { name: "Ada" })).not.toBeInTheDocument();
+    await expect.element(field).toHaveFocus();
     expect(router.state.location.href).toBe("/subjects?q=bo&sort=-name");
 
+    await field.fill("draft");
     router.history.back();
     await expect.element(screen.getByRole("link", { name: "Ada" })).toBeVisible();
     await expect.element(field).toHaveValue("");
+  });
+
+  test("the last page keeps the focus on its link", async () => {
+    const subjects = Array.from({ length: SUBJECTS_PER_PAGE + 1 }, (_, n) => ({
+      id: `s${n}`,
+      name: `Name ${n}`,
+    }));
+    stubApi({ signedIn: true, subjects });
+    const { screen } = await renderApp("/subjects");
+    const next = screen.getByRole("link", { name: "Next page" });
+    await next.click();
+    await expect.element(screen.getByText("Page 2 of 2")).toBeVisible();
+    await expect.element(next).toHaveFocus();
   });
 });
 

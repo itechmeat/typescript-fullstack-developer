@@ -2,7 +2,7 @@
 
 Read this when building sign-up, the verification of an address, a password
 reset, or a change of password or address. Behaviour of the library was run
-on Better Auth 1.7.31. Rules marked "NIST" were read in SP 800-63B-4, those
+on Better Auth 1.7.32. Rules marked "NIST" were read in SP 800-63B-4, those
 marked "OWASP" in its cheat sheets.
 
 ## Contents
@@ -117,9 +117,11 @@ import { verifyPassword } from "better-auth/crypto";
 verify: async ({ hash, password }) =>
   hash.startsWith("$argon2")
     ? Bun.password.verify(password.normalize("NFKC"), hash)
-    : verifyPassword({ hash, password }),
+    : (await Promise.all([verifyPassword({ hash, password }), Bun.password.hash(password, "argon2id")]))[0],
 ```
 
+The second hash is thrown away. Without it an old account answers in half the
+time of an unknown address, and the time tells who has one (measured).
 Such a user gets the new hash with the next change of the password.
 
 Never write a hash function of your own, never compare hashes with `===`,
@@ -152,6 +154,10 @@ never encrypt a password instead of hashing it.
 `changeEmail` and `deleteUser` are off by default: 400 and 404 (checked).
 With a fresh session `/delete-user` asks for no password (checked). Turn it
 on with the confirmation by mail (`sendDeleteAccountVerification`, read).
+
+`/change-email` accepts a session of any age and tells the old address nothing
+(checked). When you turn it on, refuse an old session for this path in `hooks.before`,
+and set `user.changeEmail.sendChangeEmailConfirmation`: it asks the old mailbox first.
 
 ## Mails
 

@@ -28,7 +28,7 @@ Copy this list into the working notes.
 ```
 - [ ] 1. Decide what must work offline and what must not (API writes, auth, payments)
 - [ ] 2. Copy templates/pwa/ (manifest, worker, tsconfigs, update flow, outbox) where they are missing
-- [ ] 3. Fill manifest.ts; until the real art exists: bun <skill>/scripts/pwa/placeholder-images.ts --manifest src/pwa/manifest.ts --out public --write
+- [ ] 3. Fill manifest.ts; until the real art exists: mkdir -p public && bun <skill>/scripts/pwa/placeholder-images.ts --manifest src/pwa/manifest.ts --out public --write
 - [ ] 4. bun run typecheck (four programs), bun run test (Vitest); in server/: bun run typecheck, bun run test (bun test)
 - [ ] 5. bun run build; bun <skill>/scripts/pwa/manifest-audit.ts --dist dist
 - [ ] 6. bun <skill>/scripts/pwa/precache-audit.ts --dist dist

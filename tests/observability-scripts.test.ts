@@ -222,7 +222,7 @@ describe("log-scan", () => {
             const { out } = run(SCAN, ["--root", folder({ [path]: print }), "--json"]);
             expect(rulesOf(out)).toEqual(["empty-catch:2"]);
             expect(JSON.parse(out)).toMatchObject({ programs: [path] });
-            expect(scan(print, `${prefix}${other}`)).toEqual(["console-call:1", "empty-catch:2"]);
+            expect(scan(print, `${prefix}${other}`)).toEqual(["empty-catch:2", "console-call:1"]);
           },
         ),
         { numRuns: 12 },
@@ -233,7 +233,7 @@ describe("log-scan", () => {
 
   test("the exit code follows the severity, and --ignore leaves a folder out", () => {
     const root = folder({
-      "src/cli/a.ts": "console.log(1);\n",
+      "src/cli/a.ts": "work().catch(() => {});\n",
       "src/b.ts": "try { a(); } catch { value = 1; }\n",
     });
     expect(run(SCAN, ["--root", root]).code).toBe(1);

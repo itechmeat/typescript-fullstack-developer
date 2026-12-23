@@ -19,14 +19,18 @@
  *     rule. Without --owner the reason holds `owner SUBJECT`, the place to
  *     fill in before the block is pasted.
  *
- * A rule whose plugin the configuration replaces away (a default plugin
- * missing from "plugins") cannot be measured this way; the script says so.
+ * A rule whose plugin a configuration replaces away (a default plugin
+ * missing from "plugins", at the root or in a nested file) cannot be
+ * measured this way; the script says so. Files for which an override
+ * already turns the rule off are not measured either: they are named in
+ * the output, and are measured once the override is removed.
  *
  * Exit codes:
- *   0  no finding: the rule can be turned on as "error" now
+ *   0  no finding in the measured files: the rule can be turned on as "error" there
  *   1  findings: the list and the override block are printed
- *   2  input error (unknown rule, Oxlint not installed, Oxlint failed, no
- *      file to lint under the paths, bad argument)
+ *   2  input error (unknown rule, Oxlint not installed, Oxlint failed or
+ *      could not analyse a file or a tsconfig, a path that does not exist,
+ *      no file to lint under the paths, bad argument)
  *
  * Results go to stdout, diagnostics to stderr. It changes nothing.
  * Needs Bun and the project's installed oxlint.
@@ -34,7 +38,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** Plugins that Oxlint enables without configuration. Their rules need no flag. */
@@ -54,6 +58,14 @@ const PLUGIN_FLAGS: Readonly<Record<string, string>> = {
   node: "--node-plugin",
   vue: "--vue-plugin",
 };
+
+const CONFIG_FILES = new Set([
+  ".oxlintrc.json",
+  ".oxlintrc.jsonc",
+  "oxlint.config.ts",
+  "oxlint.config.mts",
+]);
+const SKIPPED_FOLDERS = new Set(["node_modules", ".git", "dist", "build", "coverage", "out"]);
 
 const USAGE = `Usage: bun rule-adoption.ts --rule <plugin/rule> [paths...] [options]
 
@@ -88,9 +100,18 @@ interface RuleInfo {
   readonly type_aware: boolean;
 }
 
-interface Finding {
+interface Diagnostic {
+  /** Empty for a syntax error and for an unused directive. */
   readonly code: string;
   readonly filename: string;
+  readonly message: string;
+}
+
+interface Report {
+  readonly diagnostics: readonly Diagnostic[];
+  /** Null when nested configurations give the files different sets of rules. */
+  readonly rules: number | null;
+  readonly files: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -107,24 +128,19 @@ function isRuleInfo(value: unknown): value is RuleInfo {
   );
 }
 
-/** The findings of a JSON report of Oxlint, and the number of rules that ran. */
-function readReport(value: unknown): { findings: Finding[]; rules: number; files: number } | null {
+const text = (field: unknown): string => (typeof field === "string" ? field : "");
+
+function readReport(value: unknown): Report | null {
   if (!isRecord(value) || !Array.isArray(value["diagnostics"])) return null;
-  const findings: Finding[] = [];
-  for (const item of value["diagnostics"]) {
-    if (
-      isRecord(item) &&
-      typeof item["code"] === "string" &&
-      typeof item["filename"] === "string"
-    ) {
-      findings.push({ code: item["code"], filename: item["filename"] });
-    }
-  }
   const rules = value["number_of_rules"];
   const files = value["number_of_files"];
   return {
-    findings,
-    rules: typeof rules === "number" ? rules : 0,
+    diagnostics: value["diagnostics"].filter(isRecord).map((item) => ({
+      code: text(item["code"]),
+      filename: text(item["filename"]),
+      message: text(item["message"]),
+    })),
+    rules: typeof rules === "number" ? rules : null,
     files: typeof files === "number" ? files : 0,
   };
 }
@@ -164,12 +180,13 @@ function parseArgs(argv: readonly string[]): Options {
 function oxlint(
   root: string,
   args: readonly string[],
+  cwd = root,
 ): { code: number; stdout: string; stderr: string } {
   const bin = join(root, "node_modules", ".bin", "oxlint");
   if (!existsSync(bin))
     throw new InputError(`oxlint is not installed in ${root}/node_modules; run bun install`);
   const run = spawnSync(bin, [...args], {
-    cwd: root,
+    cwd,
     encoding: "utf8",
     maxBuffer: 512 * 1024 * 1024,
   });
@@ -204,9 +221,61 @@ function findRule(root: string, name: string): RuleInfo {
  * itself, so that a file in `src/` never turns the rule off for `src/**`.
  */
 function folderGlob(file: string, depth: number): string {
-  const parts = file.split(sep).join("/").split("/");
+  const parts = file
+    .split(sep)
+    .join("/")
+    .replaceAll(/[[\]{}*?!\\]/g, String.raw`\$&`)
+    .split("/");
   if (parts.length - 1 < depth) return parts.join("/");
   return `${parts.slice(0, depth).join("/")}/**`;
+}
+
+/** The folders under `folder` that hold a configuration file of Oxlint. */
+function configFolders(folder: string): string[] {
+  const entries = readdirSync(folder, { withFileTypes: true });
+  const own = entries.some((entry) => CONFIG_FILES.has(entry.name)) ? [folder] : [];
+  const below = entries
+    .filter((entry) => entry.isDirectory() && !SKIPPED_FOLDERS.has(entry.name))
+    .flatMap((entry) => configFolders(join(folder, entry.name)));
+  return [...own, ...below];
+}
+
+/**
+ * The files for which the overrides of the configuration of `folder` turn
+ * the rule off, relative to the root. Throws when the rule does not run
+ * under that configuration at all.
+ */
+function turnedOff(root: string, folder: string, flags: readonly string[], rule: string): string[] {
+  const printed = oxlint(root, [...flags, "--print-config"], folder);
+  let config: unknown;
+  try {
+    config = JSON.parse(printed.stdout);
+  } catch {
+    throw new InputError(
+      `oxlint --print-config failed: ${(printed.stderr || printed.stdout).trim()}`,
+    );
+  }
+  // A printed configuration names core rules without a plugin, and jsx-a11y as jsx_a11y.
+  const names = (rules: unknown): [string, unknown][] =>
+    Object.entries(isRecord(rules) ? rules : {}).map(([name, value]) => [
+      name.includes("/") ? name.replaceAll("_", "-") : `eslint/${name}`,
+      Array.isArray(value) ? value[0] : value,
+    ]);
+  const parsed = isRecord(config) ? config : {};
+  if (!names(parsed["rules"]).some(([name]) => name === rule)) {
+    const where = relative(root, folder) || "the root";
+    throw new InputError(
+      `${rule} does not run under the configuration of ${where}; if it lists "plugins", it must include "${rule.slice(0, rule.indexOf("/"))}"`,
+    );
+  }
+  const overrides: unknown = parsed["overrides"];
+  return (Array.isArray(overrides) ? overrides : [])
+    .filter(isRecord)
+    .filter((entry) =>
+      names(entry["rules"]).some(([name, value]) => name === rule && value === "allow"),
+    )
+    .flatMap((entry): unknown[] => (Array.isArray(entry["files"]) ? entry["files"] : []))
+    .map((glob) => join(relative(root, folder), String(glob)));
 }
 
 function main(): number {
@@ -219,17 +288,19 @@ function main(): number {
   const info = findRule(options.root, options.rule);
   const scope = info.scope.replaceAll("_", "-");
   const fullName = `${scope}/${info.value}`;
-  const code = `${scope}(${info.value})`;
 
-  const args = ["-f", "json", "-A", "all"];
+  const missing = options.paths.filter((path) => !existsSync(resolve(options.root, path)));
+  if (missing.length > 0) throw new InputError(`path does not exist: ${missing.join(", ")}`);
+
+  const args = ["-A", "all"];
   const flag = PLUGIN_FLAGS[scope];
   if (flag !== undefined) args.push(flag);
   else if (!DEFAULT_PLUGINS.has(scope))
     throw new InputError(`no command line flag enables the plugin of ${fullName}`);
   if (info.type_aware) args.push("--type-aware");
-  args.push("-D", fullName, ...options.paths);
+  args.push("-D", fullName);
 
-  const run = oxlint(options.root, args);
+  const run = oxlint(options.root, ["-f", "json", ...args, ...options.paths]);
   const where = options.paths.length > 0 ? options.paths.join(", ") : options.root;
   // Oxlint 1.99.0 prints this line before its JSON and exits 1 when no path holds a file it lints.
   if (/No files found to lint/.test(`${run.stdout}${run.stderr}`))
@@ -245,19 +316,33 @@ function main(): number {
     throw new InputError(`oxlint failed (exit ${run.code}): ${(run.stderr || run.stdout).trim()}`);
   }
   if (report.files === 0) throw new InputError(`no file to lint under ${where}`);
-  if (report.rules === 0) {
-    throw new InputError(
-      `${fullName} did not run; if the configuration lists "plugins", it must include "${scope}"`,
-    );
+  // A file with a syntax error gives no finding, nor does a type-aware rule without its program.
+  const broken = report.diagnostics.filter(({ code, message }) =>
+    code === ""
+      ? !/^Unused \S+ directive/.test(message)
+      : info.type_aware && code.endsWith("(tsconfig-error)"),
+  );
+  if (broken.length > 0) {
+    const list = broken.map(({ filename, message }) => `${filename}: ${message}`).join("\n  ");
+    throw new InputError(`oxlint could not analyse:\n  ${list}`);
   }
+  // Only the nested configurations that govern a measured path count.
+  const measured = options.paths.map((path) => `${resolve(options.root, path)}/`);
+  const nested = (report.rules === null ? configFolders(options.root) : []).filter(
+    (folder) =>
+      measured.length === 0 ||
+      measured.some((path) => path.startsWith(`${folder}/`) || `${folder}/`.startsWith(path)),
+  );
+  const notMeasured = [...new Set([options.root, ...nested])].flatMap((folder) =>
+    turnedOff(options.root, folder, args, fullName),
+  );
 
   const counts = new Map<string, number>();
   let total = 0;
-  for (const diagnostic of report.findings) {
-    if (diagnostic.code !== code) continue;
-    const file = isAbsolute(diagnostic.filename)
-      ? relative(options.root, diagnostic.filename)
-      : diagnostic.filename;
+  for (const { code, filename } of report.diagnostics) {
+    // The plugin in a code can differ from the one of the rule: react/rules-of-hooks is react-hooks(...).
+    if (!code.endsWith(`(${info.value})`)) continue;
+    const file = isAbsolute(filename) ? relative(options.root, filename) : filename;
     const folder = folderGlob(file, options.depth);
     counts.set(folder, (counts.get(folder) ?? 0) + 1);
     total++;
@@ -283,13 +368,18 @@ function main(): number {
           folders,
           reason,
           override,
+          notMeasured,
         },
         null,
         2,
       ),
     );
   } else if (total === 0) {
-    console.log(`${fullName}: no finding. Turn it on as "error" now.`);
+    console.log(
+      notMeasured.length === 0
+        ? `${fullName}: no finding. Turn it on as "error" now.`
+        : `${fullName}: no finding in the files that were measured.`,
+    );
   } else {
     console.log(
       `${fullName} (${info.category}${info.type_aware ? ", type-aware" : ""}): ${total} findings in ${folders.length} folders`,
@@ -306,6 +396,8 @@ function main(): number {
     console.log("  }");
     console.log("}");
   }
+  if (notMeasured.length > 0 && !options.json)
+    console.log(`Not measured, an override turns the rule off: ${notMeasured.join(", ")}`);
   return total === 0 ? 0 : 1;
 }
 

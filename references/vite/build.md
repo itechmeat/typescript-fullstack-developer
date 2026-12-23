@@ -128,9 +128,12 @@ needs the hashed file names:
    imports (recursively), then the `<script type="module">` of its `file`,
    then optional `<link rel="modulepreload">` of each imported chunk.
    `scripts/vite/manifest-tags.ts` prints exactly these tags for a
-   manifest and an entry, in that order.
+   manifest and an entry, in that order. With `build.cssCodeSplit: false` the
+   CSS is the entry `style.css`, which no chunk names; the script adds it.
 4. In development, the page loads `http://localhost:5173/@vite/client` and
-   the entry from the dev server instead. With React, the Fast Refresh
+   the entry from the dev server instead. Set
+   `server.origin: "http://localhost:5173"`, or imported images resolve
+   against the backend. With React, the Fast Refresh
    preamble must come first; the Vite guide "Backend Integration" has the
    snippet.
 5. Manifest keys are source paths relative to the root (`src/main.tsx`);
@@ -143,7 +146,8 @@ needs the hashed file names:
 2. URLs built in code use `import.meta.env.BASE_URL`, written exactly so.
 3. `base: "./"` makes URLs relative when the path is unknown at build
    time. It needs `import.meta` in the targets.
-4. Proxy keys in `server.proxy` start with the base when it is absolute.
+4. A key of `server.proxy` matches the requested URL, base included
+   (dev-server.md).
 
 ## Failed chunk loads after a deploy
 
@@ -157,13 +161,15 @@ A user with the old HTML requests a chunk the new deploy deleted:
 
    ```ts
    window.addEventListener("vite:preloadError", (event) => {
+     if (!navigator.onLine) return;
      event.preventDefault();
      window.location.reload();
    });
    ```
 
-   Guard against a reload loop (for example a flag in
-   `sessionStorage`) when the chunk is missing for another reason.
+   The reload discards unsaved input; offline it would replace the app with
+   the browser's error page. `templates/vite/main.tsx` also guards against a
+   reload loop when the chunk is missing for another reason.
 
 ## Checking the build
 

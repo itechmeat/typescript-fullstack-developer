@@ -13,3 +13,7 @@ test("an empty value means the default, never 0", () => {
 test("text that is no decimal integer is refused by name", () => {
   expect(() => readConfig({ PORT: "0x10" })).toThrow("PORT");
 });
+
+test("a time budget that Bun cannot keep open is refused", () => {
+  expect(() => readConfig({ REQUEST_TIMEOUT_MS: "300000" })).toThrow("REQUEST_TIMEOUT_MS");
+});

@@ -65,8 +65,9 @@ in a 20rem slot and lays out in a row in a 48rem slot.
 
 ## Container units
 
-`cqi` is 1% of the inline size of the nearest size container; `cqb` of its
-block size. With no container above the element, they measure the small
+`cqi` is 1% of the inline size of the nearest size container; `cqb` is 1% of
+the block size of the nearest one with `container-type: size` (an
+`inline-size` container does not count for it). With no container above the element, they measure the small
 viewport: `inline-size: 50cqi` gave 500 px in a 1000 px viewport in both
 engines. A token written with `cqi` therefore works on the page and in every
 slot.

@@ -45,7 +45,8 @@ belongs to exactly one layer.
   upper one does. It is the most common way a layering quietly inverts.
 - **"Free of the framework" means the import is absent**, not merely
   unused. The domain layer has no import of the web framework, the
-  database client or the user interface library.
+  database client or the user interface library. A lint rule checks it, not
+  the layer check ([boundary-check.md](boundary-check.md)).
 - **The lowest layer is the foundation.** When it seems to need something
   from above, either that thing belongs in the foundation, or it belongs
   to the caller and should be passed in.
@@ -110,7 +111,8 @@ none.
 ## Cycles
 
 Two files that import each other work until one uses the other while
-loading; then a value is undefined far from the cause. A cycle made only
+loading; then it throws `Cannot access 'x' before initialization`, or, in CommonJS
+and in some bundles, a value is undefined far from the cause. A cycle made only
 of type imports does not fail at run time and the compiler does not
 report it, but it means the two files are one unit, or share a part that
 wants to be a third.

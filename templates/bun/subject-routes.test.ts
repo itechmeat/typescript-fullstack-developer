@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Server } from "bun";
 
 import { startServer } from "./server.ts";
-import { parseNoteInput } from "./subject-routes.ts";
+import { createMemoryNoteStore, parseNoteInput } from "./subject-routes.ts";
 
 let server: Server<undefined>;
 const url = (path: string): URL => new URL(path, server.url);
@@ -90,9 +90,29 @@ describe("notes API", () => {
 
   test("answers JSON 404 for an unknown note and an unknown API path", async () => {
     expect((await fetch(url("/api/notes/missing"))).status).toBe(404);
-    const unknown = await fetch(url("/api/nothing-here"));
-    expect(unknown.status).toBe(404);
-    expect(unknown.headers.get("content-type")).toContain("application/json");
+    for (const path of ["/api/nothing-here", "/api"]) {
+      const unknown = await fetch(url(path));
+      expect(unknown.status).toBe(404);
+      expect(unknown.headers.get("content-type")).toContain("application/json");
+    }
+  });
+
+  test("answers a generic 500 for an unexpected error", async () => {
+    const list = (): never => {
+      throw new Error("secret detail");
+    };
+    const failing = startServer({
+      port: 0,
+      hostname: "127.0.0.1",
+      store: { ...createMemoryNoteStore(), list },
+    });
+    try {
+      const response = await fetch(new URL("/api/notes", failing.url));
+      expect(response.status).toBe(500);
+      expect(await response.text()).not.toContain("secret detail");
+    } finally {
+      await failing.stop(true);
+    }
   });
 
   test("deletes a note once", async () => {

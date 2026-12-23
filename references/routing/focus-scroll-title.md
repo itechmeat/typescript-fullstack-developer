@@ -24,7 +24,8 @@ title are the work of the app.
    there.
 3. **Only when the path changed.** A filter, a page number or a tab keeps
    the focus on the control the user is working with. The event says
-   `pathChanged`.
+   `pathChanged`. A `Link` that turns `disabled` loses its `href` and with it
+   the focus: give it a `tabIndex` of -1 (run).
 4. **Not on the first page.** `fromLocation` is undefined there, and the
    browser has done its part.
 5. **With `preventScroll: true`.** The scroll position belongs to the
@@ -74,7 +75,10 @@ head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? "Subject"} 
 4. The deepest route wins. A route without `head` shows the title of its
    parent.
 5. `loaderData` is undefined when the loader failed or threw `notFound()`.
-   Have a fallback, or the title says "undefined".
+   Have a fallback, or the title says "undefined". The router keeps the data
+   of a page for 5 minutes, also after a sign-out: a private title needs
+   `gcTime: 0` and `preloadGcTime: 0` on the route, or the next user sees it
+   (run).
 6. Do not set `document.title` in an Effect: two writers, and the later one
    wins by chance.
 7. `head` runs with the loader. When the open record changes, the loader has

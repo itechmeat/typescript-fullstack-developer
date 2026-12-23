@@ -12,10 +12,13 @@
  * Reading: references/hono/testing.md, references/hono/security.md
  */
 import { describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { HTTPException } from "hono/http-exception";
 
 import { createApp } from "./app.ts";
+import { issueToken } from "./auth.ts";
+import { createClient } from "./client.ts";
 import { ConfigError, readConfig } from "./config.ts";
 import type { ErrorBody } from "./error-body.ts";
 import { ErrorBodySchema } from "./openapi.ts";
@@ -29,6 +32,31 @@ const config = {
   BODY_LIMIT: 1024,
   REQUEST_TIMEOUT_MS: 100,
 };
+
+const auth = { secret: config.JWT_SECRET, issuer: "test", audience: "api" };
+const signedIn = async () => ({
+  headers: { Authorization: `Bearer ${await issueToken(auth, { id: "u1", role: "editor" })}` },
+});
+
+/** The app over a store whose list() is `list`. */
+const appWith = (list: NoteStore["list"], budgetMs = config.REQUEST_TIMEOUT_MS) =>
+  createApp({
+    config: { ...config, REQUEST_TIMEOUT_MS: budgetMs },
+    notes: { ...createMemoryNoteStore(), list },
+  });
+
+/** Runs `work` and gives what it printed with console.error. */
+async function loggedBy(work: () => Promise<void>): Promise<unknown[]> {
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(...args);
+  try {
+    await work();
+  } finally {
+    console.error = original;
+  }
+  return logged;
+}
 
 const errorOf = async (res: Response): Promise<ErrorBody["error"]> =>
   ErrorBodySchema.parse(await res.json()).error;
@@ -65,33 +93,35 @@ describe("errors", () => {
     app.get("/down", () => {
       throw new HTTPException(503, { message: "replica db-7 is gone" });
     });
-    const logged: unknown[] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => void logged.push(...args);
-    try {
+    const logged = await loggedBy(async () => {
       const res = await app.request("/down");
       expect(res.status).toBe(503);
       expect(JSON.stringify(await res.json())).not.toContain("db-7");
-    } finally {
-      console.error = original;
-    }
+    });
     expect(logged.some((entry) => entry instanceof HTTPException)).toBe(true);
   });
 
-  test("an unexpected error is 500 without its message", async () => {
+  test("an unexpected error is 500 without its message, logged with the request id", async () => {
     const app = createApp({ config });
     app.get("/boom", () => {
       throw new Error("connection string with password");
     });
-    const original = console.error;
-    console.error = () => {};
-    try {
+    let id: string | null = null;
+    const logged = await loggedBy(async () => {
       const res = await app.request("/boom");
       expect(res.status).toBe(500);
       expect(JSON.stringify(await res.json())).not.toContain("password");
-    } finally {
-      console.error = original;
-    }
+      id = res.headers.get("X-Request-Id");
+    });
+    expect(String(logged[0])).toContain(String(id));
+  });
+
+  test("an AbortError that the request did not cause is a bug: 500 and logged", async () => {
+    const app = appWith(() => Promise.reject(new DOMException("pool closed", "AbortError")));
+    const logged = await loggedBy(async () => {
+      expect((await app.request("/api/notes", await signedIn())).status).toBe(500);
+    });
+    expect(logged).not.toBeEmpty();
   });
 });
 
@@ -104,10 +134,10 @@ describe("security headers and CORS", () => {
   });
 
   test("an allowed origin gets CORS headers, also on an error response", async () => {
-    const res = await createApp({ config }).request("/api/notes/42", {
+    const res = await createApp({ config }).request("/api/notes", {
       headers: { Origin: "https://app.example" },
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(401);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example");
     expect(res.headers.get("Access-Control-Allow-Credentials")).toBe("true");
   });
@@ -146,20 +176,56 @@ describe("limits", () => {
 
   test("a request over its budget is 504 and the store call sees the abort", async () => {
     let storeSawAbort = false;
-    const slow: NoteStore = {
-      ...createMemoryNoteStore(),
-      list: (_query, signal) =>
+    const app = appWith(
+      (_query, signal) =>
         new Promise((_, reject) => {
           signal.addEventListener("abort", () => {
             storeSawAbort = true;
             reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
           });
         }),
-    };
-    const res = await createApp({ config, notes: slow }).request("/api/notes");
+    );
+    const res = await app.request("/api/notes", await signedIn());
     expect(res.status).toBe(504);
     expect((await errorOf(res)).code).toBe("timeout");
     expect(storeSawAbort).toBe(true);
+  });
+
+  test("a client that leaves stops the store call, and nothing is logged", async () => {
+    const leaving = new AbortController();
+    // Node APIs reject with an AbortError that is no DOMException.
+    const app = appWith((_query, signal) => {
+      queueMicrotask(() => leaving.abort());
+      return delay(60_000, [], { signal });
+    }, 60_000);
+    const logged = await loggedBy(async () => {
+      const init = { ...(await signedIn()), signal: leaving.signal };
+      expect((await app.request("/api/notes", init)).status).toBe(504);
+    });
+    expect(logged).toEqual([]);
+  });
+
+  test("the budget also covers a body that arrives too slowly", async () => {
+    const body = new ReadableStream({ start: (sent) => sent.enqueue(new Uint8Array(1)) });
+    const res = await createApp({ config }).request("/api/notes", { method: "POST", body });
+    expect(res.status).toBe(504);
+  });
+});
+
+describe("the typed client", () => {
+  test("calls its base URL and types the error body", async () => {
+    const app = createApp({ config });
+    const urls: string[] = [];
+    const client = createClient("http://api.test", {
+      fetch: (input: string | URL | Request, init?: RequestInit) => {
+        urls.push(input instanceof Request ? input.url : String(input));
+        return app.request(input, init);
+      },
+    });
+    const res = await client.api.notes.$get({ query: { limit: "0" } }, await signedIn());
+    if (res.status !== 400) throw new Error(`unexpected ${res.status}`);
+    expect((await res.json()).error.code).toBe("invalid_input");
+    expect(urls).toEqual(["http://api.test/api/notes?limit=0"]);
   });
 });
 
@@ -178,6 +244,13 @@ describe("configuration", () => {
       expect(problems).not.toContain("short");
     }
   });
+
+  test.each(["https://app.example/", "https://app.example/admin", "localhost:3000"])(
+    "%s is not an origin",
+    (url) => {
+      expect(() => readConfig({ CORS_ORIGINS: url })).toThrow("CORS_ORIGINS");
+    },
+  );
 
   test("an empty value means the default, never 0", () => {
     const parsed = readConfig({

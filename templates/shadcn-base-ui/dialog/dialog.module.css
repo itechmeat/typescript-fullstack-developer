@@ -63,6 +63,11 @@
       opacity var(--duration-normal) var(--ease-out),
       scale var(--duration-normal) var(--ease-out);
 
+    /* `translate` is physical, the inset above is logical. */
+    &:dir(rtl) {
+      translate: 50% -50%;
+    }
+
     &[data-starting-style],
     &[data-ending-style] {
       opacity: 0;

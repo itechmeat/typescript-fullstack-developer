@@ -6,7 +6,7 @@
  * faults written into a temporary folder inside the project, and checks
  * that each fault fails the run and that a clean control passes.
  *
- * It fails when the configuration is missing, when type-aware linting is
+ * It fails when a configuration file is missing, when type-aware linting is
  * off or has no backend, when a rule or category is set to "warn", when
  * warnings are not denied, and when unused directives are not errors.
  *
@@ -19,7 +19,10 @@
  *    folder of its Node project, such as `src/` (references/vitest/overview.md).
  *    Then run the formatter once: it moves that import below the `node:`
  *    imports. The blank line under this comment keeps the comment on top.
- * 2. Add one seeded fault to the SUBJECT block for each rule the project
+ * 2. Add `lint-gate-*` to `.gitignore`: a killed run leaves the folder
+ *    behind, and a lint run at the same time would read it. Files named on
+ *    the command line, as here, are checked all the same.
+ * 3. Add one seeded fault to the SUBJECT block for each rule the project
  *    relies on that is not covered yet.
  *
  * Needs: oxlint, oxfmt and a type-aware backend in devDependencies,
@@ -30,7 +33,7 @@
 // SUBJECT: "vitest" in a package whose runner is Vitest.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // SUBJECT: seeded faults, each with the rule that must report it ------------
@@ -103,7 +106,9 @@ function severities(value: unknown, found: string[] = []): string[] {
   if (typeof value === "string") {
     if (value === "warn") found.push(value);
   } else if (Array.isArray(value)) {
-    for (const item of value) severities(item, found);
+    // [severity, options]: the options of a rule hold no severity.
+    const items: unknown[] = typeof value[0] === "string" ? value.slice(0, 1) : value;
+    for (const item of items) severities(item, found);
   } else if (typeof value === "object" && value !== null) {
     for (const item of Object.values(value)) severities(item, found);
   }
@@ -143,6 +148,10 @@ describe("lint gate", () => {
 });
 
 describe("format gate", () => {
+  test("the formatter has its configuration file, not only its defaults", () => {
+    expect(existsSync(".oxfmtrc.json")).toBe(true);
+  });
+
   test("a formatted file passes the check", () => {
     expect(oxfmtCheck(write("formatted.ts", FORMATTED)).code).toBe(0);
   });

@@ -53,7 +53,7 @@
     & > :last-child {
       flex-basis: 0;
       flex-grow: 999;
-      min-inline-size: var(--content-min, 55%);
+      min-inline-size: min(100%, var(--content-min, 55%));
     }
   }
 
@@ -88,12 +88,18 @@
     }
   }
 
-  /* A box of a fixed ratio for any image or video, whatever its file. */
+  /* A box of a fixed ratio for a child image, picture or video, whatever its
+     file. */
   .frame {
     aspect-ratio: var(--frame-ratio, 16 / 9);
     overflow: clip;
 
-    & > :is(img, video) {
+    & > picture {
+      display: contents;
+    }
+
+    & > :is(img, video),
+    & > picture > img {
       inline-size: 100%;
       block-size: 100%;
       object-fit: cover;

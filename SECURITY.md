@@ -27,7 +27,7 @@ every file. Compare a copy from a clone of this repository, not from the copy:
 
 ```bash
 git clone https://github.com/itechmeat/typescript-fullstack-developer official
-gh release download v0.3.2 -R itechmeat/typescript-fullstack-developer -p SHA256SUMS
+gh release download v0.4.0 -R itechmeat/typescript-fullstack-developer -p SHA256SUMS
 bun official/maintenance/checksums.ts --verify SHA256SUMS <folder of the copy>
 ```
 

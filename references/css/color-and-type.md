@@ -42,17 +42,17 @@ degrees. Baseline widely available since 2025-11-09.
 2. **Relative colours** change one channel of a token:
 
    ```css
-   .badge {
-     background: color-mix(in oklch, var(--primary), white 20%);
-     background: oklch(from var(--primary) calc(l + 0.1) c h);
+   .badge { background: color-mix(in oklch, var(--primary), var(--background) 20%); }
+   @supports (color: oklch(from red l c h)) {
+     .badge { background: oklch(from var(--primary) calc(l + 0.1) c h); }
    }
    ```
 
    They are Baseline newly available (2024-09-16), and a build cannot lower
    a relative colour that reads a `var()`: Vite 8.4.5 kept it unchanged
-   with its default target. A browser without them drops the declaration,
-   so write a `color-mix()` fallback first, as above.
-   `scripts/css/baseline-check.ts` accepts that pattern as guarded.
+   with its default target. A fallback declaration before it is lost, because
+   the value holds a `var()` (see
+   [progressive-enhancement.md](progressive-enhancement.md)): use `@supports`.
 3. **Derived colours live in the token file** when more than one component
    needs them. A module may derive a tint for its own use.
 4. **Never derive text colour from a tint without checking contrast.**
@@ -89,11 +89,11 @@ WCAG 2.2, level AA, checked against the Understanding pages on 2026-12-21:
 1. **Ratios are not rounded**: 4.499:1 fails 4.5:1.
 2. **Check every pair a person reads, in every theme**: text on surface,
    muted text on muted surface, the input border on the background, the
-   ring on the page and on the primary button.
+   ring on every surface it touches.
 3. **Disabled controls are exempt** but must still look disabled.
 4. **`contrast-color(<colour>)`** returns white or black: white for dark
    navy and black for pale yellow in both engines. It is Baseline newly
-   available (2026-04-10); keep a token as the fallback declaration first.
+   available (2026-04-10); keep a token outside `@supports (color: contrast-color(red))`.
 
 ## Fonts: loading without layout shift
 
@@ -163,7 +163,8 @@ WCAG 2.2, level AA, checked against the Understanding pages on 2026-12-21:
    2026-12-21 it was in Chromium and Safari, not in Firefox; there it wraps
    as usual, which is a finished result.
 3. **`overflow-wrap: break-word`** on text elements keeps a long word or URL
-   inside its box (the reset sets it).
+   inside its box (the reset sets it). A flex or grid item also needs
+   `min-inline-size: 0`, or `overflow-wrap: anywhere`; a table cell, `anywhere`.
 4. **`hyphens: auto` needs a `lang` attribute** on the element or an
    ancestor. Without one, a long German word overflowed its box in both
    engines; with `lang="de"` it was hyphenated.

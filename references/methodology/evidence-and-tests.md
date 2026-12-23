@@ -145,7 +145,7 @@ bun <skill>/scripts/methodology/mutation-sample.ts --file src/pricing.ts \
 ```
 
 It flips a comparison, swaps a boolean, shifts a number, and runs the
-checks each time. A survivor is an edit that no check noticed. For each
+checks each time. Text and types are left out. A survivor is an edit that no check noticed. For each
 one decide: a behaviour is unchecked (add the pair for that edge, or
 strengthen the law), or the code at that place is not needed (remove it),
 or the edit changes nothing observable (say so). Do not answer a survivor
@@ -191,7 +191,8 @@ is for the few modules where a defect is expensive.
   with a check that was seen to fail.
 - The mutation sample over the changed lines has no unexplained
   survivor.
-- The inventory shows no flagged test in the change.
+- Every test of the change that the inventory flags was read, and stays only
+  with a reason.
 - What is not covered is written in the report as not covered.
 
 More tests beyond that point add cost, not confidence. Stop.

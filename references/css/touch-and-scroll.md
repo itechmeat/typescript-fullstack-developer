@@ -68,7 +68,8 @@ only a real phone shows is marked "not run".
    phone the keyboard covers half of the page.
 5. Enter during the input of Chinese, Japanese or Korean confirms a word and
    does not send the form. A handler of `keydown` leaves when
-   `event.nativeEvent.isComposing` is true (MDN, not run). A native form needs
+   `event.nativeEvent.isComposing || event.keyCode === 229` (Safari sends the
+   last keydown after the composition ended; MDN, not run). A native form needs
    no such handler.
 
 ## The edges of the screen

@@ -47,7 +47,9 @@ route on it.
    `beforeunload` often do not come on a phone, and a listener for `unload`
    keeps the page out of the cache for going back (read).
 5. **`sendBeacon`, not `fetch`.** It survives the end of the page. All waiting
-   beacons together may have 64 KiB (read), which is why stacks are cut.
+   beacons together may have 64 KiB: a larger one is refused, and only the
+   return value says so (checked). So stacks are cut, and a report goes out
+   before it has 60,000 bytes.
 6. **It never throws, waits or repeats.** An error in the reporter would
    report itself.
 7. **An error is read by its fields, not with `instanceof Error`.** An error
@@ -78,10 +80,10 @@ throw it at the window as well, and the reporter would send it once anyway.
 | Left out | Why |
 | --- | --- |
 | `Script error.` | A script of another origin. The browser hides the rest |
-| Frames of browser extensions | Not our code |
+| An error thrown in a browser extension (its top frame) | Not our code |
 | `ResizeObserver loop ...` | The browser moved work to the next frame |
 | `AbortError` | A request that the page cancelled |
-| The query and the fragment of every address | They hold tokens |
+| The query and the fragment of every address, up to the next space | They hold tokens |
 
 Add to this list only after a look at real reports, with the reason. A list
 of "known noise" is where real defects hide.
@@ -96,7 +98,8 @@ arrives was written by a stranger:
    errors through both.
 2. **Three limits.** 64 KiB per body, 30 reports per client and minute, 600
    for everybody. The last one holds when the addresses change. When it is
-   reached, one line `browser.reports_limited` says so.
+   reached, one line `browser.reports_limited` says so. Each refusal still
+   leaves its `http.request`: stop a flood in front of the app.
 3. **`Sec-Fetch-Site` must be `same-origin`** when it is there. Other sites
    then cannot make their visitors fill your log. A program can leave it
    out; the limits are for that.
@@ -135,7 +138,8 @@ arrives was written by a stranger:
 ## Releases and source maps
 
 1. **The release is set by the build:** a commit or a version in
-   `VITE_RELEASE`, the same value as `RELEASE` of the API. Without it no map
+   `VITE_RELEASE`, the same value as `RELEASE` of the API: letters, digits and
+   `_ . + - @ / :`, at most 64 characters. Without it no map
    can be chosen and nobody sees which release brought a defect.
 2. **`build.sourcemap: "hidden"`** writes the maps without a comment in the
    bundle. That alone does not hide them. They lie in `dist/assets`, and a

@@ -70,7 +70,8 @@ that day were Chrome and Edge 159, Firefox 162 and Safari 27.3.
 9. **Native elements before rebuilt ones.** `<dialog>`, `popover`,
    `<details name>` give focus, keyboard and dismissal for free. A popover does
    not open at its button by itself: it needs `position-area`, and a reset of
-   `inset` or `margin` alone sends it to a corner. See
+   `margin` alone sends it to a corner, one of `inset` alone does so in
+   Chromium and not in Firefox. See
    [native-elements.md](native-elements.md).
 10. **No `!important`, no large `z-index`, no fixed heights, no font sizes
     in px.** Each has a better tool. See [mistakes.md](mistakes.md).
@@ -137,7 +138,7 @@ reads every stylesheet of the folder above it.
 | `templates/css/accordion/accordion.module.css` | Its CSS Module with the height animation as an enhancement |
 | `templates/css/accordion/accordion.module.d.css.ts` | Its class names for TypeScript |
 | `templates/css/accordion/Accordion.browser.test.tsx` | Exclusive opening, keyboard, a non-exclusive group |
-| `templates/css/styles.browser.test.tsx` | Layer order, theme by `color-scheme` and by the device, reduced motion, fluid scale, intrinsic layouts |
+| `templates/css/styles.browser.test.tsx` | Layer order, theme by `color-scheme` and by the device, reduced motion, fluid scale, focus ring, hidden helpers, intrinsic layouts |
 | `templates/css/css-contract.test.ts` | On Node, over every stylesheet of `src/`: the order statement, declared layers, defined tokens, layered modules |
 | `templates/css/react-css.d.ts` | Types for custom properties in `style` and for the invoker attributes |
 
@@ -149,7 +150,7 @@ Scripts (run with Bun, read the output, not the source):
 | `scripts/css/baseline-check.ts` | The features a project uses with their Baseline status; unguarded uses below the floor. Exit 1 on those |
 | `scripts/css/fluid-scale.ts` | Prints a fluid type and space scale and checks each type step against the zoom limit. Exit 1 when a step breaks it |
 | `scripts/css/module-types.ts` | Writes or checks `*.module.d.css.ts` with the exact class names of each CSS Module. Exit 1 when one is missing or stale |
-| `scripts/css/css-source.ts` | The CSS reader the four scripts share; a module, not a tool |
+| `scripts/css/css-source.ts` | The reader of CSS and scripts that the other scripts share; a module, not a tool |
 
 Assets:
 
@@ -159,8 +160,8 @@ Assets:
 | `assets/css/known-properties.json` | Every CSS property name in the browser compatibility data; the audit's unknown-property check reads it |
 | `assets/css/baseline-features.json` | How `baseline-check.ts` finds each feature, and the Baseline status copied from web-features |
 
-An accepted finding of the audit carries a comment on its line or the line
-above: `css-audit-ignore <rule-id>: <reason>`. A marker without a reason is
-an error. A marker that silences nothing is the error `ignore-unused`. When an
+An accepted finding of the audit carries a comment on its line or, alone, on the line
+above: `css-audit-ignore <rule-id>: <reason>`. A marker without a rule or a
+reason is an error. A marker that silences nothing is the error `ignore-unused`. When an
 ignore is acceptable: `references/quality-gates/exceptions-and-ratchets.md`
 "The scope of each mechanism".

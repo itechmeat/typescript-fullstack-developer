@@ -8,7 +8,8 @@
 import { afterEach, assert, describe, expect, test, vi } from "vitest";
 
 import { HttpError } from "./fetch-json.ts";
-import { createTestQueryClient, isRetryable } from "./query-client.ts";
+import { forgetPrivate } from "./private-queries.ts";
+import { createQueryClient, createTestQueryClient, isRetryable } from "./query-client.ts";
 import { subjectKeys, subjectListOptions } from "./subject-queries.ts";
 
 function answer(status: number, body: unknown): Response {
@@ -74,4 +75,41 @@ describe("retry policy", () => {
     expect(isRetryable(new HttpError(422, undefined, "/x"))).toBe(false);
     expect(isRetryable(new Error("schema"))).toBe(false);
   });
+
+  test("the client of the app asks once after a client error and keeps a fresh answer", async () => {
+    const fetchMock = vi.fn(async () => answer(404, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createQueryClient();
+    const load = () => client.query(subjectListOptions("u1", ""));
+
+    await expect(load()).rejects.toThrow("HTTP 404");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockImplementation(async () => answer(200, []));
+    await load();
+    await load();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+test("forgetPrivate stops the running request and removes the answers of the user", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return answer(200, []);
+    }),
+  );
+  const client = createTestQueryClient();
+  const { queryKey } = subjectListOptions("u1", "");
+  await client.query(subjectListOptions("u1", ""));
+  expect(client.getQueryData(queryKey)).toEqual([]);
+
+  const running = client.query(subjectListOptions("u1", "x")).catch(() => "stopped");
+  await forgetPrivate(client);
+
+  expect(await running).toBe("stopped");
+  expect(signals.at(-1)?.aborted).toBe(true);
+  expect(client.getQueryData(queryKey)).toBeUndefined();
 });

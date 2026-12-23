@@ -15,6 +15,8 @@
  * - Identifiers are UUIDv7 text made by the application, times are integer
  *   milliseconds (`timestamp_ms`), money is an integer of minor units with
  *   its currency, a date without a time is ISO text that `date()` accepts.
+ * - An `integer` column of SQLite also stores 1.5 and 'abc': `typeof` in the
+ *   CHECK of a number refuses them.
  * - Every index serves a named query (see the comment on each).
  *
  * Replace the block marked SUBJECT with the real tables. After a change:
@@ -71,8 +73,11 @@ export const invoices = sqliteTable(
     check("invoices_status_known", sql`${t.status} IN ('draft', 'issued', 'paid', 'void')`),
     check("invoices_currency_code", sql`${t.currency} GLOB '[A-Z][A-Z][A-Z]'`),
     check("invoices_due_on_date", sql`date(${t.dueOn}) IS ${t.dueOn}`),
-    check("invoices_version_positive", sql`${t.version} >= 1`),
-    check("invoices_amount_nonnegative", sql`${t.amountMinor} >= 0`),
+    check("invoices_version_positive", sql`typeof(${t.version}) = 'integer' AND ${t.version} >= 1`),
+    check(
+      "invoices_amount_nonnegative",
+      sql`typeof(${t.amountMinor}) = 'integer' AND ${t.amountMinor} >= 0`,
+    ),
   ],
 );
 
@@ -91,10 +96,19 @@ export const invoiceLines = sqliteTable(
   (t) => [
     // Also the index of the foreign key: SQLite and Postgres do not create one.
     uniqueIndex("invoice_lines_invoice_position_unique").on(t.invoiceId, t.position),
-    check("invoice_lines_position_positive", sql`${t.position} >= 1`),
+    check(
+      "invoice_lines_position_positive",
+      sql`typeof(${t.position}) = 'integer' AND ${t.position} >= 1`,
+    ),
     check("invoice_lines_description_length", sql`length(${t.description}) BETWEEN 1 AND 500`),
-    check("invoice_lines_quantity_positive", sql`${t.quantity} >= 1`),
-    check("invoice_lines_unit_price_nonnegative", sql`${t.unitPriceMinor} >= 0`),
+    check(
+      "invoice_lines_quantity_positive",
+      sql`typeof(${t.quantity}) = 'integer' AND ${t.quantity} >= 1`,
+    ),
+    check(
+      "invoice_lines_unit_price_nonnegative",
+      sql`typeof(${t.unitPriceMinor}) = 'integer' AND ${t.unitPriceMinor} >= 0`,
+    ),
   ],
 );
 

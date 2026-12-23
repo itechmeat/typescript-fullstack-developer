@@ -93,7 +93,8 @@ Every part sets `data-slot="<component>-<part>"`, as shadcn does
 
 1. **It is the stable hook between components.** A field selects a nested
    button as `[data-slot="button"]`; a test finds the backdrop the same
-   way. A generated CSS Module class name changes between builds and tools.
+   way. A Button rendered through another part carries that part's slot
+   (`dialog-trigger`, `dialog-close`), so list those slots too. A generated CSS Module class name changes between builds and tools.
 2. **It is not a style hook inside the component.** The module styles its
    own parts by their classes.
 3. **Roots get none.** `Dialog.Root`, `Popover.Root` and `Select.Root`
@@ -111,7 +112,7 @@ and the module has one block per value:
 ```
 
 ```css
-.root[data-variant="outline"] {
+.root:where([data-variant="outline"]) {   /* as light as one class: a caller's token wins */
   --button-bg: var(--background);
   --button-border: var(--border);
 }

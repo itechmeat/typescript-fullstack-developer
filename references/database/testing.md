@@ -47,7 +47,7 @@ afterAll(() => database.dispose());
 
 1. A file, not `:memory:`: WAL, the pragmas and the migration runner are
    the production ones. Measured: about 1 to 5 ms to create and migrate the
-   three template migrations.
+   five template migrations.
 2. Every test file has its own database, so files can run in parallel.
 3. A test that must see the database refuse something writes raw SQL
    through `database.client`, as a caller that skipped the types would.
@@ -83,9 +83,10 @@ afterAll(() => client.close());
    first is open fails, unless `maxConnections` is raised (run). It is one
    session shared by every client: pass `prepare: false` to `new SQL(...)`, or
    a second client fails with "prepared statement ... already exists" (run).
-4. Errors carry the SQLSTATE in `cause.code` on PGlite and in
-   `cause.errno` on `Bun.SQL` ([postgres.md](postgres.md)): test error
-   mapping on the driver of production.
+4. The SQLSTATE is in `code` on PGlite and in `errno` on `Bun.SQL`, of the
+   cause or, for an error of COMMIT, of the error itself
+   ([postgres.md](postgres.md)): test error mapping on the driver of
+   production.
 
 ## What to test, in the order of evidence
 

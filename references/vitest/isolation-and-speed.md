@@ -57,9 +57,10 @@ isolation off. Facts checked on Vitest 5.1.2 on Node 26.15.1.
    faster. The price: module state, top-level caches, singletons and
    monkey-patched globals carry from one file to the next.
 2. **Turn it off only with evidence**: `vitest doctor` runs the suite with
-   `isolate: false` twice in shuffled file order and refuses to recommend
-   it when a test depends on isolation. Then keep a shuffled run in CI
-   (`--sequence.shuffle`).
+   `isolate: false` twice in shuffled file order and does not recommend it
+   when one of them fails. Two green runs are no proof: tests that share
+   state can land on different workers. Also run `vitest run --no-isolate
+   --maxWorkers=1`, then keep a shuffled run in CI (`--sequence.shuffle`).
 3. To turn it off for part of the suite, give those files their own
    project with `isolate: false`.
 4. `vmThreads` always isolates; `isolate: false` has no effect there.
@@ -76,7 +77,8 @@ isolation off. Facts checked on Vitest 5.1.2 on Node 26.15.1.
    cannot tell concurrent tests apart for snapshots and for
    `requireAssertions`.
 3. The automatic `clearMocks`, `restoreMocks` and `unstubEnvs` run when
-   any test finishes, so they act on the doubles of tests still running.
+   any test, or a retry of one, starts, so they act on the doubles of tests
+   still running.
    Concurrent tests use no shared doubles and no `vi.stubEnv`.
 4. `concurrent: false` on a test or suite opts it out; the old
    `test.sequential` and `describe.sequential` were removed in 5.0.

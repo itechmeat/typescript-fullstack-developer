@@ -74,13 +74,19 @@ connection closes.
 
 | Value | Column | Note |
 | --- | --- | --- |
-| Identifier | `uuid` | UUIDv7 from the application; `uuidv7()` exists in 19 |
+| Identifier | `uuid` | UUIDv7 from the application; `uuidv7()` exists since 18 |
 | Instant | `timestamp(name, { withTimezone: true })` | Without the zone it stores a wall-clock time |
 | Calendar date | `date(name, { mode: "string" })` | `mode: "date"` gives midnight UTC |
 | Money | `bigint(name, { mode: "number" })` minor units | Exact up to 2^53; `mode: "bigint"` beyond |
 | Exact decimal | `numeric(name, { precision, scale })` | Returned as a string; convert at the border |
 | Closed set | `text` with a CHECK | Not `pgEnum` ([modelling.md](modelling.md)) |
-| Document | `jsonb` | Parsed with Zod on read; not for filtered fields |
+| Document | `jsonb` through a `customType` (below) | Parsed with Zod on read; not for filtered fields |
+
+With `drizzle-orm/bun-sql` 0.45.4 a `jsonb()` column stores every value as a
+JSON string: Drizzle reads it back, but `->>`, a CHECK and other clients see
+text, and PGlite does not show it (run on both). Declare the column with
+`customType` from `drizzle-orm/pg-core`: `dataType: () => "jsonb"`,
+`toDriver: (v) => sql\`${JSON.stringify(v)}::text::jsonb\``.
 
 `scripts/database/db-scan.ts` reports `timestamp()` without
 `withTimezone: true`, float money columns and `pgEnum`.
@@ -90,9 +96,12 @@ connection closes.
 1. With `Bun.SQL`, Drizzle throws `DrizzleQueryError`; the cause is a
    `PostgresError` whose `errno` is the SQLSTATE (`23505`), whose `code` is
    `ERR_POSTGRES_SERVER_ERROR`, and whose `constraint` names the
-   constraint (run). PGlite puts the SQLSTATE in `code`. Code that maps
-   errors reads `cause.errno ?? cause.code` and is tested on the driver of
-   production.
+   constraint (run). PGlite puts the SQLSTATE in `code`. An error of COMMIT
+   (a serialization failure, a deferred constraint) comes without the
+   wrapper (run). Code that maps errors reads `const e = error.cause ?? error`,
+   then
+   `typeof e.errno === "string" ? e.errno : e.code` (a refused
+   connection has the number `-111` in `errno`), and is tested on the driver of production.
 2. The codes a repository meets: `23505` unique, `23503` foreign key,
    `23514` check, `23502` not null, `40001` serialization failure,
    `40P01` deadlock. Only the last two are retried

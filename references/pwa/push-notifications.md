@@ -58,7 +58,8 @@ silently.
    applicationServerKey })`. The key is the VAPID public key decoded from
    base64url to bytes (65 bytes, starting with 4: an uncompressed P-256
    point); `urlBase64ToBytes` does it. Reuse an existing subscription
-   from `getSubscription()`.
+   from `getSubscription()`, unless it was made with another key: after a new
+   key pair the push service refuses messages to the old one.
 4. Send `subscription.toJSON()` (`endpoint`, `expirationTime`,
    `keys.p256dh`, `keys.auth`) to the server.
 5. On every start, `syncPushSubscription` sends the current subscription
@@ -81,7 +82,8 @@ Store it per user, never log it, delete it at sign-out.
    for the named functions with two adjustments the template makes: pass
    `{ endpoint, keys }` (the optional `expirationTime` is refused under
    `exactOptionalPropertyTypes`), and copy the body into a `Uint8Array`
-   for `fetch` (TypeScript 7 refuses `Buffer<ArrayBufferLike>` as a body).
+   for `fetch` (in a program with the `dom` lib TypeScript 7 refuses
+   `Buffer<ArrayBufferLike>` as a body; with Bun types alone it does not).
 3. `generateRequestDetails(subscription, payload, { vapidDetails, TTL,
    urgency, topic })` does the crypto and returns `{ method, headers,
    body, endpoint }`; the template sends it with `fetch`.
@@ -93,7 +95,8 @@ Store it per user, never log it, delete it at sign-out.
 4. Headers (RFC 8030): `TTL` is required (seconds the push service keeps
    an undelivered message; the template uses one day); `Urgency` is
    `very-low`, `low`, `normal` or `high`; a `Topic` of up to 32 base64url
-   characters replaces an undelivered older message with the same topic.
+   characters replaces an undelivered older message with the same topic. The
+   template sends a digest of the tag: a shortened tag makes two tags one.
 5. VAPID (RFC 8292): the JWT is ES256, its `aud` is the origin of the
    push service, `exp` at most 24 hours ahead, `sub` a `mailto:` or
    `https:` contact. Apple's service may refuse a `localhost` subject
@@ -123,7 +126,8 @@ Store it per user, never log it, delete it at sign-out.
    and `*.notify.windows.com` (Edge). They are read from lists of others, not
    confirmed by a delivery here: log the host, never the path, of a refused
    subscription, and look at it before you add one.
-9. Validate the keys with Zod: `p256dh` 87 and `auth` 22 base64url characters. In Zod 4.6.7 a `.refine()` runs
+9. Validate the keys with Zod: `p256dh` 87 and `auth` 22 base64url characters, and
+   `p256dh` a point on P-256: encrypting for any other key throws. In Zod 4.6.7 a `.refine()` runs
    even after `z.url()` failed unless the check has `{ abort: true }`;
    without it the template answered 500 instead of 400.
 
@@ -139,9 +143,9 @@ Store it per user, never log it, delete it at sign-out.
    image on Android (about 96 pixels). Actions (`actions`) are buttons;
    support varies, so the body click must do the main thing.
 3. `notificationclick`: close the notification, find an open window of
-   the app with `clients.matchAll({ type: "window", includeUncontrolled:
-   true })`, focus and navigate it, or `clients.openWindow(url)`. Only
-   open paths of the app: `readPushMessage` drops any other URL.
+   the app with `clients.matchAll({ type: "window" })`, focus and navigate
+   it, or `clients.openWindow(url)`. Without `includeUncontrolled`: `navigate`
+   rejects for a window this worker does not control (run). Only open paths of the app: `readPushMessage` drops any other URL.
 4. A notification shown with the `Notification` constructor in the page
    does not reach the worker's `notificationclick`. Show notifications
    from the worker registration; Chrome on Android allows only that.

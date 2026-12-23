@@ -22,10 +22,16 @@ export type SessionUser = () => Promise<string | null>;
 export const nobodySignsIn: SessionUser = async () => null;
 
 const SESSION_URL = "/api/session";
+/** How long the answer may take. Without a limit a request that hangs stops the outbox. */
+const SESSION_LIMIT_MS = 10_000;
 
 /** Reads the route of the topic `auth`: `{ "user": { "id": ... } }`, or `{ "user": null }`. */
 export const userOfSession: SessionUser = async () => {
-  const response = await fetch(SESSION_URL, { credentials: "same-origin", cache: "no-store" });
+  const response = await fetch(SESSION_URL, {
+    credentials: "same-origin",
+    cache: "no-store",
+    signal: AbortSignal.timeout(SESSION_LIMIT_MS),
+  });
   const body: unknown = response.ok ? await response.json() : undefined;
   const user = property(body, "user");
   const id = property(user, "id");

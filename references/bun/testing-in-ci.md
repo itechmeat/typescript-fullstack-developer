@@ -25,8 +25,9 @@ Run `CI=true bun test` once before pushing.
    branches.
 2. **`coverageThreshold` is a fraction checked per file**: `0.8`, or
    `{ lines = 0.8, functions = 0.8 }`. Singular keys (`line`) are ignored,
-   a key you leave out keeps the default 0.9, and `statements` is not
-   enforced.
+   and a table with no valid key turns the check off: the run exits 0 at any
+   coverage. With one valid key the other keeps the default 0.9.
+   `statements` is not enforced.
 3. **A missed threshold exits 1 with no message**, and the summary still
    says `0 fail`. When CI fails with all tests passing and coverage on,
    check the threshold.
@@ -41,7 +42,7 @@ Run `CI=true bun test` once before pushing.
    entry file runs only when the file is the process, so the entry stays
    below any useful threshold however well it is tested.
    `templates/bun/bunfig.toml` leaves the entry out
-   (`coveragePathIgnorePatterns = ["server.ts"]`), and
+   (`coveragePathIgnorePatterns = ["**/server.ts"]`), and
    `templates/bun/server.test.ts` runs it as a process instead. Leave out
    entry files and nothing else: a module below the threshold needs tests
    of its behaviour, not an ignore entry, and a test written only to move

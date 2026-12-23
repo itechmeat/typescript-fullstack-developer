@@ -3,7 +3,7 @@
 Read this when a route reads or changes something that belongs to somebody,
 when adding a role, or when customers share one database. The laws and the
 faults named here were run; the behaviour of the organization plugin was run
-on Better Auth 1.7.31.
+on Better Auth 1.7.32.
 
 ## Contents
 
@@ -85,7 +85,7 @@ factor gets its own code ([passkeys-and-two-factor.md](passkeys-and-two-factor.m
 | --- | --- |
 | May not know that the record exists | 404, the same body as for an id that never was |
 | May read it, but not do this | 403 `forbidden` |
-| May do it, with a session that has shown two factors | 403 `two_factor_required` |
+| May do it, but this session has shown only one factor | 403 `two_factor_required` |
 | Is not signed in | 401 |
 
 Otherwise ids can be tried until the answer changes from 404 to 403.
@@ -114,7 +114,8 @@ The plugin keeps `activeOrganizationId` in the session. It is what the page
 last chose. After the user was removed from that organization the value
 **stays** (checked). A query that filters by it, without a look at the
 membership, serves a former employee until the session ends. The audit
-reports each read of it.
+asks about each read of it, except one that is compared with the organization
+of the membership table.
 
 ## The organization plugin
 

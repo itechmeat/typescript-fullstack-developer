@@ -10,7 +10,7 @@
  */
 
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
-import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 /** Shown after one second of waiting (`defaultPendingMs`), then for at least half a second. */
@@ -22,7 +22,7 @@ export function Pending() {
   );
 }
 
-export function PageError({ error }: ErrorComponentProps) {
+export function PageError() {
   const router = useRouter();
   const { reset } = useQueryErrorResetBoundary();
 
@@ -31,12 +31,11 @@ export function PageError({ error }: ErrorComponentProps) {
     reset();
   }, [reset]);
 
-  // The text of an error is for the log, not for the user.
-  const offline = error instanceof TypeError;
   return (
     <div role="alert">
       <h1 tabIndex={-1}>This page could not be loaded</h1>
-      <p>{offline ? "Check the connection and try again." : "Something went wrong on our side."}</p>
+      {/* No cause and no text of the error: a defect in the code and a lost connection are both a TypeError. */}
+      <p>Something went wrong. Check the connection and try again.</p>
       {/* `reset` of the props only renders again; `invalidate` also runs the loader again. */}
       <button type="button" onClick={() => void router.invalidate()}>
         Try again

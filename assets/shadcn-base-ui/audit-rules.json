@@ -1,12 +1,12 @@
 {
-  "description": "Rules read by scripts/shadcn-base-ui/component-audit.ts. Each source rule is a regular expression matched line by line after comments are blanked. 'files' is the kind of file it applies to: 'code' (.ts .tsx .js .jsx), 'css' (every .css), 'module' (only .module.css). Severity: error = against a rule that always applies in this topic; warning = needs a reason to keep. 'packages' lists dependency names that must not appear in package.json, with the reason.",
+  "description": "Rules read by scripts/shadcn-base-ui/component-audit.ts; the rules on the structure of the JSX (popups, titles, links through buttons) are in the script. Each pattern is a regular expression matched over the whole file, comments and JSX text blanked; in CSS without regard to case. 'in': 'text' (the default) keeps strings, 'code' blanks them, 'classes' matches each class name of a className. 'perFile': true reports a rule once per file, with the lines. 'files' is the kind of file it applies to: 'code' (.ts .tsx .js .jsx), 'css' (every .css), 'module' (only .module.css). Severity: error = against a rule that always applies in this topic; warning = needs a reason to keep. 'packages' lists dependency names that must not appear in package.json, with the reason.",
   "checkedAgainst": "@base-ui/react 1.10.0, shadcn CLI 4.24.1, React 19.3.1",
   "rules": [
     {
       "id": "radix-import",
       "files": "code",
       "severity": "error",
-      "pattern": "from\\s+[\"'](@radix-ui/[^\"']+|radix-ui)[\"']",
+      "pattern": "\\b(?:from|import|require)\\s*\\(?\\s*[\"'](?:@radix-ui/[^\"']+|radix-ui(?:/[^\"']+)?)[\"']",
       "message": "A Radix primitive in a Base UI component library",
       "fix": "Use the Base UI part of the same name from @base-ui/react/<component>",
       "reference": "references/shadcn-base-ui/rewrite-walkthrough.md"
@@ -15,7 +15,7 @@
       "id": "old-package-name",
       "files": "code",
       "severity": "error",
-      "pattern": "from\\s+[\"']@base-ui-components/react",
+      "pattern": "\\b(?:from|import|require)\\s*\\(?\\s*[\"']@base-ui-components/react",
       "message": "The package was renamed; the old name gets no releases",
       "fix": "Import from @base-ui/react/<component> and install @base-ui/react",
       "reference": "references/shadcn-base-ui/releases.md"
@@ -25,25 +25,17 @@
       "files": "code",
       "severity": "error",
       "pattern": "\\basChild\\b",
+      "in": "code",
       "message": "asChild is the Radix composition API; Base UI ignores it",
       "fix": "Pass the element to the render prop: <Dialog.Trigger render={<Button />}>",
-      "reference": "references/shadcn-base-ui/composition.md"
-    },
-    {
-      "id": "button-render-link",
-      "files": "code",
-      "severity": "error",
-      "pattern": "<(Button|ButtonPrimitive|[A-Z]\\w*\\.Trigger)\\b[^>]*render=\\{\\s*<(a|Link)\\b",
-      "message": "Base UI sets role=\"button\" on the rendered element, so the link is announced as a button",
-      "fix": "Render a plain <a> (or the router link) with the button styles, as ButtonLink in templates/shadcn-base-ui/button/Button.tsx",
       "reference": "references/shadcn-base-ui/composition.md"
     },
     {
       "id": "state-attribute",
       "files": "code",
       "severity": "error",
-      "pattern": "data-\\[state=|data-state=",
-      "message": "data-state is a Radix attribute; Base UI never sets it",
+      "pattern": "data-\\[state=[\"']?(?:open|closed|checked|unchecked|indeterminate|on|off|active|inactive|delayed-open|instant-open)\\b|data-state[\"']?\\s*[=:]\\s*\\\\?[\"']?(?:open|closed|checked|unchecked|indeterminate|on|off|active|inactive|delayed-open|instant-open)\\b",
+      "message": "A value of the Radix attribute data-state; Base UI never sets it",
       "fix": "Select the Base UI attribute of the part: [data-open], [data-checked], [data-highlighted], [data-popup-open]",
       "reference": "references/shadcn-base-ui/styling.md"
     },
@@ -51,7 +43,7 @@
       "id": "utility-class-helper",
       "files": "code",
       "severity": "error",
-      "pattern": "from\\s+[\"'](class-variance-authority|tailwind-merge|tailwind-variants)[\"']|\\bcva\\s*\\(",
+      "pattern": "\\b(?:from|import|require)\\s*\\(?\\s*[\"'](?:class-variance-authority|tailwind-merge|tailwind-variants)[\"']|\\bcva\\s*\\(",
       "message": "A helper for utility-class strings; variants are data attributes selected by a CSS Module here",
       "fix": "Set data-variant and data-size on the part and write one block per value in the module",
       "reference": "references/shadcn-base-ui/component-anatomy.md"
@@ -67,27 +59,31 @@
     },
     {
       "id": "utility-classes",
+      "perFile": true,
       "files": "code",
       "severity": "error",
-      "pattern": "class(Name)?=\\{?[\"'`][^\"'`]*\\b(flex|grid|items-(center|start|end)|justify-\\w+|gap-\\d|p[xytblr]?-\\d|m[xytblr]?-\\d|text-(xs|sm|base|lg|xl)|bg-\\w+|rounded(-\\w+)?|w-\\d|h-\\d|size-\\d)\\b[^\"'`]*\\b(flex|grid|items-(center|start|end)|justify-\\w+|gap-\\d|p[xytblr]?-\\d|m[xytblr]?-\\d|text-(xs|sm|base|lg|xl)|bg-\\w+|rounded(-\\w+)?|w-\\d|h-\\d|size-\\d)\\b",
+      "pattern": "(?:[\\w@&*>~.:/()=-]+:|\\[[^\\]\\s]*\\]:)*[!-]?(?:(?:inline-)?(?:flex|grid|block)|hidden|absolute|relative|fixed|sticky|border|rounded|truncate|underline|uppercase|grow|shrink|transition|(?:items|self|content|justify|place-(?:items|content))-(?:start|center|end|between|around|evenly|stretch|baseline)|flex-(?:row|col|wrap|nowrap|auto|none|1)|grid-cols-\\S+|(?:col|row)-span-\\S+|(?:gap|space|gap-x|gap-y|space-x|space-y|[pm][xytrblse]?|[wh]|size|(?:min|max)-[wh]|inset|inset-[xy]|top|right|bottom|left|start|end|z|opacity|duration|leading|border|ring|outline|shrink|grow)-(?:\\d+(?:\\.\\d+)?(?:/\\d+)?|px|auto|full|screen|fit|none|\\[\\S+\\])|text-(?:xs|sm|base|lg|xl|\\dxl|left|center|right|muted-foreground|foreground)|font-(?:normal|medium|semibold|bold|mono|sans)|bg-\\w[\\w/-]*|rounded-(?:xs|sm|md|lg|xl|\\dxl|full|none)|shadow-(?:xs|sm|md|lg|xl|\\dxl|none)|overflow-(?:hidden|auto|scroll)|transition-\\w+|cursor-(?:pointer|default)|select-none|pointer-events-none)!?$",
+      "in": "classes",
       "message": "Utility-class strings in className; styles belong in the component's CSS Module",
       "fix": "Move the declarations into a class of the module and use styles.<name>",
       "reference": "references/shadcn-base-ui/styling.md"
     },
     {
       "id": "animation-utility",
+      "perFile": true,
       "files": "code",
       "severity": "error",
-      "pattern": "\\b(animate-in|animate-out|fade-in-0|fade-out-0|zoom-in-95|zoom-out-95|slide-in-from-\\w+)\\b",
+      "pattern": "(?<![\\w-])(?:animate-in|animate-out|fade-in-0|fade-out-0|zoom-in-95|zoom-out-95|slide-in-from-\\w+)(?![\\w])",
       "message": "Animation utility classes from generated code; Base UI animates through its transition attributes",
       "fix": "Write a transition on the part and the closed values under [data-starting-style] and [data-ending-style]",
       "reference": "references/shadcn-base-ui/animation.md"
     },
     {
       "id": "css-framework-at-rule",
+      "perFile": true,
       "files": "css",
       "severity": "error",
-      "pattern": "@(apply|tailwind|theme|custom-variant|utility|plugin|source)\\b|@import\\s+[\"'](tailwindcss|tw-animate-css|shadcn/tailwind\\.css)",
+      "pattern": "@(?:apply|tailwind|theme|custom-variant|variant|utility|plugin|source|reference|config)\\b|@import\\s+(?:url\\(\\s*)?[\"']?(?:tailwindcss|tw-animate-css|shadcn/tailwind\\.css)",
       "message": "An at-rule of a utility-class framework in plain CSS",
       "fix": "Write plain declarations over var(--token); define tokens in the global tokens file",
       "reference": "references/shadcn-base-ui/tokens-and-themes.md"
@@ -96,7 +92,7 @@
       "id": "radix-variable",
       "files": "css",
       "severity": "error",
-      "pattern": "--radix-[\\w-]+|\\[data-state",
+      "pattern": "--radix-[\\w-]+|\\[\\s*data-state\\s*[~|^$*]?=\\s*[\"']?(?:open|closed|checked|unchecked|indeterminate|on|off|active|inactive|delayed-open|instant-open)\\b",
       "message": "A Radix CSS variable or attribute; Base UI never sets it",
       "fix": "Use the Base UI variable of the part (--accordion-panel-height, --transform-origin) or its data attribute",
       "reference": "references/shadcn-base-ui/styling.md"
@@ -105,7 +101,8 @@
       "id": "literal-colour",
       "files": "module",
       "severity": "warning",
-      "pattern": "(?<!var\\([^)]*)(#[0-9a-fA-F]{3,8}\\b|\\b(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\\()",
+      "pattern": "(?<!var\\([^);{}]*)(?:#[0-9a-f]{3,8}\\b|\\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\\((?!\\s*from\\s+var\\())(?=[^{};]*(?:[;}]|$))|(?<=(?:color|background|border[\\w-]*|outline|fill|stroke|shadow)\\s*:(?:[^;{}()]*[\\s,])?)(?:white|black|red|green|blue|yellow|orange|purple|pink|gr[ae]y|silver|maroon|navy|teal|olive|lime|aqua|cyan|magenta|brown|gold|tomato|crimson|indigo|violet)(?![\\w-])(?=[^{};]*(?:[;}]|$))",
+      "in": "code",
       "message": "A literal colour in a component module; a theme or dark mode cannot change it",
       "fix": "Use a semantic token, var(--border), or a component token that defaults to one",
       "reference": "references/shadcn-base-ui/tokens-and-themes.md"
@@ -114,7 +111,8 @@
       "id": "theme-block-in-module",
       "files": "module",
       "severity": "warning",
-      "pattern": "(:root|:global\\(\\.dark\\)|prefers-color-scheme)",
+      "pattern": ":root|:global\\s*\\(?\\s*\\.dark\\b|prefers-color-scheme",
+      "in": "code",
       "message": "Theme or dark-mode rules inside a component module; tokens switch themes in one place",
       "fix": "Give the token its light and dark value in one light-dark() in the token file of the topic css and read it with var()",
       "reference": "references/css/tokens.md"
@@ -123,7 +121,8 @@
       "id": "important",
       "files": "module",
       "severity": "warning",
-      "pattern": "!important",
+      "pattern": "!\\s*important",
+      "in": "code",
       "message": "!important in a component module hides a layer or specificity problem",
       "fix": "Put the rule in @layer components and the reset in an earlier layer",
       "reference": "references/shadcn-base-ui/styling.md"
@@ -132,7 +131,8 @@
       "id": "high-z-index",
       "files": "module",
       "severity": "warning",
-      "pattern": "z-index:\\s*\\d{3,}",
+      "pattern": "z-index\\s*:\\s*\\d{3,}",
+      "in": "code",
       "message": "A large z-index on a component; portaled popups are already on top when the app root has isolation: isolate",
       "fix": "Drop it, and set isolation: isolate on the app root in the global stylesheet",
       "reference": "references/shadcn-base-ui/overlays.md"
@@ -143,8 +143,14 @@
       "name": "tailwindcss",
       "reason": "Utility-class framework; styles are plain CSS and CSS Modules over tokens"
     },
-    { "name": "@tailwindcss/vite", "reason": "Utility-class framework plugin" },
-    { "name": "@tailwindcss/postcss", "reason": "Utility-class framework plugin" },
+    {
+      "name": "@tailwindcss/vite",
+      "reason": "Utility-class framework plugin"
+    },
+    {
+      "name": "@tailwindcss/postcss",
+      "reason": "Utility-class framework plugin"
+    },
     {
       "name": "tw-animate-css",
       "reason": "Animation utilities; Base UI animates through transition attributes and plain CSS"
@@ -154,13 +160,26 @@
       "reason": "Merges utility classes; withClass joins module classes"
     },
     {
+      "name": "tailwind-variants",
+      "reason": "Builds utility-class strings for variants; variants are data attributes here"
+    },
+    {
       "name": "class-variance-authority",
       "reason": "Builds utility-class strings for variants; variants are data attributes here"
     },
-    { "name": "radix-ui", "reason": "A second primitive library next to Base UI" },
-    { "name": "@base-ui-components/react", "reason": "The old name of @base-ui/react" }
+    {
+      "name": "radix-ui",
+      "reason": "A second primitive library next to Base UI"
+    },
+    {
+      "name": "@base-ui-components/react",
+      "reason": "The old name of @base-ui/react"
+    }
   ],
   "packagePrefixes": [
-    { "prefix": "@radix-ui/", "reason": "A second primitive library next to Base UI" }
+    {
+      "prefix": "@radix-ui/",
+      "reason": "A second primitive library next to Base UI"
+    }
   ]
 }

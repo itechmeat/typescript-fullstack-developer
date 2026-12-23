@@ -160,7 +160,8 @@ define: { __APP_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "dev") }
 | `build.minify: "esbuild"` | the default `"oxc"` |
 
 The old names still work as deprecated aliases, except the object form of
-`manualChunks`, which fails the build. `assets/vite/audit-rules.json`
+`manualChunks`, which fails the build, and `build.minify: "esbuild"`, which
+fails unless `esbuild` is installed. `assets/vite/audit-rules.json`
 holds the full list and `scripts/vite/vite-audit.ts` finds them.
 Upgrading is in [upgrading.md](upgrading.md).
 

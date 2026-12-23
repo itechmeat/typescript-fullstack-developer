@@ -65,10 +65,20 @@ export function browserInstallEnvironment(): InstallEnvironment {
       navigator.standalone === true,
     now: () => Date.now(),
     readDismissedAt: () => {
-      const value = Number(localStorage.getItem(DISMISSED_KEY));
-      return Number.isFinite(value) && value > 0 ? value : null;
+      try {
+        const value = Number(localStorage.getItem(DISMISSED_KEY));
+        return Number.isFinite(value) && value > 0 ? value : null;
+      } catch {
+        return null; // Storage is blocked: no dismissal is known.
+      }
     },
-    writeDismissedAt: (time) => localStorage.setItem(DISMISSED_KEY, String(time)),
+    writeDismissedAt: (time) => {
+      try {
+        localStorage.setItem(DISMISSED_KEY, String(time));
+      } catch {
+        // Storage is blocked or full: the dismissal holds until the next event.
+      }
+    },
     listen: ({ onPrompt, onInstalled }) => {
       const prompt = (event: BeforeInstallPromptEvent) => {
         event.preventDefault();
@@ -94,7 +104,8 @@ export function createInstallPrompt(env: InstallEnvironment): InstallPrompt {
 
   const recentlyDismissed = () => {
     const at = env.readDismissedAt();
-    return at !== null && env.now() - at < DISMISS_DAYS * DAY_MS;
+    // A time in the future comes from a clock that was wrong.
+    return at !== null && at <= env.now() && env.now() - at < DISMISS_DAYS * DAY_MS;
   };
 
   const compute = (): InstallOffer => {
@@ -134,11 +145,14 @@ export function createInstallPrompt(env: InstallEnvironment): InstallPrompt {
       const event = deferred;
       if (event === null) return "unavailable";
       deferred = null; // prompt() works once per event
-      await event.prompt();
-      const { outcome } = await event.userChoice;
-      if (outcome === "dismissed") env.writeDismissedAt(env.now());
-      refresh();
-      return outcome;
+      try {
+        await event.prompt();
+        const { outcome } = await event.userChoice;
+        if (outcome === "dismissed") env.writeDismissedAt(env.now());
+        return outcome;
+      } finally {
+        refresh();
+      }
     },
     dismiss: () => {
       env.writeDismissedAt(env.now());

@@ -34,6 +34,8 @@ import { Database } from "bun:sqlite";
 
 const db = new Database("app.db", { strict: true });
 db.run("PRAGMA journal_mode = WAL;");
+db.run("PRAGMA foreign_keys = ON;");
+db.run("PRAGMA busy_timeout = 5000;");
 const byId = db.query("SELECT id, name FROM users WHERE id = $id");
 const user = byId.get({ id: 1 }); // the row, or null
 ```
@@ -41,7 +43,10 @@ const user = byId.get({ id: 1 }); // the row, or null
 1. **Open with `strict: true`.** Without it a misspelled named parameter
    binds `NULL` silently; with it the call throws `Missing parameter`.
 2. **Turn on WAL** for any file database that is read while written:
-   `PRAGMA journal_mode = WAL;` at startup.
+   `PRAGMA journal_mode = WAL;` at startup. **Foreign keys and the wait for a
+   lock are off in every new connection**: set `foreign_keys` and
+   `busy_timeout` each time you open one. The reasons and the other settings
+   are in [sqlite.md](../database/sqlite.md).
 3. `db.query(sql)` caches the statement by its text (20 entries);
    `db.prepare(sql)` returns a new one each time. Use `prepare` for one-off
    dynamic SQL.
@@ -136,7 +141,10 @@ const cached = await redis.get("session:1"); // string or null
 3. Commands are methods (`get`, `set`, `del`, `incr`, `expire`, `hget`,
    `hmset`); `exists` returns a boolean. Anything else goes through
    `redis.send("LPUSH", ["list", "a"])`. An `undefined` argument throws.
-4. Transactions need `send("MULTI", [])` ... `send("EXEC", [])`.
+4. Transactions need `send("MULTI", [])` ... `send("EXEC", [])` on a
+   connection of their own (`await redis.duplicate()`), one at a time: on a
+   shared client the commands of other requests join the transaction and get
+   `"QUEUED"` as their answer.
 5. **A client that subscribed can only run subscription commands.** Use
    `const sub = await redis.duplicate()` for subscriptions. Pub/sub is
    marked experimental; it resubscribes after a reconnect by itself.

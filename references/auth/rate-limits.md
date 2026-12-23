@@ -1,7 +1,7 @@
 # Limits on guessing
 
 Read this when an endpoint can be tried many times: sign-in, codes, reset,
-invitations. Numbers and behaviour were run on Better Auth 1.7.31.
+invitations. Numbers and behaviour were run on Better Auth 1.7.32.
 
 ## Contents
 
@@ -31,6 +31,7 @@ It counts by the address of the client and the path, in a window.
 | --- | --- | --- |
 | `/sign-in*`, `/sign-up*`, `/change-password*`, `/change-email*` | 3 in 10 seconds | Sign-in and sign-up by email: 5 in a minute |
 | `/request-password-reset`, `/send-verification-email` | 3 in a minute | 3 in 5 minutes |
+| `/two-factor/*` | 3 in 10 seconds, set by the plugin | The same |
 | Everything else | 100 in 10 seconds | The same |
 
 1. **It is off unless `NODE_ENV` is `production`** (checked). A server that
@@ -84,7 +85,8 @@ is out. So:
    delay that grows for that account and never lasts longer than minutes.
    The other ways in, a passkey and a session that exists, keep working.
 3. The code of the second factor has its own end: after 5 wrong ones the
-   attempt is over and the password is asked again (checked).
+   attempt is over and the password is asked again. After 10 in a row the codes
+   of the account are refused for 15 minutes (checked).
 4. A puzzle (CAPTCHA) only after a sign of attack, never on each sign-in.
 5. Tell the owner about a success that looks unusual, not about each
    failure.

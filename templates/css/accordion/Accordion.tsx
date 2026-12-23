@@ -6,7 +6,7 @@
  * SUBJECT: the item shape and the content markup.
  * Reading: references/css/native-elements.md
  */
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import styles from "./accordion.module.css";
@@ -27,6 +27,8 @@ export interface AccordionProps {
 
 export function Accordion({ items, defaultOpenId, exclusive = true }: AccordionProps) {
   const name = useId();
+  // `open` follows a changed prop and would undo what the reader opened.
+  const [initialOpenId] = useState(defaultOpenId);
   return (
     <div className={styles.root} data-slot="accordion">
       {items.map((item) => (
@@ -34,7 +36,7 @@ export function Accordion({ items, defaultOpenId, exclusive = true }: AccordionP
           key={item.id}
           className={styles.item}
           name={exclusive ? name : undefined}
-          open={item.id === defaultOpenId}
+          open={item.id === initialOpenId}
         >
           <summary className={styles.summary}>{item.summary}</summary>
           <div className={styles.content}>{item.content}</div>

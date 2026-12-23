@@ -19,18 +19,18 @@
  *      (exit 1).
  *   3. A kit that stops to ask whether a column or table was renamed is
  *      drift too (exit 1). Without a terminal drizzle-kit 0.31 prints an
- *      error and exits 0 without writing a file; this script does not take
- *      that exit code for a pass.
- *   4. Anything else the kit prints (a broken configuration, a schema that
+ *      error and exits 0 without writing a file, and 1.0 asks for hints.
+ *   4. The exit code of 0.31 is 0 after an error too: only the last line of
+ *      its output, with no error beside it, is an answer. Anything else (a broken configuration, a schema that
  *      does not load) is an input error (exit 2), never a pass.
  *
  * Exit codes:
  *   0  the migrations hold the schema
  *   1  drift: a migration is missing, or the kit needs a decision
- *   2  input error: no configuration, no drizzle-kit in the project, no
- *      migration folder, or the kit failed
+ *   2  input error: no configuration, no drizzle-kit in the project or a
+ *      folder above it, no migration folder, or the kit failed
  *
- * Needs Bun and drizzle-kit installed in the project. It changes nothing in
+ * Needs Bun and drizzle-kit installed in the project or its workspace. It changes nothing in
  * the project; the temporary folder is removed.
  */
 
@@ -46,7 +46,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const USAGE = `Usage: bun schema-drift.ts [options]
 
@@ -102,6 +102,16 @@ function listFiles(dir: string): Set<string> {
   return found;
 }
 
+/** The kit of the project: a workspace may hold it in a folder above. */
+function findKit(root: string): string {
+  for (let folder = root; ; folder = dirname(folder)) {
+    const kit = join(folder, "node_modules/.bin/drizzle-kit");
+    if (existsSync(kit)) return kit;
+    if (folder === dirname(folder))
+      throw new InputError(`drizzle-kit is not installed in ${root} or a folder above it`);
+  }
+}
+
 interface Result {
   readonly drift: boolean;
   readonly reason: string;
@@ -112,8 +122,7 @@ async function check(root: string, configPath: string): Promise<Result> {
   if (!existsSync(root) || !statSync(root).isDirectory())
     throw new InputError(`not a folder: ${root}`);
   if (!existsSync(configPath)) throw new InputError(`no kit configuration: ${configPath}`);
-  const kit = join(root, "node_modules/.bin/drizzle-kit");
-  if (!existsSync(kit)) throw new InputError(`drizzle-kit is not installed in ${root}`);
+  const kit = findKit(root);
 
   let loaded: unknown;
   try {
@@ -161,14 +170,15 @@ async function check(root: string, configPath: string): Promise<Result> {
         reason: "the schema has changes that no migration holds",
         sql: added.map((file) => ({ file, text: readFileSync(join(copy, file), "utf8") })),
       };
-    if (/Interactive prompts require a TTY|created or renamed/i.test(output))
+    if (/Interactive prompts require a TTY|created or renamed|^missing_hints:/im.test(output))
       return {
         drift: true,
         reason:
           "the kit must ask whether a table or column was renamed or created: run `drizzle-kit generate` in a terminal, or split the change into add, copy, drop",
         sql: [],
       };
-    if (/No schema changes/i.test(output))
+    const failed = run.status !== 0 || /^\s+at \S/m.test(run.stderr);
+    if (!failed && /^No schema changes/i.test(run.stdout.trim().split("\n").at(-1) ?? ""))
       return { drift: false, reason: "the migrations hold the schema", sql: [] };
     throw new InputError(
       `drizzle-kit generate did not finish (exit ${String(run.status)}):\n${output.trim()}`,

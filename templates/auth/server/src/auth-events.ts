@@ -49,6 +49,7 @@ export const authEvents =
  * The option `logger` of Better Auth. The library calls a wrong password an
  * error; ours is a line with a thrown error in it. Of the other arguments
  * nothing is written: a failed callback of a provider passes its `state`.
+ * The error can hold it too, in `details`: `console` prints that.
  */
 export const libraryLogger = (log: AuthLog): NonNullable<BetterAuthOptions["logger"]> => ({
   level: "warn",

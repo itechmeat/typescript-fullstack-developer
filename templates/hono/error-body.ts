@@ -6,18 +6,20 @@
  *
  * The shape is `{ error: { code, message, details? } }`. A detail names one
  * problem of the input: where (a JSON Pointer), what (the code of the
- * issue) and a text. The input itself is never in it.
+ * issue) and a text. No value of the input is in it. The name of a key is, in
+ * the pointer, which is cut to MAX_POINTER characters.
  *
  * It imports nothing, so a schema library or a framework is no reason for a
  * second shape. Keep the shape stable: it is a public contract.
  *
- * How to adapt: edit the SUBJECT block (the bound).
+ * How to adapt: edit the SUBJECT block (the bounds).
  *
  * Reading: references/hono/errors.md, references/zod/errors.md
  */
 
-// SUBJECT: a body has a bounded size even for an input with thousands of issues.
+// SUBJECT: a body has a bounded size even for thousands of issues or a key of a megabyte.
 export const MAX_DETAILS = 50;
+export const MAX_POINTER = 200;
 
 export interface ErrorDetail {
   /** JSON Pointer (RFC 6901) to the value: "" is the root, "/items/0/name" a field. */
@@ -56,7 +58,10 @@ const segment = (key: PropertyKey): string =>
   String(key).replaceAll("~", "~0").replaceAll("/", "~1");
 
 export function toPointer(path: NonNullable<SchemaIssue["path"]>): string {
-  return path.map((step) => `/${segment(typeof step === "object" ? step.key : step)}`).join("");
+  return path
+    .map((step) => `/${segment(typeof step === "object" ? step.key : step)}`)
+    .join("")
+    .slice(0, MAX_POINTER);
 }
 
 /** One detail per issue; an issue about unknown keys becomes one detail per key, at that key. */

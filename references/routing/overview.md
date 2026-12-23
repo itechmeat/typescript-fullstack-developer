@@ -45,7 +45,9 @@ Vite 8.4.5, Zod 4.6.7, Vitest 5.1.2 and TypeScript 7.1.2.
    path, `params` and `search`. A cast, a built string or a plain `<a>`
    removes the check, and the broken link is found by a user.
 3. **Search params are input from outside.** Every route that reads one has
-   a schema in `validateSearch`, and each field falls back to a default.
+   a schema in `validateSearch`, and each field falls back to a default. This is
+   the one input where a bad value is no error: it only says what a page shows,
+   and an old link must still open.
 4. **A guard is `throw redirect()` in `beforeLoad`.** In a component the
    private requests have been sent already. `redirect()` without `throw`
    does nothing.

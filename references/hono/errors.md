@@ -45,11 +45,12 @@ schema. It imports nothing, so any server can use it.
    mark the field.
 4. **The list is capped** (50). A hostile array of 10,000 bad items must not
    produce a body of 10,000 entries. The message then says how many there
-   are, so nobody takes the list for complete.
+   are, so nobody takes the list for complete. A pointer is cut at 200
+   characters, because it can hold the name of an unknown key.
 5. **One status for every refused input: 400.** `invalid_input` when the
    schema failed, `bad_request` when the body is not JSON. A choice between
    400 and 422 gives clients a second branch without new information.
-6. **The input is not in the body**, not even the rejected value.
+6. **No value of the input is in the body**, not even the rejected one.
 
 ### Codes a client acts on
 
@@ -60,6 +61,7 @@ for the whole project; add yours here before a client reads it.
 | --- | --- | --- | --- |
 | 401 | `unauthorized` | Nobody is signed in | Asks for a sign-in; a stored write waits |
 | 403 | `forbidden` | The user has no right to this | Shows it, never repeats it |
+| 403 | `invalid_origin` | The request does not come from a page of this site | Shows it, never repeats it |
 | 403 | `other_user` | The session is not of the user the request names (`X-Expected-User`) | Keeps the write for its owner |
 | 403 | `two_factor_required` | The right is there, the evidence of the session is not | Offers a new sign-in |
 | 403 | `session_not_fresh` | The sign-in is too old for this step | Offers a new sign-in |
@@ -93,13 +95,12 @@ Hono 5 a thrown non-`Error` (a string, a plain object) also reaches
    Never put `err.message` of an unknown error in the response: it may hold
    a query, a path or a secret.
 3. **Build the response on `c`** (`c.json(body, status)`), not with
-   `err.getResponse()`: `getResponse()` creates a new response without the
-   headers already set on the context (checked: the request id and CORS
-   headers are gone).
+   `err.getResponse()`: that response has another shape and can lose headers
+   already set on the context (checked: with `requestId()` alone the id is
+   gone, after `cors()` it is kept).
 4. Without `onError`, Hono answers an unknown error with a plain-text
    `Internal Server Error` 500 and prints the error to the console, and an
-   `HTTPException` with its message as the body and no `Content-Type`
-   (checked).
+   `HTTPException` with its message as a plain-text body (checked).
 
 ## `HTTPException`
 
@@ -142,7 +143,7 @@ Hono 5 a thrown non-`Error` (a string, a plain object) also reaches
 ## 405 Method Not Allowed
 
 Hono answers a known path with a wrong method with 404 (checked). Register
-`methodNotAllowed({ app })` from `hono/method-not-allowed` right after
+`methodNotAllowed({ app })` from `hono/method-not-allowed` (in Hono 5 and the last 4.x releases; an older one has no such import) right after
 `requestId()` ([context-and-middleware.md](context-and-middleware.md)), with
 `onMethodNotAllowed` returning the error shape and the `Allow` header:
 
@@ -165,8 +166,9 @@ lists `HEAD` for every `GET` route (checked: `GET, HEAD, POST`).
 ## Errors that never reach `onError`
 
 1. **An error inside a streaming callback** (`stream`, `streamText`,
-   `streamSSE`): the status line is already sent. Pass the third argument
-   of the helper to log it and write a last event. See
+   `streamSSE`): the status line is already sent. In `streamSSE` catch inside
+   the callback: its third argument sends `error.message` to the browser. In
+   `stream` and `streamText` the third argument logs it. See
    [streaming-and-websockets.md](streaming-and-websockets.md).
 2. **An error in a WebSocket event handler** goes to its `onError` event,
    or is thrown if there is none.
@@ -185,8 +187,9 @@ lists `HEAD` for every `GET` route (checked: `GET, HEAD, POST`).
    method and path. Expected errors (400, 401, 404) are not bugs; count them
    instead of printing a stack per request.
 2. An abort caused by the request signal (a time budget or a client that
-   left) arrives as a `DOMException` named `TimeoutError` or `AbortError`;
-   answer it as 504 without logging it as a bug.
+   left) arrives as an error named `TimeoutError` or `AbortError`, from Node
+   APIs not as a `DOMException` (checked). Answer it as 504 without logging it,
+   but only when the signal has fired: any other abort is a bug.
 
 ## Errors and fixes
 
@@ -195,6 +198,6 @@ lists `HEAD` for every `GET` route (checked: `GET, HEAD, POST`).
 | Some errors are plain text | An `HTTPException` reached a missing or partial `onError` | Map `HTTPException` in `onError` |
 | Errors of one module have another shape | That module registers its own `onError` | Remove it; one handler on the top-level app |
 | The custom 404 never appears | `notFound` registered on a sub-app | Register on the top-level app |
-| CORS or request-id headers missing on errors | `onError` returns `err.getResponse()` | Build the response with `c.json()` |
+| The request id is missing on errors | `onError` returns `err.getResponse()` | Build the response with `c.json()` |
 | `timeout()` gives 500 instead of 504 | `onError` treats every non-API error as 500 | Map `HTTPException` by its status |
 | The client types the 404 body as `unknown` | `c.notFound()` in a handler | Throw the API 404 or `c.json(body, 404)` |

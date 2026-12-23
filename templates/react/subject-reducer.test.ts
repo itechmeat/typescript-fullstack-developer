@@ -38,6 +38,11 @@ describe("subjectReducer", () => {
     expect(next).toBe(withTwo);
   });
 
+  test("a selection points at the chosen item", () => {
+    const next = subjectReducer(withTwo, { type: "selected", id: "b" });
+    expect(selectedSubject(next)).toEqual({ id: "b", name: "Beta" });
+  });
+
   test("never changes the previous state", () => {
     const before = structuredClone(withTwo);
     subjectReducer(withTwo, { type: "removed", id: "b" });

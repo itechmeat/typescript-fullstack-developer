@@ -27,7 +27,8 @@ A failing check is information. Use it in this order:
    - the statement (it says more than the owner meant);
    - the check (the generator built an input outside the contract, the
      model allows an impossible step, the adapter is wrong).
-3. **Keep the counterexample** as a named example test or a saved trace.
+3. **Keep the counterexample** in the `examples` of its law, as a named
+   example test when no law covers it, or as a saved trace.
 4. **Fix what was wrong.** Only that.
 
 Never do these to get a pass:
@@ -97,13 +98,15 @@ Exit code 0: no candidate. 1: candidates listed. 2: input error.
 
 What it finds: deleted tests, models, check lists, traces and invariant
 pages; removed or redirected model checks and lowered bounds; skipped
-tests; new preconditions; lowered run counts; fewer assertions; removed
-invariant lines; new casts to `any` and `@ts-ignore`; removed
-`@ts-expect-error` controls; strict compiler options turned off.
+tests, `only` included; new preconditions; lowered run counts; fewer tests
+or assertions; removed invariant lines; new casts to `any` and
+`@ts-ignore`, in tests too; removed `@ts-expect-error` controls; strict
+compiler options turned off. It reads new and untracked files as well.
 
 What it cannot find: a narrower generator, a loosened assertion, a model
-that was made to allow less, an adapter that hides a difference. Those are
-found by reading the diff with the table above.
+that was made to allow less, an adapter that hides a difference, a run count
+or a skip that a file takes from another one. Those are found by reading the
+diff with the table above.
 
 A candidate is a question. Answer each one: either undo the change or
 record the decision.
@@ -131,8 +134,8 @@ conformance. Before deleting:
 1. Name the check that implies the example.
 2. Show it: put the mistake that the example guarded into the code and see
    the stronger check fail.
-3. Keep examples that document the contract for a reader, and every
-   example that was once a counterexample.
+3. Keep examples that document the contract for a reader. An example that
+   was once a counterexample moves into the `examples` of the law.
 
 ## Review checklist
 
@@ -158,7 +161,7 @@ One job per kind of check, each blocking:
 | Types | `bun run typecheck` | Includes type tests and `@ts-expect-error` controls; what the script holds: `references/typescript/compiler-config.md` |
 | Tests | `bun run test` | Laws, examples, command sequences, scheduler properties, trace replay |
 | Models | `verify-models.ts` | Needs Java. Exit code 1 or 2 fails the job |
-| Traces | `verify-models.ts --save-traces`, then `git diff --exit-code` on the traces | Fails when a committed trace is stale |
+| Traces | `verify-models.ts --save-traces`, then `git add -N` and `git diff --exit-code` on the traces | Fails when a trace is stale or was never committed |
 | Weakening | `weakening-scan.ts --base <target branch>` | Exit code 1 asks for a recorded decision; make it a required review, not an automatic failure, where decisions live in the pull request text |
 
 Keep the model job fast by keeping the worlds small. When it grows past a

@@ -13,8 +13,8 @@
  * - a class instance is replaced by its name. A whole request, response or
  *   database client never reaches the log.
  *
- * It never throws: a cycle, a getter that throws, a BigInt and a very large
- * value all become something printable. The laws are in redact.test.ts.
+ * It never throws: a cycle, a getter or a proxy that throws, a BigInt and a
+ * very large value all become something printable. The laws are in redact.test.ts.
  *
  * This is the second wall. The first is not to pass secrets to the logger at
  * all: a password in the middle of a sentence has no shape to recognize.
@@ -72,11 +72,16 @@ const REDACTED = "[redacted]";
 
 /** Text that is a secret by its shape. Every repetition is bounded or cannot overlap the next part. */
 const SECRET_TEXT: readonly (readonly [RegExp, string])[] = [
-  [/-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[^-]*/g, REDACTED],
+  // Up to its end, or to the end of the text: the body may hold headers with a hyphen.
+  [
+    /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----[^]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/g,
+    REDACTED,
+  ],
   [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, `$1 ${REDACTED}`],
   [/\beyJ[\w-]{8,}(?:\.[\w-]*){0,4}/g, REDACTED],
-  // The password in `postgres://user:password@host`.
-  [/(:\/\/[^\s:/?#@]{0,256}:)[^\s@/]{1,256}@/g, `$1${REDACTED}@`],
+  // The password in `postgres://user:password@host`, up to the last `@`: one that nobody
+  // encoded may hold `@` and `/`. `:3000/` is a port.
+  [/(:\/\/[^\s:/?#@]{0,256}:)(?!\d{1,5}[/?#])\S{1,256}@/g, `$1${REDACTED}@`],
   // A secret in an address: `?token=...`, `&code=...`.
   [
     /([?&#](?:[\w-]{0,32}(?:token|secret|password|signature|key)|code|sig|otp)=)[^&\s"'#]+/gi,
@@ -167,6 +172,15 @@ function copy(value: unknown, path: readonly object[]): LogValue | undefined {
   if (typeof value !== "object") return undefined;
   if (path.includes(value)) return "[circular]";
   if (path.length >= MAX_DEPTH) return "[too deep]";
+  try {
+    return copyInside(value, path);
+  } catch {
+    // A proxy may refuse every question about it.
+    return "[unreadable]";
+  }
+}
+
+function copyInside(value: object, path: readonly object[]): LogValue {
   const inside = [...path, value];
   if (Array.isArray(value)) {
     const items = value.slice(0, MAX_ITEMS).map((item: unknown) => copy(item, inside) ?? null);

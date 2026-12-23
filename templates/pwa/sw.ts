@@ -10,8 +10,8 @@
  *   paths, so the app starts offline and deep links work.
  * - Caches public images cache-first with a limit; never caches API data.
  * - Waits: a new version activates only when the page asks for it
- *   (message SKIP_WAITING after the user accepts the update prompt), so an
- *   open tab never runs old code against new files.
+ *   (message SKIP_WAITING after the user accepts the update prompt), so no
+ *   tab runs old code against new files before the user has agreed.
  * - Shows a notification for every push, opens the app on click.
  * - Flushes the outbox of the signed-in user on a Background Sync event
  *   where one exists.
@@ -125,7 +125,8 @@ self.addEventListener("notificationclick", (event) => {
   const target = new URL(path, self.location.origin).href;
   event.waitUntil(
     (async () => {
-      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      // Only windows this worker controls: `navigate` rejects for any other.
+      const windows = await self.clients.matchAll({ type: "window" });
       const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
       if (open === undefined) {
         await self.clients.openWindow(target);

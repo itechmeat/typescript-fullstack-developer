@@ -2,7 +2,7 @@
 
 Read this when deciding between a cookie and a token, setting a cookie,
 choosing how long a session lives, or ending sessions. Facts about Better
-Auth were run on 1.7.31 unless a line says "read".
+Auth were run on 1.7.32 unless a line says "read".
 
 ## Contents
 

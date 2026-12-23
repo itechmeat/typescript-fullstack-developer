@@ -90,7 +90,7 @@ cannot be used, and say why.
 
 | Decision | Default | Reason |
 | --- | --- | --- |
-| Rendering | Client-rendered single-page app built by Vite, `createRoot` | No server runtime for the UI; the API is a separate service |
+| Rendering | Client-rendered single-page app built by Vite, `createRoot` | No server runtime for the UI; the API is a separate service. The skill does not cover server-rendered frameworks: there the documentation of the framework goes first |
 | Memoization | React Compiler 1.0.0, pinned to an exact version | It memoizes more precisely than hand-written `useMemo`; see [compiler.md](compiler.md) |
 | Server data | TanStack Query 5 through one `fetchJson` that parses with Zod | Cache, deduplication, cancellation and retries that effects do not give; see [data-fetching.md](data-fetching.md) |
 | Client state | `useState`, then `useReducer`, then context; no store library | Most "global state" is server data, which the query cache already holds |
@@ -129,6 +129,7 @@ copied in one project with `react`, `react-dom`, `@tanstack/react-query`,
 | Template | What it gives |
 | --- | --- |
 | `templates/react/app-root.tsx` | `createRoot` with StrictMode, one QueryClient and the three error callbacks |
+| `templates/react/app-root.browser.test.tsx` | Its test: a caught error is reported once |
 | `templates/react/react-plugins.ts` | The Vite plugins with React Compiler 1.0.0 through `@rolldown/plugin-babel` |
 | `templates/react/oxlintrc.react.json` | The React, hooks and accessibility rules of Oxlint as errors |
 | `templates/react/fetch-json.ts` | One `fetch` wrapper: non-2xx throws `HttpError`, body parsed by a Zod schema, signal passed on |

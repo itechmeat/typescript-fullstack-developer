@@ -125,7 +125,7 @@ that serializer off, because the error is plain data already.
 4. A function that takes a `Log` only for `log.debug` should not take it.
 5. Command line tools print text for a person. `console` is right there. The
    two entry points of the topic `database`, `src/db/migrate.ts` and
-   `src/db/seed.ts`, are declared in both places that refuse `console`: the
+   `src/db/seed.ts`, are declared in both places that look for `console`: the
    override in `oxlintrc.observability.json` and `commandLinePrograms` in
    `assets/observability/scan-rules.json`. For a tool of the project add it to
    the override and pass `--ignore` to `log-scan.ts`.

@@ -29,9 +29,10 @@ authentication are other topics (`hono`, `zod`).
    `sql.unsafe(text, params)` takes constant text with the values in
    `params`; `bun:sqlite`'s `client.query(text)` takes `?` or `$name`
    placeholders, never a template literal with values.
-4. `scripts/database/db-scan.ts` reports `sql.raw()` and `unsafe()` with
-   a built string, and `run`, `query`, `prepare`, `exec` or `execute` with
-   a template literal that has a substitution.
+4. `scripts/database/db-scan.ts` reports `sql.raw()`, `unsafe()`, `run`,
+   `query`, `prepare`, `exec` and `execute` with a string built inside the
+   call. A variable, `.concat()` or `.join()` passed to them is not seen:
+   search for `sql.raw(` and `unsafe(` by hand.
 
 ## Identifiers and sort orders
 
@@ -71,7 +72,9 @@ db.select().from(t).where(sql`${t.name} LIKE ${`%${escapeLike(term)}%`} ESCAPE '
 2. Set the timeouts on the application role ([postgres.md](postgres.md)).
 3. **SQLite: the file is the permission.** The database file, its `-wal`
    and `-shm`, and its backups belong to the service user with mode 600,
-   outside any folder a web server serves. Tools that only read open it
+   outside any folder a web server serves. `VACUUM INTO` gives its copy the
+   umask, not the mode of the database (run): create the target empty with
+   mode 600 first, as `templates/database/migrate.ts` does. Tools that only read open it
    with `readonly: true`.
 
 ## Secrets and what leaves the process

@@ -43,9 +43,9 @@ The working example is `templates/database/subject-repository.ts`.
    neither awaited nor run sends nothing, and nothing reports it.
 2. `.get()` returns `undefined` when no row matches (Drizzle maps the
    `null` of `bun:sqlite`).
-3. `.run()` returns `{ changes, lastInsertRowid }` on `bun:sqlite`. Use
-   `.returning()` to read what was written; Postgres has no
-   `lastInsertRowid`.
+3. `.run()` returns `{ changes, lastInsertRowid }` on `bun:sqlite`, but its
+   type is `void`. Use `.returning()` to read what was written, on every
+   driver.
 4. `db.$count(table, where)` counts without loading rows.
 5. A hot query is prepared once with placeholders:
    `db.select().from(t).where(eq(t.id, sql.placeholder("id"))).prepare()`,
@@ -80,8 +80,8 @@ each account is 51 queries, and on Postgres 51 round trips.
 1. Load the set once: `inArray(accounts.id, ids)`, a join, or a relational
    query with `with`.
 2. Write in one statement: `insert(t).values(rows)`, not an insert per row.
-3. `scripts/database/db-scan.ts` reports a query inside a `for`, `while`,
-   `forEach` or `map` body as `query-in-loop`.
+3. `scripts/database/db-scan.ts` reports a query inside a loop, a
+   `forEach` or a `map` body as `query-in-loop`.
 
 ## Pages by key
 
@@ -110,7 +110,10 @@ db.select().from(invoices)
 3. Ask for `limit + 1` rows: the extra row says whether there is a next
    page, without a count.
 4. The cursor is opaque to clients (encoded sort key and id) and the
-   repository refuses a cursor it cannot decode.
+   repository refuses a cursor it cannot decode. `after.at` is the stored
+   value, not a `Date`: `createdAt.getTime()` on SQLite, where a `Date`
+   throws. On Postgres a `Date` drops the microseconds and pages lose rows
+   (run): give the sort column `precision: 3`, or carry `created_at::text`.
 5. **Not OFFSET.** OFFSET reads and drops every skipped row, so page 1000
    costs a thousand pages, and a row inserted while a client pages shifts
    every later page by one. `db-scan.ts` reports `.offset(` as a warning.
@@ -129,8 +132,10 @@ db.select().from(invoices)
    if absent" whose outcome needs no error parsing (the template's
    `add`).
 3. The `target` must match a unique index or constraint exactly, column
-   for column; a partial unique index also needs its condition as
-   `targetWhere`.
+   for column; a partial unique index also needs its condition: `targetWhere`
+   in `onConflictDoUpdate`, `where` in `onConflictDoNothing`. On SQLite Drizzle
+   0.45.4 writes invalid SQL for that `where` (run): leave the target out, which
+   skips on any unique conflict.
 4. An upsert that should not overwrite a newer row adds a condition:
    `setWhere: sql\`excluded.version > ${t.version}\``.
 
@@ -139,8 +144,8 @@ db.select().from(invoices)
 1. One multi-row insert beats many single ones. The limit is the number of
    parameters of one statement: Bun 1.5.0's SQLite accepts 250000 (its
    build; upstream SQLite's default is 32766), and Postgres fails above
-   65535 with a misleading error (run: 66000 parameters gave "bind message
-   has 464 parameter formats but 0 parameters"). Split by
+   65535, postgres.js 4.3.0 already above 65533 (run: `ERR_POSTGRES_TOO_MANY_PARAMETERS` on `Bun.SQL`, a misleading
+   "bind message has 464 parameter formats" on PGlite). Split by
    `floor(limit / columns)` rows.
 2. On SQLite a long write transaction holds the only write lock: every
    other writer waits, up to `busy_timeout`, then fails. Chunk large
@@ -159,19 +164,23 @@ error. When an error must be mapped, read the driver's error:
 
 | Driver (0.45.4) | What is thrown | Where the code is |
 | --- | --- | --- |
-| `bun:sqlite` | `SQLiteError` from `bun:sqlite`, not wrapped | `error.code`: `SQLITE_CONSTRAINT_UNIQUE`, `_FOREIGNKEY`, `_CHECK`, `_NOTNULL`, `_PRIMARYKEY` |
+| `bun:sqlite` | `SQLiteError` from `bun:sqlite`, not wrapped | `error.code`: `SQLITE_CONSTRAINT_UNIQUE`, `_FOREIGNKEY`, `_CHECK`, `_NOTNULL`, `_PRIMARYKEY`; `_TRIGGER` for a delete that ON DELETE RESTRICT refuses |
 | libSQL | `DrizzleQueryError` | `error.cause.code` `SQLITE_CONSTRAINT`, `error.cause.extendedCode` `SQLITE_CONSTRAINT_PRIMARYKEY` |
 | `Bun.SQL` (Postgres) | `DrizzleQueryError` | `error.cause.errno` is the SQLSTATE (`23505`), `error.cause.code` is `ERR_POSTGRES_SERVER_ERROR`, `error.cause.constraint` the name |
-| PGlite | `DrizzleQueryError` | `error.cause.code` is the SQLSTATE, `error.cause.constraint` the name |
+| PGlite, `pg` | `DrizzleQueryError` | `error.cause.code` is the SQLSTATE, `error.cause.constraint` the name |
+| `postgres` (postgres.js) | `DrizzleQueryError` | `error.cause.code` is the SQLSTATE, `error.cause.constraint_name` the name |
 
-1. Read `error.cause ?? error`, then the code of that driver. A check
+1. Read `error.cause ?? error`, then the code of that driver: an error of
+   COMMIT on Postgres has no `DrizzleQueryError` around it (run). A check
    written for one driver misses the others: the SQLSTATE is in `errno` on
-   `Bun.SQL` and in `code` on PGlite.
+   `Bun.SQL` and in `code` on the others. A lost connection has a number in
+   `errno` (`-111`) and its name in `code`: take `errno` only when it is a string.
 2. The message of `DrizzleQueryError` in 0.45.4 holds the statement and
    every parameter (run: `params: x,s3cr3t-token`). Never send it to a
    client or into a log: the adapter turns it into an error without
    parameters, `databaseErrors` ([security.md](security.md)).
-3. SQLite names the failed constraint in the message
-   (`CHECK constraint failed: invoices_amount_nonnegative`, `UNIQUE
-   constraint failed: accounts.email`); Postgres gives it in
-   `constraint`. Map by name, not by the column a message happens to show.
+3. SQLite names a CHECK in the message (`CHECK constraint failed:
+   invoices_amount_nonnegative`), lists the columns for UNIQUE and NOT NULL
+   (`UNIQUE constraint failed: accounts.email`) and names nothing for a
+   foreign key; Postgres gives the name in `constraint`. Map by the name where
+   there is one.

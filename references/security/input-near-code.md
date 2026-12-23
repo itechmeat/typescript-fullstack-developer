@@ -37,7 +37,7 @@ because JavaScript has one thread.
 
 | Pattern | Input | Time (run) |
 | --- | --- | --- |
-| `/^(\w+\s?)*$/` | 30 letters and one other sign | Node 26: 5 s; Bun 1.5: 0.5 s |
+| `/^(\w+\s?)*$/` | 30 letters and one other sign | Node 26: 40 s at the first run, 5 s once compiled; Bun 1.5: 0.5 s |
 | `/\s+$/` | 40,000 spaces and a letter | Bun 1.5: 0.9 s |
 
 1. **Limit the length before the pattern, in a step of its own:**

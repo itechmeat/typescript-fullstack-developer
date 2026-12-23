@@ -10,7 +10,7 @@
  *   knows when to add a second one.
  *
  * SUBJECT: the sentences. Reading: references/auth/passkeys-and-two-factor.md
- * Checked against @better-auth/passkey 1.7.31 and React 19.3.1.
+ * Checked against @better-auth/passkey 1.7.32 and React 19.3.1.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useActionState } from "react";
@@ -34,6 +34,9 @@ const messageOf = (error: object, otherwise: string): string =>
   ("code" in error && typeof error.code === "string" ? MESSAGES[error.code] : undefined) ??
   otherwise;
 
+/** The client throws when no answer came, for example offline. */
+const noAnswer = () => ({ error: {} });
+
 export function PasskeySettings({ userId }: { readonly userId: string }) {
   const queryClient = useQueryClient();
   const options = passkeysOptions(userId);
@@ -41,7 +44,7 @@ export function PasskeySettings({ userId }: { readonly userId: string }) {
   const reload = () => queryClient.invalidateQueries({ queryKey: options.queryKey });
 
   const [addMessage, add, adding] = useActionState(async () => {
-    const { error } = await authClient.passkey.addPasskey();
+    const { error } = await authClient.passkey.addPasskey().catch(noAnswer);
     if (error !== null) return messageOf(error, NOT_ADDED);
     await reload();
     return "Passkey added.";
@@ -49,7 +52,7 @@ export function PasskeySettings({ userId }: { readonly userId: string }) {
   const [removeMessage, remove, removing] = useActionState(async (_: string, form: FormData) => {
     const id = form.get("id");
     if (typeof id !== "string") return NOT_REMOVED;
-    const { error } = await authClient.passkey.deletePasskey({ id });
+    const { error } = await authClient.passkey.deletePasskey({ id }).catch(noAnswer);
     if (error !== null) return messageOf(error, NOT_REMOVED);
     await reload();
     return "Passkey removed.";

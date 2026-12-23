@@ -35,6 +35,9 @@ test("isArrayOf checks every element", () => {
   expect(isArrayOf([], isNonEmptyString)).toBe(true);
   expect(isArrayOf(["a", ""], isNonEmptyString)).toBe(false);
   expect(isArrayOf("ab", isNonEmptyString)).toBe(false);
+  const withHole = ["a"];
+  withHole.length = 2;
+  expect(isArrayOf(withHole, isNonEmptyString)).toBe(false);
 });
 
 test("wholeNumberFrom accepts digits only", () => {

@@ -80,11 +80,12 @@ for TypeScript files because the compiler checks the same things.
 Then:
 
 1. Run `bun run lint:check` and fix or adopt the new findings.
-2. Remove `eslint`, its plugins, `eslint.config.*`, `.eslintignore`
+2. Remove `eslint`, its plugins except those that `jsPlugins` names,
+   `eslint.config.*`, `.eslintignore`
    (move its patterns into `ignorePatterns`) and ESLint editor settings.
 3. Set `options.respectEslintDisableDirectives: false` so the old
-   `eslint-disable` comments stop working and the unused-directive check
-   and the suppression scan surface them.
+   `eslint-disable` comments stop working. The unused-directive check then
+   skips them; the suppression scan without `--base` lists them.
 
 ## From Prettier
 
@@ -143,7 +144,8 @@ In 0.84.0 it read `biome.json` and wrote `.oxfmtrc.json` with the
 formatter options mapped (`indentWidth` to `tabWidth`, `lineWidth` to
 `printWidth`, `quoteStyle` to `singleQuote`, `semicolons: "asNeeded"` to
 `semi: false`, `trailingCommas` to `trailingComma`) and the negated
-entries of `files.includes` as `ignorePatterns`. It did not carry over
+entries of `files.includes` as `ignorePatterns`, except those with `!!`,
+which it dropped without a message: add them by hand. It did not carry over
 Biome's import organizing: add `"sortImports": true` by hand.
 
 Linter: there is no automatic migration from Biome's linter in Oxlint

@@ -2,7 +2,7 @@
  * Template: the error boundary shows its fallback, and resets when asked
  * or when a reset key changes. Reading: references/react/async-rendering.md
  */
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
@@ -44,4 +44,17 @@ test("a changed reset key renders the children again", async () => {
     </ErrorBoundary>,
   );
   await expect.element(screen.getByText("Rendered")).toBeVisible();
+});
+
+test("a failure that the new key brings is not tried a second time", async () => {
+  const onReset = vi.fn();
+  const region = (id: number) => (
+    <ErrorBoundary fallback={fallback} resetKeys={[id]} onReset={onReset}>
+      <Fails when={id === 2} />
+    </ErrorBoundary>
+  );
+  const screen = await render(region(1));
+  await screen.rerender(region(2));
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  expect(onReset).not.toHaveBeenCalled();
 });

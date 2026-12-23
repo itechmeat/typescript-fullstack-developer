@@ -15,12 +15,14 @@ the skill is there to help with the next change, not to replace what works.
    - We stay on: <tool and major version, with the reason>.
    - We use <tool> where the skill names <tool>.
    - Its templates are for new parts only.
+   - Accepted risk: <what, by whom, why>.
    ```
 
 2. **Rules apply to the lines a change touches.** Code that works is not
    rewritten because the skill would have written it differently: that hides the
    real change in the diff. A hole in old code is reported, and closed as a task
-   of its own.
+   of its own. A risk that the owner accepted in writing (a rule, a decision
+   record, a comment with the reason) stays as decided: name it once, change nothing.
 3. **Templates are for new parts.** Read the versions in a template and its topic
    first, take the lines that are needed, and do not add a second library for a
    job that one in the project already does.
@@ -28,6 +30,8 @@ the skill is there to help with the next change, not to replace what works.
    the code: they read text with patterns and can be wrong. Repair the real ones,
    and only then put an audit into the gate. Old findings that stay get a list
    that can only shrink: [../quality-gates/exceptions-and-ratchets.md](../quality-gates/exceptions-and-ratchets.md).
+   `migration-audit.ts` gets `--base <main branch>` here: a migration that was
+   applied may not be edited, not even for a marker.
 5. **An old version is not a fault.** Write for the version that is installed;
    its declarations in `node_modules` say what exists. When an upgrade is worth it,
    for a fix, for support that ends or for an API the task needs, offer it as a

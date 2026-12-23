@@ -13,7 +13,9 @@
  */
 
 export interface PushMessage {
+  /** Shown up to 120 characters; the rest is cut. */
   readonly title: string;
+  /** Shown up to 500 characters; the rest is cut. */
   readonly body: string;
   /** Same tag replaces an older notification instead of stacking. */
   readonly tag: string;
@@ -32,8 +34,8 @@ export const FALLBACK_MESSAGE: PushMessage = {
 
 // ----------------------------------------------------------------------------
 
-const text = (value: unknown, max: number): string | undefined =>
-  typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
+const text = (value: unknown): string | undefined =>
+  typeof value === "string" && value.length > 0 ? value : undefined;
 
 /**
  * One property of a value of unknown shape (a decoded payload, the data of a
@@ -44,21 +46,21 @@ export function property(value: unknown, key: string): unknown {
   return Reflect.get(value, key);
 }
 
-/** Reads a decoded push payload. Never throws; unusable input gives the fallback. */
 /** A browser reads `/\evil.example` and `/<tab>/evil.example` as another site: ask its own parser. */
 function isAppPath(url: string): boolean {
   const app = "https://app.invalid";
   return url.startsWith("/") && URL.canParse(url, app) && new URL(url, app).origin === app;
 }
 
+/** Reads a decoded push payload. Never throws; unusable input gives the fallback. */
 export function readPushMessage(data: unknown): PushMessage {
-  const title = text(property(data, "title"), 120);
+  const title = text(property(data, "title"));
   if (title === undefined) return FALLBACK_MESSAGE;
-  const url = text(property(data, "url"), 2000);
+  const url = text(property(data, "url"));
   return {
-    title,
-    body: text(property(data, "body"), 500) ?? "",
-    tag: text(property(data, "tag"), 64) ?? FALLBACK_MESSAGE.tag,
+    title: title.slice(0, 120),
+    body: (text(property(data, "body")) ?? "").slice(0, 500),
+    tag: text(property(data, "tag")) ?? FALLBACK_MESSAGE.tag,
     // Only same-app paths: a push must not open another site.
     url: url !== undefined && isAppPath(url) ? url : FALLBACK_MESSAGE.url,
   };

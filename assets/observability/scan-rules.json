@@ -1,5 +1,5 @@
 {
-  "note": "The rules that scripts/observability/log-scan.ts reads, and the names of secrets that scripts/observability/log-lines-check.ts reads too. kind line: a line that matches pattern; kind call: a call of callee whose arguments match forbid (any), read without the text of strings, or forbidInStrings (any), read with it; kind catch: decided by the script from the body of the handler. exceptPath: files the rule does not look at. commandLinePrograms: entry points that print text for a person; only the rule console-call leaves them out, and the scan names the ones it found. onlyIfImports: only files that import one of the modules. Severity error fails the scan.",
+  "note": "The rules that scripts/observability/log-scan.ts reads, and the names of secrets that scripts/observability/log-lines-check.ts reads too. secretNames may stand anywhere in a key, secretWholeNames are whole keys, both without case, - and _. kind line: a line where a match of pattern begins; kind call: a call of callee whose arguments match forbid (any), read without the text of strings, or forbidInStrings (any), read with it, and do not match unless; caseSensitive: with regard to case; kind catch: decided by the script from the body of the handler. exceptPath: files the rule does not look at. commandLinePrograms: entry points that print text for a person, besides every file that begins with #!; what they print with console is not looked at, nor what the files in exceptPath of console-call print, and the scan names the ones it found. secret-logged and whole-object-logged read calls of a logger and of console. onlyIfImports: only files that import one of the modules. Severity error fails the scan.",
   "secretNames": [
     "password",
     "passwd",
@@ -14,7 +14,27 @@
     "connectionstring",
     "databaseurl",
     "cardnumber",
-    "email"
+    "securitycode",
+    "email",
+    "phonenumber",
+    "birthdate"
+  ],
+  "secretWholeNames": [
+    "pass",
+    "pwd",
+    "otp",
+    "totp",
+    "pin",
+    "cvv",
+    "cvc",
+    "ssn",
+    "iban",
+    "jwt",
+    "auth",
+    "phone",
+    "firstname",
+    "lastname",
+    "fullname"
   ],
   "safeNames": ["inputtokens", "outputtokens", "totaltokens"],
   "commandLinePrograms": [
@@ -30,10 +50,10 @@
   "rules": [
     {
       "id": "console-call",
-      "severity": "error",
+      "severity": "warning",
       "kind": "line",
-      "pattern": "(?<![\\w.$])console\\s*\\.\\s*(?:log|info|debug|warn|error|trace|table|dir)\\s*\\(",
-      "exceptPath": "(?:^|/)(?:tests?|e2e|scripts)/|\\.(?:test|spec|journey)\\.|\\.config\\.",
+      "pattern": "(?:(?<![\\w.$])|(?<=\\.\\.\\.)|(?<![\\w$.])(?:globalThis|window|self|global)\\s*\\??\\.\\s*)console\\s*(?:\\?\\.|\\.|\\[)",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e|scripts|prisma/seeds?)/|(?:^|/)prisma/seed\\.|\\.(?:test|spec|journey|stories)\\.|(?:^|/)(?:log|logger|logging)\\.[cm]?[jt]s$|\\.config\\.",
       "message": "A console call: text without a level, a request id or redaction, and nobody can count it.",
       "fix": "Add the fact to the event of the request (c.var.facts.add), or call the log that was passed in. A library throws or returns, and prints nothing.",
       "reference": "references/observability/logging.md"
@@ -42,7 +62,7 @@
       "id": "empty-catch",
       "severity": "error",
       "kind": "catch",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
       "message": "The error disappears: the handler is empty and does not say why that is right.",
       "fix": "Handle the error, or remove the handler. If nothing has to happen, write the reason as a comment inside the handler.",
       "reference": "references/observability/errors.md"
@@ -51,7 +71,7 @@
       "id": "swallowed-error",
       "severity": "warning",
       "kind": "catch",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
       "message": "The error is caught, and neither used, logged nor thrown again. Nobody will know that it happened.",
       "fix": "Pass it on as the cause of a new error, return it, or log it here if this is the place that handles it. If the fallback is right for every error, write the reason as a comment inside the handler.",
       "reference": "references/observability/errors.md"
@@ -60,7 +80,7 @@
       "id": "logged-and-rethrown",
       "severity": "warning",
       "kind": "catch",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
       "message": "The error is logged and thrown again. The next handler logs it a second time, and one failure counts as two.",
       "fix": "Throw a new error with the old one as its cause and let the end of the unit of work log it once.",
       "reference": "references/observability/errors.md"
@@ -69,10 +89,11 @@
       "id": "whole-object-logged",
       "severity": "error",
       "kind": "call",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
-      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.?!]*(?:(?:\\b|_)[Ll]og|[a-z]Log)(?:ger)?!?\\s*\\??\\.\\s*(?:trace|debug|info|warn|error|fatal|child)|(?:(?:globalThis|window|self|global)\\s*\\??\\.\\s*)?console\\s*(?:\\??\\.\\s*\\w+|(?:\\?\\.)?\\[[^\\]]*\\])",
       "forbid": [
-        "(?:^|[{,:(\\[]|\\.\\.\\.)\\s*(?:[\\w$]+\\.)*(?:req|request|res|response|headers|env)\\s*(?=[,})\\]]|$)"
+        "(?:^|[,:(\\[]|(?<!\\$)\\{|\\.\\.\\.|\\?\\s)\\s*(?:(?:[\\w$]+[?!]?\\.)*(?:req|request|res|response|headers)|(?:(?:process|Bun|import\\.meta|c|ctx|context)[?!]?\\.)?env)(?:\\.raw)?(?:\\.(?:header|entries)\\(\\s*\\))?!?\\s*(?=[,})\\]]|\\?\\?|\\|\\||\\bas\\b|$)",
+        "\\?\\s+(?:(?:[\\w$]+[?!]?\\.)*(?:req|request|res|response|headers)|(?:(?:process|Bun|import\\.meta|c|ctx|context)[?!]?\\.)?env)(?:\\.raw)?(?:\\.(?:header|entries)\\(\\s*\\))?!?\\s*:"
       ],
       "message": "A whole request, response, header list or environment goes into the log, with cookies and tokens inside.",
       "fix": "Name the two or three fields that somebody will search by.",
@@ -82,10 +103,10 @@
       "id": "secret-logged",
       "severity": "error",
       "kind": "call",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
-      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.?!]*(?:(?:\\b|_)[Ll]og|[a-z]Log)(?:ger)?!?\\s*\\??\\.\\s*(?:trace|debug|info|warn|error|fatal|child)|(?:(?:globalThis|window|self|global)\\s*\\??\\.\\s*)?console\\s*(?:\\??\\.\\s*\\w+|(?:\\?\\.)?\\[[^\\]]*\\])",
       "forbid": ["$SECRET"],
-      "forbidInStrings": ["$SECRET_KEY_IN_QUOTES"],
+      "forbidInStrings": ["$SECRET_IN_QUOTES"],
       "message": "A field with the name of a secret or of personal data goes into the log.",
       "fix": "Leave it out. Log the id of the thing, or whether it was present. Redaction is the second wall, not the plan.",
       "reference": "references/observability/redaction-and-privacy.md"
@@ -94,8 +115,8 @@
       "id": "event-name-with-values",
       "severity": "warning",
       "kind": "call",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
-      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.?!]*(?:(?:\\b|_)[Ll]og|[a-z]Log)(?:ger)?!?\\s*\\??\\.\\s*(?:trace|debug|info|warn|error|fatal|child)",
       "forbid": ["^\\s*`[^`]*\\$\\{", "^\\s*[\"'`][^,]*[\"'`]\\s*\\+"],
       "message": "The event name holds a value, so every line has a name of its own and nothing can be counted.",
       "fix": "A constant name, and the value as a field: log.info(\"note.created\", { noteId }).",
@@ -105,12 +126,13 @@
       "id": "error-message-only",
       "severity": "warning",
       "kind": "call",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
-      "callee": "[\\w$.]*\\b(?:log|logger)\\.(?:trace|debug|info|warn|error|fatal)",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "[\\w$.?!]*(?:(?:\\b|_)[Ll]og|[a-z]Log)(?:ger)?!?\\s*\\??\\.\\s*(?:trace|debug|info|warn|error|fatal|child)",
       "forbid": [
         "\\b(?:e|err|error|cause)\\.message\\b",
         "\\bString\\(\\s*(?:e|err|error|cause)\\s*\\)"
       ],
+      "unless": ",\\s*(?:e|err|error|cause)\\s*,?\\s*$",
       "message": "Only the message of the error is logged. The code, the stack and the causes are lost.",
       "fix": "Pass the error itself as the last argument.",
       "reference": "references/observability/errors.md"
@@ -128,11 +150,15 @@
       "id": "metric-attribute-without-limit",
       "severity": "error",
       "kind": "call",
-      "exceptPath": "(?:^|/)(?:tests?|e2e)/|\\.(?:test|spec|journey)\\.",
-      "callee": "[\\w$.]+\\.(?:add|record)",
+      "exceptPath": "(?:^|/)(?:tests?|__tests__|e2e)/|\\.(?:test|spec|journey)\\.",
+      "callee": "(?:[\\w$.?!]+|(?<=\\))\\s*)\\??\\.\\s*(?:add|record)",
       "forbid": [
-        ",\\s*\\{(?:[^}]*[,\\s])?(?:\\w+Id|id|path|url|email|ip|message|userAgent)\\s*(?=[:,}])"
+        "^\\s*(?![\\s\"'`])[^]*?,\\s*\\{(?:(?:[^{}()]|\\((?:[^()]|\\([^()]*\\))*\\))*[,\\s])?(?:\\w+(?:Id|ID|_id)|id|path|url|email|ip|message|userAgent)\\s*(?=[:,}])"
       ],
+      "forbidInStrings": [
+        "^\\s*(?![\\s\"'`])[^]*?,\\s*\\{(?:(?:[^{}()]|\\((?:[^()]|\\([^()]*\\))*\\))*[,\\s])?[\"'](?:\\w+(?:Id|ID)|(?:[\\w.-]+[._-])?(?:id|path|url|email|ip|message)|url\\.full)[\"']\\s*:"
+      ],
+      "caseSensitive": true,
       "onlyIfImports": ["@opentelemetry/api"],
       "message": "A metric attribute without a limited set of values. Every new value is a new series.",
       "fix": "Use the route pattern, the method, the status or an error code. The id belongs into the event of the request.",

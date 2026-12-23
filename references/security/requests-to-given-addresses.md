@@ -46,7 +46,9 @@ Each line was run:
 Copy `templates/security/safe-fetch.ts`. It allows `https:` on the usual port,
 resolves the name once, refuses it when one address is not public, connects to
 the address it checked, repeats that for every redirect, and stops after a
-time and a number of bytes.
+time and a number of bytes. It sends a GET. To deliver a webhook, add the
+method, the body and the signature header to `connect`, follow no redirect, and
+try the next address only when a second delivery does no harm.
 
 1. **Known partners: give the list of their hosts** (`hosts` of the template).
    It is compared for equality, not with `endsWith` or a pattern, and again

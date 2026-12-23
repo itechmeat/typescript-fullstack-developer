@@ -124,6 +124,6 @@ does not work this way yet:
 | `templates/methodology/spec.md` | A specification: purpose, requirements with scenarios, what is out of scope |
 | `templates/methodology/glossary.md` | The words of one context |
 | `templates/methodology/evidence-plan.md` | Requirement by requirement: the evidence chosen and what is left for examples |
-| `templates/methodology/aggregate.ts` | A domain aggregate: states as a union, operations that keep the invariants, with `templates/methodology/aggregate.test.ts`, where one law replaces a suite of examples |
+| `templates/methodology/aggregate.ts` | A domain aggregate: states as a union, operations that keep the invariants, with `templates/methodology/aggregate.test.ts`, where one law with a simple model replaces a suite of examples |
 | `scripts/methodology/mutation-sample.ts` | Makes a few wrong edits to a file and reports which ones the tests miss. Exit code 3: inconclusive, a run ended by time, signal or a broken runner |
 | `scripts/methodology/test-inventory.ts` | Counts tests against code and lists the tests that prove little |

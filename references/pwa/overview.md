@@ -47,7 +47,8 @@ fact of that date, not a promise.
    a button that does nothing on half the devices.
 2. **A new version never takes over an open tab by itself.** The new
    service worker waits; the page shows an update prompt; the switch
-   happens when the user accepts. `skipWaiting()` on install mixes old
+   happens when the user accepts. It is one switch for all tabs: the others
+   keep their page and their input and ask for a reload. `skipWaiting()` on install mixes old
    pages with new files and breaks lazy chunks. When the owner asks for
    updates without a click, switch only while no form is dirty and no write
    is unsent. See [service-worker.md](service-worker.md).
@@ -86,11 +87,11 @@ tsconfig of the tests from `templates/vite/tsconfig.test.json`, the
 Vitest files of the topic `vitest` (`templates/vitest/vitest.config.ts`,
 `templates/vitest/package-scripts.json`) and the scripts of
 `templates/vite/package-scripts.json`, the front end passes
-`bun run typecheck`, `bun run test` (49 tests, 3 of them in Chromium) and
+`bun run typecheck`, `bun run test` (67 tests, 4 of them in Chromium) and
 `bun run build` as copied, and `scripts/pwa/manifest-audit.ts` once
 step 3 of the workflow has made the images the manifest names (no
 template ships them); the
-server passes `bun run typecheck` and `bun test` (5 tests). The header of
+server passes `bun run typecheck` and `bun test` (7 tests). The header of
 each file names the path it goes to (`src/pwa/` unless it says otherwise).
 
 | Template | For |
@@ -119,9 +120,9 @@ usage with `--help`; none changes anything without a flag that says so):
 
 | Script | Does | Exit codes |
 | --- | --- | --- |
-| `scripts/pwa/manifest-audit.ts` | Finds the manifest through `index.html` like a browser, checks the install members, `id`, `scope` and `start_url`, that every URL the manifest opens is in scope, and reads the real pixel size of every icon and screenshot from its file header | 0 no error, 1 errors (or any finding with `--strict`), 2 input error |
+| `scripts/pwa/manifest-audit.ts` | Finds the manifest through `index.html` like a browser, checks the install members, `id`, `scope` and `start_url`, that every URL the manifest opens is in scope, and reads the real pixel size of every icon (those of shortcuts and file handlers too) and screenshot from its file header | 0 no error, 1 errors (or any finding with `--strict`), 2 input error |
 | `scripts/pwa/placeholder-images.ts` | Lists the PNG icons and screenshots the manifest names that do not exist under `public/`; with `--write` creates them as one-colour placeholders of the stated sizes, never over an existing file. Replace them with the real art before a release | 0 nothing missing, 1 missing files (without `--write`), 2 input error |
-| `scripts/pwa/precache-audit.ts` | Reads the precache list injected into the built worker and checks it against the build: missing files, duplicates, source maps, unhashed files without a revision, no HTML shell, a hashed worker name, total size | 0 no error, 1 errors (or any finding with `--strict`), 2 input error |
+| `scripts/pwa/precache-audit.ts` | Reads the precache list injected into the built worker and checks it against the build: missing files, duplicates, source maps, unhashed files without a revision, no HTML shell, a hashed worker name, total size. `--base /app/` when the list repeats the path of the app | 0 no error, 1 errors (or any finding with `--strict`), 2 input error |
 
 Asset: `assets/pwa/manifest-rules.json` holds the display modes, icon
 purposes, required icon sizes and the screenshot limits that

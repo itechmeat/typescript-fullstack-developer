@@ -1,8 +1,10 @@
 /*
  * Template: the styles of SubjectToggle, a CSS Module over the tokens of the
- * topic css (templates/css/tokens.css and fluid.css). Browser mode loads them
- * for real, so a test sees the same layout and state styles as a user. The
- * focus ring is the one of the base layer of that topic.
+ * topic css (templates/css/tokens.css and fluid.css). Browser mode loads this
+ * file for real; the tokens come from the global stylesheet. Import that one
+ * in the test, or in a setup file of the browser project, before asserting a
+ * colour, a radius or a transition. The focus ring is the one of the base
+ * layer of that topic.
  * SUBJECT: the sizes.
  * Reading: references/css/architecture.md
  */

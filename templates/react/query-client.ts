@@ -30,7 +30,8 @@ const MAX_RETRIES = 1;
 
 export function isRetryable(error: unknown): boolean {
   if (error instanceof HttpError) return error.status >= 500;
-  // A failed fetch (offline, DNS, CORS) rejects with a TypeError.
+  // A failed fetch (DNS, CORS, a lost connection) rejects with a TypeError. While the
+  // browser reports offline, TanStack Query pauses: nothing fails until it is online again.
   return error instanceof TypeError;
 }
 

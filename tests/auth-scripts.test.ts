@@ -182,7 +182,7 @@ const PROJECTS: readonly ProjectCase[] = [
     },
     good: {
       "src/auth.ts": IMPORT,
-      "package.json": '{ "devDependencies": { "auth": "1.7.31" } }\n',
+      "package.json": '{ "devDependencies": { "auth": "1.7.32" } }\n',
     },
   },
 ];

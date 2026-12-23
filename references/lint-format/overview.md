@@ -35,8 +35,8 @@ applies, what always holds, and which other file of the folder to read.
    the code. It never lowers a severity, adds an ignore pattern, adds a
    directive, drops a flag from a script or skips a hook. The full list is
    in [discipline.md](discipline.md).
-5. **The same commands everywhere.** The Git hook, the developer and CI
-   run the same `package.json` scripts. A check that exists only in CI
+5. **The same commands everywhere.** The developer and CI run the same
+   `package.json` scripts, and the Git hook the same tools on the staged files. A check that exists only in CI
    fails late. A check that exists only locally is not a gate.
 6. **Type-aware linting is on.** The rules that find unhandled promises
    and unsafe `any` flows need types. Without them the linter misses the

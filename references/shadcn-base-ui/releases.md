@@ -77,7 +77,8 @@ import { PasswordFieldPreview } from "@base-ui/react/password-field"; // 1.10.0
 
 1. **Upgrade one minor at a time when several are pending**, so a broken
    test points at one set of notes.
-2. **`style-hooks-check.ts` reads the hooks of the installed version**, so
+2. **`style-hooks-check.ts` reads the hooks of the installed version**
+   (it says when it finds none and uses the list of the skill), so
    running it after the install compares the CSS with the new release.
 3. Regenerate `assets/shadcn-base-ui/style-hooks.json` of this skill with
    `style-hooks-check.ts --dump` when the skill itself moves to a new

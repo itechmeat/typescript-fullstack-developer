@@ -71,8 +71,8 @@ names, and throws only for bugs and broken infrastructure:
 | Refusal | How the adapter knows, without parsing an error message |
 | --- | --- |
 | `duplicate-number` | `ON CONFLICT (account_id, number) DO NOTHING RETURNING` returned no row |
-| `stale-version` | The update with `WHERE id = ? AND version = ?` returned no row, and the row exists |
-| `not-found` | The same update returned no row, and the row does not exist |
+| `stale-version` | The update with `WHERE id = ? AND account_id = ? AND version = ?` returned no row, and the row exists |
+| `not-found` | The same update returned no row, and the account has no such invoice |
 | `unknown-account` | The insert threw a `SQLiteError` with code `SQLITE_CONSTRAINT_FOREIGNKEY` |
 
 A constraint error is mapped by its code only where no statement can

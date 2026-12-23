@@ -135,8 +135,8 @@ describe("GET /api/notes", () => {
     await client.api.notes.$post({ json: { text: "a", tags: ["x"] } }, headers);
     await client.api.notes.$post({ json: { text: "b", tags: ["x", "y"] } }, headers);
 
-    const one = await client.api.notes.$get({ query: { tag: "x" } });
-    const two = await client.api.notes.$get({ query: { tag: ["x", "y"] } });
+    const one = await client.api.notes.$get({ query: { tag: "x" } }, headers);
+    const two = await client.api.notes.$get({ query: { tag: ["x", "y"] } }, headers);
     if (one.status !== 200 || two.status !== 200)
       throw new Error(`unexpected ${one.status} ${two.status}`);
     expect((await one.json()).notes.map((n) => n.text)).toEqual(["a", "b"]);
@@ -145,20 +145,39 @@ describe("GET /api/notes", () => {
 
   test("a limit outside 1..100 is refused", async () => {
     const { client } = setup();
-    await expectError(await client.api.notes.$get({ query: { limit: "0" } }), 400, "invalid_input");
+    const res = await client.api.notes.$get({ query: { limit: "0" } }, await bearer("u1"));
+    await expectError(res, 400, "invalid_input");
   });
 });
 
 describe("GET and DELETE /api/notes/:id", () => {
+  test("only the owner reads a note, alone and in the list", async () => {
+    const { client } = setup();
+    const created = await client.api.notes.$post({ json: { text: "mine" } }, await bearer("owner"));
+    if (created.status !== 201) throw new Error(`create failed: ${String(created.status)}`);
+    const param = { id: (await created.json()).id };
+    const read = client.api.notes[":id"].$get;
+
+    expect((await read({ param }, await bearer("owner"))).status).toBe(200);
+    await expectError(await read({ param }, await bearer("intruder")), 404, "not_found");
+    await expectError(await read({ param }), 401, "unauthorized");
+    const list = await client.api.notes.$get({ query: {} }, await bearer("intruder"));
+    expect(await list.json()).toEqual({ notes: [] });
+    await expectError(await client.api.notes.$get({ query: {} }), 401, "unauthorized");
+  });
+
   test("a malformed id is 400, an unknown id is 404", async () => {
     const { client } = setup();
     await expectError(
-      await client.api.notes[":id"].$get({ param: { id: "42" } }),
+      await client.api.notes[":id"].$get({ param: { id: "42" } }, await bearer("u1")),
       400,
       "invalid_input",
     );
     await expectError(
-      await client.api.notes[":id"].$get({ param: { id: crypto.randomUUID() } }),
+      await client.api.notes[":id"].$get(
+        { param: { id: crypto.randomUUID() } },
+        await bearer("u1"),
+      ),
       404,
       "not_found",
     );
@@ -178,5 +197,7 @@ describe("GET and DELETE /api/notes/:id", () => {
 
     const own = await client.api.notes[":id"].$delete({ param: { id } }, await bearer("owner"));
     expect(own.status).toBe(204);
+    const gone = await client.api.notes[":id"].$get({ param: { id } }, await bearer("owner"));
+    await expectError(gone, 404, "not_found");
   });
 });

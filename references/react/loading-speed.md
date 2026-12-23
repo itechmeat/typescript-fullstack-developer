@@ -46,8 +46,10 @@ a map, a PDF reader.
 ```tsx
 const loadEditor = () => import("./Editor.tsx");
 const Editor = lazy(loadEditor);
+// A hint that fails is no error yet; `Editor` reports it when it is opened.
+const hintEditor = () => void loadEditor().catch(() => {});
 
-<button onPointerEnter={loadEditor} onFocus={loadEditor} onClick={open}>
+<button onPointerEnter={hintEditor} onFocus={hintEditor} onClick={open}>
   Edit
 </button>
 ```

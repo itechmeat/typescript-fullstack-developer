@@ -41,7 +41,7 @@ remaining import is an error.
 | `:id`, `*` | `$id`, `$` |
 | `<Link to={"/subjects/" + id}>` | `<Link to="/subjects/$subjectId" params={{ subjectId: id }}>` |
 | `<NavLink className={({ isActive }) => ...}>` | `<Link>` and `a[aria-current="page"]` |
-| `<NavLink end>` | `activeOptions={{ exact: true }}` |
+| `<NavLink end>` | `activeOptions={{ exact: true, includeSearch: false }}` |
 | `navigate("/x")`, `navigate(-1)` | `navigate({ to: "/x" })`, `router.history.back()` |
 | `useParams()` | `Route.useParams()` |
 | `useSearchParams()` | `validateSearch` and `Route.useSearch()` |

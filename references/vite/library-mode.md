@@ -141,10 +141,12 @@ tsconfig:
 ```
 
 1. `types` comes first inside each `exports` entry.
-2. `files` limits the package to `dist`; source maps and the demo stay out
-   unless listed.
-3. Check the package as a consumer sees it: install it into an empty
-   project (`bun add ../subject-lib`) and type check an import there. A
+2. `files` limits the package to `dist`, which also holds the source maps
+   (`build.sourcemap`) and a copy of `public/`: set
+   `build.copyPublicDir: false` and read the list of `bun pm pack --dry-run`.
+3. Check the package as a consumer sees it: `bun pm pack`, install the
+   `.tgz` into an empty project (`bun add ../subject-lib/subject-lib-1.0.0.tgz`)
+   and type check an import there. `bun add <folder>` ignores `files`, and a
    test inside the library proves nothing about its `exports`.
 
 ## Errors and fixes

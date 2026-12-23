@@ -5,8 +5,9 @@ upgraded, or when Zod is raised to a newer 4.x version. Memory of the Zod
 API is mostly Zod 3: many of its forms still compile and do something
 else, or nothing.
 
-Script: `scripts/zod/legacy-scan.ts` finds the forms below; its rules are
-in `assets/zod/legacy-api.json`.
+Script: `scripts/zod/legacy-scan.ts` finds the forms below by their text (its
+rules are in `assets/zod/legacy-api.json`); the type check finds the refused
+ones that hide behind another name.
 
 ## Contents
 
@@ -43,7 +44,7 @@ in `assets/zod/legacy-api.json`.
 | `ctx.path` in `.superRefine` | `undefined` | `path` on the pushed issue |
 | `ZodEffects` in types | Gone | `z.ZodPipe` for a transform; refinements live in the schema |
 | `._def` | Deprecated getter | `.def`, and only in code that inspects schemas |
-| `z.literal(Symbol(...))` | Not supported | |
+| `z.literal(Symbol(...))` | Compile error | `z.custom((value) => value === theSymbol)` |
 
 ## Written from memory, deprecated
 
@@ -52,7 +53,7 @@ in `assets/zod/legacy-api.json`.
 | `z.string().email()`, `.url()`, `.uuid()`, `.datetime()`, other formats as methods | `z.email()`, `z.url()`, `z.uuid()`, `z.iso.datetime()` |
 | `z.nativeEnum(E)` | `z.enum(E)` |
 | `{ message: "..." }` | `{ error: "..." }` or the string |
-| `A.merge(B)` | `z.object({ ...A.shape, ...B.shape })` |
+| `A.merge(B)` | `z.object({ ...A.shape, ...B.shape })`; `z.strictObject` or `z.looseObject` when B is one: `.merge` took the mode of B |
 | `.passthrough()` | `z.looseObject(shape)` |
 | `error.format()`, `error.flatten()`, `z.formatError` | `z.treeifyError`, `z.flattenError` |
 | `error.addIssue()` | `error.issues.push(issue)` |
@@ -83,10 +84,9 @@ accident hide them.
    coerced schema fails.
 8. **`.nonempty()` on arrays** no longer changes the type to a tuple;
    `z.tuple([z.string()], z.string())` does.
-9. **A type predicate in `.refine()`** no longer narrows the type.
-10. **Error precedence**: a schema's own error now wins over one passed to
-    `parse`.
-11. **An intersection whose two results cannot be merged** (two
+9. **Error precedence**: a schema's own error now wins over one passed to
+   `parse`.
+10. **An intersection whose two results cannot be merged** (two
     transforms that produce different values) throws a plain `Error`, not
     a `ZodError`. Plain type conflicts are still issues.
 
@@ -99,10 +99,10 @@ Checked on the versions named.
 | 4.1 | Codecs: `z.codec`, `z.encode`, `z.decode` |
 | 4.2 | `.brand<"X", "in" \| "out" \| "inout">()` |
 | 4.4 | A key whose schema is `z.any()` or `z.unknown()` is required at run time |
-| 4.5 | `z.compile`, `zod/compile`; `z.toZod`; `z.deepPartial`; `.exactPartial()`; `z.getDiscriminatedOption`; `z.input()` and `z.output()` as functions; cyclic input; symbol keys; `z.creditCard()` |
-| 4.5 | `z.iso.datetime()` requires seconds; string length counts code points; a strict object reports an unknown key and a bad value together; `__proto__` always dropped; `z.ulid()`, `z.ipv6()`, `z.httpUrl()` stricter |
+| 4.5 | `z.compile`, `zod/compile`; `z.validate()`; `z.toZod`; `z.deepPartial`; `.exactPartial()`; `z.getDiscriminatedOption`; `z.input()` and `z.output()` as functions; cyclic input; symbol keys; `z.creditCard()` |
+| 4.5 | `z.iso.datetime()` requires seconds; string length counts code points; a refinement on a strict object also runs when a key is unknown; `__proto__` always dropped; `z.ulid()`, `z.ipv6()`, `z.httpUrl()` stricter |
 | 4.5 | A failed `safeParse` takes no stack trace; schemas use much less memory |
-| 4.6 | `.validate()` and `z.validate()`; `z.instanceof(C).properties({...})`; `z.iban()`; `z.withParser()` |
+| 4.6 | The method `.validate()`; `z.instanceof(C).properties({...})`; `z.iban()`; `z.withParser()` |
 | 4.6 | The error of a failed `safeParse` is built on first read of `.error`, so error maps run then |
 | 4.6 | `z.emoji()` refuses component-only text such as `"123"`; numeric enum `.options` lose the reverse mapping; the email pattern changed text (same matches); chained bounds in JSON Schema combine correctly |
 | 4.6 | Zod Mini is also published as `@zod/mini`, same version as `zod` |

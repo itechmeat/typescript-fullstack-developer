@@ -45,8 +45,9 @@ expect(router.state.location.pathname).toBe("/subjects");
    first address, `await router.navigate(...)` for the next,
    `expect.element(...)` on a rendered page.
 5. **`router.load()` does not clean the address.** Defaults and unknown
-   params disappear from it when the app is mounted, and from every link
-   that is built (run). Test that on a link or on the rendered app.
+   params disappear from it when the app is mounted. A link that is built
+   before drops the defaults only (run). Test a default on a link, an unknown
+   param on the rendered app.
 
 To test one component that uses router hooks, render the app at the
 address of its page. A mock of `useSearch` or `useParams` agrees with
@@ -58,9 +59,8 @@ The tests of the router run in the browser project, also those that render
 nothing. In Node the router takes itself for a server: `load()` records a
 redirect and does not follow it, and `navigate()` does nothing (run). The
 option `isServer: false` changes that and then fails, because `window` does
-not exist (run). The files are named `*.browser.test.tsx`; the names
-`*.browser.test.ts` would also match the Node project of the topic
-`vitest`.
+not exist (run). The files are named `*.browser.test.tsx`, so the browser
+project of the topic `vitest` takes them.
 
 ## The network
 

@@ -13,12 +13,15 @@
  *   report    per item, with a closed `reason` for programs and a
  *             message for people, on every exit path
  *
- *   bun check.ts [--root <folder>] [--json]
+ *   bun scripts/check.ts [--root <folder>] [--json]
+ *
+ * Without --root it checks the folder above its own.
  *
  * Exit codes:
  *   0  every discovered item was checked and none has a finding
  *   1  findings, or nothing was checked
- *   2  input error (bad argument, the root does not exist)
+ *   2  input error (bad argument, the root does not exist, a folder that
+ *      cannot be read)
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -92,15 +95,51 @@ export function run(items: readonly Item[], check: (item: Item) => readonly Find
 
 // SUBJECT ----------------------------------------------------------------------
 // The rule: every dependency of every package.json is pinned to an exact
-// version. Replace `discover` and `checkItem` with the rule of the project.
+// version. A peer dependency states a range on purpose and is left out.
+// Replace `discover` and `checkItem` with the rule of the project.
 
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies"] as const;
-/** An exact version, or a reference that is not a range (workspace, catalog, a file, a git ref). */
+/**
+ * An exact version, also behind an alias, or a reference that is not a range:
+ * a workspace, a catalog (its own list is checked), a file, a git commit, a
+ * tarball, `$name` of an override. A branch, a tag or `#semver:` moves.
+ */
 const EXACT =
-  /^(\d+\.\d+\.\d+(-[\w.]+)?(\+[\w.]+)?|workspace:.*|catalog:.*|file:.*|link:.*|git\+.*|https?:.*)$/;
+  /^((npm:(@[^@/]+\/)?[^@/]+@)?\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?|(workspace|catalog|file|link):.*|(git\+|github:|https?:)[^#]+#([0-9a-f]{40}|[0-9a-f]{64})|https?:(?!.*\.git$)[^#]+|\$.+)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** An override can hold overrides of its own: one list per level. */
+function overrideLists(field: string, value: unknown): (readonly [string, unknown])[] {
+  if (!isRecord(value)) return [[field, value]];
+  const entries = Object.entries(value);
+  return [
+    [field, Object.fromEntries(entries.filter(([, version]) => !isRecord(version)))],
+    ...entries
+      .filter(([, version]) => isRecord(version))
+      .flatMap(([name, version]) => overrideLists(`${field}.${name}`, version)),
+  ];
+}
+
+/** The dependency fields, the overrides, and the catalogs at the top or under `workspaces`. */
+function dependencyLists(content: Record<string, unknown>): (readonly [string, unknown])[] {
+  const lists: (readonly [string, unknown])[] = DEPENDENCY_FIELDS.map((field) => [
+    field,
+    content[field],
+  ]);
+  for (const field of ["overrides", "resolutions"])
+    lists.push(...overrideLists(field, content[field]));
+  for (const holder of [content, content["workspaces"]]) {
+    if (!isRecord(holder)) continue;
+    lists.push(["catalog", holder["catalog"]]);
+    const named = holder["catalogs"];
+    if (isRecord(named))
+      for (const [name, list] of Object.entries(named)) lists.push([`catalogs.${name}`, list]);
+    else lists.push(["catalogs", named]);
+  }
+  return lists;
 }
 
 export function checkItem(item: Item): Finding[] {
@@ -110,8 +149,7 @@ export function checkItem(item: Item): Finding[] {
     ];
   }
   const findings: Finding[] = [];
-  for (const field of DEPENDENCY_FIELDS) {
-    const dependencies = item.content[field];
+  for (const [field, dependencies] of dependencyLists(item.content)) {
     if (dependencies === undefined) continue;
     if (!isRecord(dependencies)) {
       findings.push({
@@ -134,22 +172,30 @@ export function checkItem(item: Item): Finding[] {
   return findings;
 }
 
-/** Every package.json below the root, outside node_modules and dot folders. */
+/**
+ * Every package.json below the root, and pnpm-workspace.yaml, which holds the
+ * catalogs of pnpm. Left out: node_modules, dot folders, links. This rule is
+ * about every manifest on disk; a rule about the packages takes them from the
+ * workspace list, and a declared one that is missing is an item with `null`.
+ */
 export function discover(root: string): Item[] {
   const items: Item[] = [];
   const walk = (dir: string): void => {
-    for (const name of readdirSync(dir).toSorted()) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries.toSorted((a, b) => (a.name < b.name ? -1 : 1))) {
+      const { name } = entry;
       if (name === "node_modules" || name.startsWith(".")) continue;
       const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else if (name === "package.json") {
+      if (entry.isDirectory()) walk(path);
+      else if (name === "package.json" || name === "pnpm-workspace.yaml") {
         let content: unknown;
         try {
-          content = JSON.parse(readFileSync(path, "utf8"));
+          const text = readFileSync(path, "utf8");
+          content = name === "package.json" ? JSON.parse(text) : (Bun.YAML.parse(text) ?? {});
         } catch {
           content = null;
         }
-        items.push({ name: relative(root, path) || "package.json", content });
+        items.push({ name: relative(root, path), content });
       }
     }
   };
@@ -159,14 +205,13 @@ export function discover(root: string): Item[] {
 
 // END OF SUBJECT -----------------------------------------------------------------
 
+/** A log is read from its start: the summary, then so many findings. */
+const SHOWN = 100;
+
 function print(report: Report, json: boolean): void {
   if (json) {
     console.log(JSON.stringify(report, null, 2));
     return;
-  }
-  for (const finding of report.findings) {
-    const where = finding.item === "" ? "" : `${finding.item}: `;
-    console.log(`${finding.reason.toUpperCase().padEnd(18)} ${where}${finding.message}`);
   }
   // The count says what was measured, so a pass cannot claim more than happened.
   console.log(
@@ -174,6 +219,12 @@ function print(report: Report, json: boolean): void {
       ? `ok: ${report.checked} of ${report.discovered} item(s) checked, no finding`
       : `${report.findings.length} finding(s); ${report.checked} of ${report.discovered} item(s) checked`,
   );
+  for (const finding of report.findings.slice(0, SHOWN)) {
+    const where = finding.item === "" ? "" : `${finding.item}: `;
+    console.log(`${finding.reason.toUpperCase().padEnd(18)} ${where}${finding.message}`);
+  }
+  const rest = report.findings.length - SHOWN;
+  if (rest > 0) console.log(`... and ${rest} more, see --json`);
 }
 
 function main(argv: readonly string[]): number {
@@ -197,20 +248,26 @@ function main(argv: readonly string[]): number {
     );
     return 0;
   }
-  let root = ".";
+  let root = resolve(import.meta.dir, "..");
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--json") continue;
     if (arg === "--root") {
       const value = argv[index + 1];
-      if (value === undefined) return fail("--root needs a folder");
+      if (value === undefined || value === "") return fail("--root needs a folder");
       root = value;
       index += 1;
     } else return fail(`unknown argument ${arg}`);
   }
   const path = resolve(root);
   if (!existsSync(path) || !statSync(path).isDirectory()) return fail(`${root} is not a folder`);
-  const report = run(discover(path), checkItem);
+  let items: Item[];
+  try {
+    items = discover(path);
+  } catch (error) {
+    return fail(`${root} cannot be read: ${String(error)}`);
+  }
+  const report = run(items, checkItem);
   print(report, json);
   return report.ok ? 0 : 1;
 }

@@ -19,6 +19,9 @@ one winning over the earlier:
 2. **Start from the project root.** Running from a sub-folder loads no
    `.env` at all. `--env-file=<path>` (repeatable, later wins) loads exactly
    the named files instead of the automatic set and works from anywhere.
+   The flag, like `--no-env-file`, does not reach a `bun` child of a
+   package script, which loads the automatic set for every key not yet set:
+   put the flag on the `bun` command inside the script.
 3. **`bun run <script>` does not pass the loaded values to the script's
    shell.** A non-Bun command in a script does not see them; a `bun` child
    loads them again by itself. Pass `bun --env-file=.env run <script>` when
@@ -61,7 +64,7 @@ Start from `templates/bun/bunfig.toml`.
 
 | Variable | Effect |
 | --- | --- |
-| `BUN_CONFIG_VERBOSE_FETCH=curl` | Logs every `fetch` and `node:http` request as a curl command |
+| `BUN_CONFIG_VERBOSE_FETCH=curl` | Logs every `fetch` request as a curl command; `node:http` is not logged |
 | `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0` | Turns off the transpiler cache (read-only file systems, images) |
 | `BUN_OPTIONS` | Flags prepended to every Bun process |
 | `NODE_USE_SYSTEM_CA=1`, `SSL_CERT_FILE` | Trust the system or a given certificate store |

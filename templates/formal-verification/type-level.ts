@@ -1,7 +1,8 @@
 /**
  * Template: guarantees carried by the type checker, with type tests.
  * Checked by the type check of the project (`bun run typecheck`) under
- * `strict`. Nothing here runs.
+ * `strict`. The controls stand in functions that nobody calls, so the file
+ * can be imported.
  *
  * How to adapt:
  * 1. Keep the helpers (`Brand`, `assertNever`, `Expect`, `Equal`) once per
@@ -22,7 +23,7 @@ export type Brand<Base, Name extends string> = Base & { readonly [brand]: Name }
 
 /** Fails to compile when a union gains a case that a switch does not handle. */
 export function assertNever(value: never): never {
-  throw new Error(`unexpected value: ${JSON.stringify(value)}`);
+  throw new Error(`unexpected value: ${typeof value === "object" ? "an object" : String(value)}`);
 }
 
 export type Equal<A, B> =
@@ -49,11 +50,13 @@ declare const orderId: OrderId;
 
 export type ParserGivesBrandOrNull = Expect<Equal<ReturnType<typeof parseUserId>, UserId | null>>;
 
-// @ts-expect-error an order id is not a user id
-loadUser(orderId);
+export function idControls(): void {
+  // @ts-expect-error an order id is not a user id
+  loadUser(orderId);
 
-// @ts-expect-error a raw string is not a user id until it is parsed
-loadUser("u-1");
+  // @ts-expect-error a raw string is not a user id until it is parsed
+  loadUser("u-1");
+}
 
 // GUARANTEE 2: a state holds only the data that belongs to it ------------------
 
@@ -95,5 +98,7 @@ export function finish(_request: In<"loading">, value: string): In<"done"> {
 
 declare const idle: In<"idle">;
 
-// @ts-expect-error only a loading request can finish
-finish(idle, "value");
+export function transitionControls(): void {
+  // @ts-expect-error only a loading request can finish
+  finish(idle, "value");
+}

@@ -103,7 +103,7 @@
         "fast-deep-equal",
         "lodash.isequal"
       ],
-      "builtin": "Bun.which, Bun.stringWidth, Bun.stripANSI, Bun.wrapAnsi, Bun.sliceAnsi, Bun.escapeHTML, Bun.deepEquals",
+      "builtin": "Bun.which, Bun.stringWidth, Bun.stripANSI, Bun.wrapAnsi, Bun.sliceAnsi, Bun.escapeHTML, Bun.deepEquals(a, b, true)",
       "keepWhen": "the code must also run on Node",
       "reference": "references/bun/utilities.md"
     },

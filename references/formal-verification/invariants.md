@@ -143,8 +143,8 @@ that proves it and says whether the check was seen failing first.
 One page per protocol folder holds its statements. The template is
 `templates/formal-verification/invariants.md`. It keeps, per statement: an
 id, the sentence, the source, the level, the check that covers it and the
-status. Decisions that change a statement are appended to the page with a
-date and the name of the person who decided.
+status. Decisions that change a statement are recorded under "Decisions",
+newest first, with a date and the name of the person who decided.
 
 ## Statuses
 

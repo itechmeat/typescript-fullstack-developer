@@ -99,7 +99,9 @@ database.
    the application runs; it takes a parameter (`client.run("VACUUM INTO
    ?", [path])`, run). The target must not exist or must be empty. With
    `synchronous` NORMAL or FULL the copy is synced when the command ends
-   (documentation). The deploy step makes one before migrating.
+   (documentation). Every user may read the copy unless the empty target had
+   mode 600 ([security.md](security.md)). The deploy step makes one before
+   migrating.
 2. Never copy `app.db` with the file system while it is open: the WAL
    holds committed data the copy misses.
 3. `db.serialize()` returns the database as bytes, for small databases and
@@ -150,8 +152,10 @@ hand. Instead:
 
 `@libsql/client` 0.18.0 opens a local file (`file:app.db`) under Bun, with
 an asynchronous API, asynchronous transactions that roll back on a
-rejection, and `foreign_keys` on by default; `journal_mode` was delete and
-`busy_timeout` 0, so set them (run). Its errors come wrapped in
+rejection, and `foreign_keys` on by default. `journal_mode` was delete and
+`busy_timeout` 0: set WAL once with the pragma, and the wait with
+`createClient({ url, timeout: 5000 })`, because a pragma is missing on the
+connection it opens beside a transaction (run). Its errors come wrapped in
 `DrizzleQueryError` ([queries.md](queries.md)). Use it where a libSQL
 server or replicas are wanted; for a local file the default stays
 `bun:sqlite`, which needs no package.
@@ -163,8 +167,9 @@ through one writer within the latency the specification allows. Move to
 Postgres ([postgres.md](postgres.md)) when one of these is true, and say
 which:
 
-1. More than one machine must write, or the application must survive the
-   loss of its machine without a restore (WAL is one host).
+1. More than one machine must write, the host keeps no disk between deploys,
+   or the application must survive the loss of its machine without a restore
+   (WAL is one host).
 2. Measured write waits (`SQLITE_BUSY`, the time spent waiting for the
    lock) exceed the budget after transactions were shortened and batched.
 3. A requirement needs what SQLite does not have: row locks, roles per

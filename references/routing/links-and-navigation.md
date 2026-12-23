@@ -39,8 +39,9 @@ Checked against TanStack Router 1.172.1 and TypeScript 7.1.2.
 `to` is the pattern, `params` has the values. The router encodes them:
 `a/b c` becomes `a%2Fb%20c`, and `useParams` gives `a/b c` back (run).
 
-1. **Never build the path:** ``to={`/subjects/${id}`}`` is not checked and
-   not encoded; an id with a slash is another address.
+1. **Never build the path:** `to={"/subjects/" + id}`, or a variable of type
+   `string`, is not checked and not encoded; an id with a slash is another
+   address. Only a template literal in place is refused by the compiler.
 2. **Never cast.** `to={path as any}` hides exactly the error the types are
    for. A destination that is chosen at run time is an object made by
    `linkOptions()`, which checks it where it is written:
@@ -85,7 +86,8 @@ visual state and the announced state cannot differ.
 
 1. `/subjects` is also active on `/subjects/s1`. For the start page, and
    for a tab that must match exactly, set `activeOptions={{ exact: true }}`.
-2. A link with `search` is active only when those values match. Set
+2. A link with `search`, and every link with `exact`, is active only when the
+   search params match: an `exact` link to `/` is not active on `/?page=2`. Set
    `includeSearch: false` when a filter should not matter (run).
 
 ## Links in components of the project

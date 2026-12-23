@@ -98,7 +98,7 @@ Publishing, registries, `.npmrc` and the cache are in
 | New single package | hoisted (flat `node_modules`) |
 | New workspace (`configVersion: 1` in the lockfile) | isolated (`node_modules/.bun` store with links) |
 | Lockfile from before 1.3.2 (`configVersion: 0`), npm or yarn migration | hoisted |
-| pnpm migration | isolated |
+| pnpm migration | isolated for a workspace, hoisted for a single package |
 
 1. **Under the isolated linker a package is importable only where it is
    declared.** `bun -e`, a script or a tool run from the monorepo root
@@ -143,8 +143,8 @@ Publishing, registries, `.npmrc` and the cache are in
    `package.json` force a version. When both exist, only `overrides` is
    read. One level of nesting works: `"debug>ms": "2.1.2"`; deeper chains
    are ignored with a warning.
-2. A frozen install keeps what the lockfile has even if an override now
-   disagrees; a normal install re-resolves.
+2. A frozen install fails when the overrides changed after the lockfile was
+   saved (run with 1.5.0); a normal install re-resolves.
 3. `"packageExtensions": { "pkg@7": { "dependencies": { "dep": "^1" } } }`
    adds a missing dependency declaration to a registry package. Use it for
    packages that break under the isolated linker.

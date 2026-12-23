@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userOfSession } from "./outbox-session.ts";
 import {
   countByState,
+  discard,
   enqueue,
   flush,
   listByState,
@@ -32,7 +33,7 @@ let counter = 0;
 beforeEach(async () => {
   counter += 1;
   name = `outbox-test-${counter}`;
-  db = await openOutbox(name);
+  db = await openOutbox({}, name);
 });
 
 afterEach(() => {
@@ -78,6 +79,12 @@ test("a retry keeps the same idempotency key", async () => {
   expect((await flushAs(KIM, send)).stoppedBy).toBe("server");
   expect((await flushAs(KIM, send)).sent).toBe(1);
   expect(keys).toEqual(["key-1", "key-1"]);
+});
+
+test.each([408, 429, 503])("%i is about the server: the entry waits", async (status) => {
+  await enqueue(db, KIM, write("/api/a"), 1);
+  const result = await flushAs(KIM, () => reply(status));
+  expect(result).toEqual({ sent: 0, rejected: 0, remaining: 1, stoppedBy: "server" });
 });
 
 test("a conflict is kept as rejected, never dropped, and the rest is sent", async () => {
@@ -141,11 +148,14 @@ describe("a write goes out only as the user who made it", () => {
   });
 
   test("a session that changes after the question is refused by the server, and it stops", async () => {
-    await enqueue(db, KIM, write("/api/a"), 1);
+    await enqueue(db, KIM, write("/api/a"), 1, "key-1");
     await enqueue(db, KIM, write("/api/b"), 2);
     const expected: (string | null)[] = [];
     vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
-      expected.push(new Headers(init.headers).get("X-Expected-User"));
+      const headers = new Headers(init.headers);
+      expected.push(headers.get("X-Expected-User"), headers.get("Idempotency-Key"));
+      // A sign-in page behind a redirect is no answer, and a server that hangs has an end.
+      expect([init.redirect, init.signal instanceof AbortSignal]).toEqual(["error", true]);
       return refusal(403, "other_user");
     });
     expect(await flushAs(KIM, sendWithFetch)).toMatchObject({
@@ -153,7 +163,7 @@ describe("a write goes out only as the user who made it", () => {
       remaining: 2,
       stoppedBy: "other-user",
     });
-    expect(expected).toEqual([KIM]);
+    expect(expected).toEqual([KIM, "key-1"]);
     vi.unstubAllGlobals();
   });
 
@@ -177,7 +187,7 @@ describe("a write goes out only as the user who made it", () => {
     });
     await before.add("outbox", { ...write("/api/a"), idempotencyKey: "k", state: "pending" });
     before.close();
-    const upgraded = await openOutbox(old);
+    const upgraded = await openOutbox({}, old);
     const send = vi.fn<Send>(() => reply(201));
     await flush(upgraded, { sessionUser: async () => KIM, send });
     expect(send).not.toHaveBeenCalled();
@@ -204,22 +214,53 @@ test("an empty outbox sends nothing and reports nothing left", async () => {
   expect([calls, result.remaining, result.stoppedBy]).toEqual([0, 0, null]);
 });
 
-test("a second flush while one runs does nothing (Web Lock held)", async () => {
+test("a second flush waits for the first and sends what was stored in between", async () => {
   await enqueue(db, KIM, write("/api/a"), 1);
-  const heldElsewhere = {
-    request: (_name: string, _options: LockOptions, callback: (lock: Lock | null) => unknown) =>
-      Promise.resolve(callback(null)),
-  };
-  Object.defineProperty(navigator, "locks", { value: heldElsewhere, configurable: true });
-  try {
-    let calls = 0;
-    const send: Send = () => {
-      calls += 1;
+  const other = await openOutbox({}, name);
+  const seen: string[] = [];
+  const first = flushAs(KIM, async (entry) => {
+    seen.push(entry.url);
+    // Another tab stores a write after this run has read its list.
+    if (entry.url === "/api/a") await enqueue(other, KIM, write("/api/b"), 2);
+    return reply(201);
+  });
+  const second = flush(other, {
+    sessionUser: async () => KIM,
+    send: (entry) => {
+      seen.push(entry.url);
       return reply(201);
-    };
-    const result = await flush(db, { sessionUser: async () => KIM, send, owner: KIM });
-    expect([calls, result.stoppedBy, result.remaining]).toEqual([0, "busy", 1]);
-  } finally {
-    Reflect.deleteProperty(navigator, "locks");
-  }
+    },
+  });
+  expect((await first).sent).toBe(1);
+  expect(await second).toMatchObject({ sent: 1, remaining: 0, stoppedBy: null });
+  expect(seen).toEqual(["/api/a", "/api/b"]);
+  other.close();
+});
+
+test("what the user discards during a run is not sent and does not come back", async () => {
+  await enqueue(db, KIM, write("/api/a"), 1);
+  await enqueue(db, KIM, write("/api/b"), 2);
+  const send = vi.fn<Send>(async (entry) => {
+    await discardAllOf(db, KIM);
+    await discard(db, entry.id);
+    return reply(422);
+  });
+  await flushAs(KIM, send);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await countByState(db, KIM)).toEqual({ pending: 0, rejected: 0 });
+});
+
+test("a write that no request can carry is refused before it is stored", async () => {
+  await expect(enqueue(db, KIM, write("http://["))).rejects.toThrow(TypeError);
+  await expect(enqueue(db, "\u017Dofie", write("/api/a"))).rejects.toThrow(TypeError);
+  expect(await db.count("outbox")).toBe(0);
+});
+
+test("a tab with older code is told that its connection is closed", async () => {
+  const onClosed = vi.fn();
+  const old = await openOutbox({ onClosed }, `${name}-closed`);
+  const newer = await openDB(`${name}-closed`, 99);
+  expect(onClosed).toHaveBeenCalledTimes(1);
+  await expect(enqueue(old, KIM, write("/api/a"))).rejects.toThrow();
+  newer.close();
 });

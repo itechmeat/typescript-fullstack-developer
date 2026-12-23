@@ -5,24 +5,28 @@
       "option": "strict",
       "value": true,
       "defaultValue": true,
+      "defaultSince": "6.0",
       "reason": "The base of every guarantee: no implicit any, null checks, unknown in catch."
     },
     {
       "option": "noUncheckedIndexedAccess",
       "value": true,
       "defaultValue": false,
+      "since": "4.1",
       "reason": "An index or a key may be missing, so the access has the type T | undefined."
     },
     {
       "option": "exactOptionalPropertyTypes",
       "value": true,
       "defaultValue": false,
+      "since": "4.4",
       "reason": "An absent property is not the same as a property set to undefined."
     },
     {
       "option": "noImplicitOverride",
       "value": true,
       "defaultValue": false,
+      "since": "4.3",
       "reason": "A renamed base method turns a silent new method into a compile error."
     },
     {
@@ -35,24 +39,29 @@
       "option": "verbatimModuleSyntax",
       "value": true,
       "defaultValue": false,
-      "reason": "Type imports are written as type imports, so every file can be compiled alone."
+      "since": "5.0",
+      "reason": "Type imports are written as type imports, so every file can be compiled alone. It needs ES modules: in a package that compiles to CommonJS, import and export are errors TS1295 and TS1287."
     },
     {
       "option": "erasableSyntaxOnly",
       "value": true,
       "defaultValue": false,
+      "since": "5.8",
       "reason": "No enum, namespace or parameter property: the code runs wherever types are stripped."
     },
     {
       "option": "noUncheckedSideEffectImports",
       "value": true,
-      "defaultValue": false,
+      "defaultValue": true,
+      "defaultSince": "6.0",
+      "since": "5.6",
       "reason": "A side-effect import of a file that does not exist is an error."
     },
     {
       "option": "moduleDetection",
       "value": "force",
       "defaultValue": "auto",
+      "since": "4.7",
       "reason": "Every file is a module, so two files never share a global by accident."
     }
   ],
@@ -67,6 +76,7 @@
       "option": "isolatedDeclarations",
       "value": true,
       "defaultValue": false,
+      "since": "5.5",
       "reason": "For a published library: every export has an explicit type, so declarations need no inference."
     }
   ],
@@ -80,7 +90,6 @@
     { "option": "strictBuiltinIteratorReturn", "value": false },
     { "option": "useUnknownInCatchVariables", "value": false },
     { "option": "noImplicitThis", "value": false },
-    { "option": "skipDefaultLibCheck", "value": true },
     { "option": "noCheck", "value": true }
   ],
   "removed": [

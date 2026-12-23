@@ -16,12 +16,12 @@ bun <skill>/scripts/formal-verification/drift-lock.ts            # check
 bun <skill>/scripts/formal-verification/drift-lock.ts --confirm checkout
 ```
 
-- The check computes a digest over the owner files of each path and
-  compares it with `confirmed`. A difference is the finding `drifted`:
-  the code of a critical path changed and nobody has confirmed the proofs
-  against the new code.
-- `--confirm <id>` runs the command of the path. Only when it passes
-  does it write the new digest.
+- The check computes a digest over the owner files of each path, files that
+  start with a dot included, and compares it with `confirmed`. A
+  difference is the finding `drifted`: the code of a critical path changed
+  and nobody has confirmed the proofs against the new code.
+- `--confirm <id>` runs the command of the path. Only when it passes and
+  the owner files did not change meanwhile does it write the new digest.
 - The changed digest is a line in the diff. A reviewer sees that the
   proofs were run against this code, and can ask whether the statements
   and the model were updated where the behaviour changed.
@@ -46,8 +46,9 @@ bun <skill>/scripts/formal-verification/drift-lock.ts --base origin/main
 bun <skill>/scripts/formal-verification/drift-lock.ts --touched src/orders/order.ts
 ```
 
-Both print the ids of the paths that the changed files belong to, with
-their commands. A change to the registry itself selects every path.
+Both print the ids of the paths that the changed files belong to, deleted
+and moved files included, with their commands. A change to the registry
+itself selects every path.
 
 - While working, run the proofs of the touched paths only.
 - A change that touches no critical path runs the fast checks and none of

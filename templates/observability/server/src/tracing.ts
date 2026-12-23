@@ -108,7 +108,8 @@ export function traceRequests({ trustParent = false }: { readonly trustParent?: 
     const method = methodOf(c.req.method);
     const attributes: Attributes = {
       [ATTR_HTTP_REQUEST_METHOD]: method,
-      [ATTR_URL_SCHEME]: new URL(c.req.url).protocol.slice(0, -1),
+      // Without a valid Host header the address is only a path, and `new URL()` throws.
+      [ATTR_URL_SCHEME]: URL.parse(c.req.url)?.protocol.slice(0, -1) ?? "http",
     };
     const parent = trustParent
       ? propagation.extract(ROOT_CONTEXT, Object.fromEntries(c.req.raw.headers))

@@ -94,16 +94,18 @@ function parseArgs(argv: readonly string[]) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
     const number = (): number => {
-      const next = argv[i + 1];
+      const next = argv[i + 1]?.trim() ?? "";
       const value = Number(next);
-      if (next === undefined || !Number.isFinite(value) || value < 0)
+      if (next === "" || !Number.isFinite(value) || value < 0)
         throw new InputError(`${arg} needs a number`);
       i += 1;
       return value;
     };
     if (arg === "--slow") options.slow = number();
-    else if (arg === "--top") options.top = number();
-    else if (arg === "--json") options.json = true;
+    else if (arg === "--top") {
+      options.top = number();
+      if (!Number.isInteger(options.top)) throw new InputError("--top needs a whole number");
+    } else if (arg === "--json") options.json = true;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--help" || arg === "-h") options.help = true;
     else if (arg.startsWith("--")) throw new InputError(`unknown argument: ${arg}`);
@@ -194,10 +196,9 @@ function summarise(report: Report, options: { slow: number; top: number }) {
 
   for (const fileResult of report.testResults) {
     const file = relative(cwd, fileResult.name) || fileResult.name;
-    if (
-      fileResult.status === "failed" &&
-      fileResult.assertionResults.every((test) => test.status !== "failed")
-    ) {
+    const hasFailedTest = fileResult.assertionResults.some((test) => test.status === "failed");
+    // A failed test leaves `message` empty; a hook or an import that failed fills it.
+    if (fileResult.status === "failed" && (!hasFailedTest || fileResult.message.trim() !== "")) {
       brokenFiles.push({
         file,
         test: "",

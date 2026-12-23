@@ -62,9 +62,9 @@ packages and their versions are the topic `vitest`
    listed twice. The first template version globbed `png` and `svg` too
    and precached four files twice; `precache-audit.ts` found it.
 6. `devOptions: { enabled: false }` (the default): see below.
-7. Vite plugins that the worker needs (for example a define or an alias)
-   are listed again in `injectManifest.buildPlugins.vite`: the worker is
-   a separate build.
+7. Vite plugins that the worker needs are listed again in
+   `injectManifest.buildPlugins.vite`: the worker is a separate build. The
+   plugin passes `define` and `resolve` of the app config on.
 
 ## The worker in TypeScript
 
@@ -102,7 +102,7 @@ packages and their versions are the topic `vitest`
    `["node"]`, no DOM: Vite and Vitest run them on Node
    (`references/vite/project-setup.md`).
 5. `tsconfig.json` references the four; check with `bun run typecheck`
-   ("No type errors in 41 files across 4 projects"). The command, and why
+   ("No type errors in 44 files across 4 projects"). The command, and why
    `tsc --noEmit` at this root checks nothing:
    `references/typescript/compiler-config.md`, "The type check command".
    A type error in a unit, browser or type test, a helper in `src/test/`,
@@ -110,9 +110,10 @@ packages and their versions are the topic `vitest`
    The earlier layout checked the tests in one program with `dom` and
    `bun` types, where a test that used both `Bun` and `document` passed;
    now `Bun` in a test is an error.
-6. Putting `dom` and `webworker` in one program fails with hundreds of
-   duplicate declarations in TypeScript 7.1.2 (run). A
-   `/// <reference lib="webworker" />` in a DOM program fails the same way.
+6. Never put `dom` and `webworker` in one program, also not with a
+   `/// <reference lib="webworker" />`. With `skipLibCheck: true`, as in these
+   templates, TypeScript 7.1.2 reports nothing and `document` in the worker
+   passes; without it there are hundreds of duplicate declarations (run).
 7. Missing types are declared, not cast: `pwa-dom.d.ts`
    (`BeforeInstallPromptEvent`, `SyncManager`, `navigator.standalone`) and
    `sw-env.d.ts` (`SyncEvent`, the `sync` event map entry).
@@ -121,7 +122,7 @@ packages and their versions are the topic `vitest`
 
 1. `main.tsx` creates the stores once, outside React:
    `createUpdateController(registerSW, browserEnvironment())` and
-   `createConnectivity(await openOutbox(), browserConnectivity(), {
+   `createConnectivity(openOutbox, browserConnectivity(), {
    sessionUser })`. The page then calls `showOwner` when it knows its user
    ([offline-data.md](offline-data.md), "Whose write it is").
 2. The stores expose `subscribe` and `getSnapshot`; components read them
@@ -148,13 +149,14 @@ of its own:
    `templates/typescript/tsconfig.app.json` (Bun types, no DOM). Its
    `import type` of `../src/pwa/push-message.ts` brings that one file into
    the server program, so a change of the payload is checked on both
-   sides.
+   sides. Copy `templates/hono/error-body.ts` next to `push-server.ts`, which
+   imports it.
 2. Run its checks inside it: `cd server && bun run typecheck && bun run test`.
    The root never runs them: its Vitest projects include only `src/` and
    `plugins/`, and `bun test` at the root stops at the guard of the topic
    `vitest` (`templates/vitest/bun-test-guard.ts`). The guard in the root
    `bunfig.toml` does not apply inside `server/` (checked with Bun 1.5.0:
-   the 4 server tests passed there).
+   the server tests passed there).
 
 The module itself:
 
@@ -175,7 +177,9 @@ The module itself:
    updates and push with `vite build && vite preview` on `localhost`,
    which is a secure context.
 2. `devOptions.enabled: true` registers a worker in the dev server; with
-   `injectManifest` it then also needs `devOptions.type: "module"`. A
+   `injectManifest` it then also needs `devOptions.type: "module"`, and
+   `devOptions.navigateFallback: "index.html"` for the template's worker, which
+   otherwise throws `non-precached-url` and does not register (run). A
    worker in development serves stale code between edits; use it only to
    debug the worker itself, and unregister it afterwards.
 3. Rebuilding and re-registering within a minute can make workbox-window

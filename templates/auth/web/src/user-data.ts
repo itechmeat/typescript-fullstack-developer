@@ -13,6 +13,7 @@
  * Reading: references/auth/pwa-and-shared-devices.md
  */
 
+/** The outbox of the topic `pwa` reads this key too, when the app starts offline. */
 const OWNER_KEY = "user-data-owner";
 
 type Clear = () => Promise<unknown>;
@@ -27,7 +28,7 @@ export function onClearUserData(clear: Clear): () => void {
 
 /** Runs every deletion, also when one fails, and then reports the failures. */
 export async function clearUserData(): Promise<void> {
-  const results = await Promise.allSettled([...clears].map((clear) => clear()));
+  const results = await Promise.allSettled([...clears].map(async (clear) => clear()));
   const failures = results
     .filter((result) => result.status === "rejected")
     .map((result): unknown => result.reason);
@@ -38,6 +39,12 @@ export async function clearUserData(): Promise<void> {
 /** Call it with the user of every session that was read, before anything is shown. */
 export async function claimUserData(userId: string): Promise<void> {
   const owner = localStorage.getItem(OWNER_KEY);
-  if (owner !== null && owner !== userId) await clearUserData();
-  localStorage.setItem(OWNER_KEY, userId);
+  if (owner === userId) return;
+  if (owner !== null) await clearUserData();
+  try {
+    localStorage.setItem(OWNER_KEY, userId);
+  } catch (error) {
+    // The storage is full or refused. That must not keep a signed-in user out.
+    window.reportError(error);
+  }
 }

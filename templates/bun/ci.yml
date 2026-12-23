@@ -25,6 +25,7 @@ name: ci
 
 on:
   push:
+    # SUBJECT: the default branch of the repository. With a wrong name this run never starts.
     branches: [main]
   pull_request:
   schedule:

@@ -16,19 +16,20 @@
  *
  * A frame of Chromium (`at f (https://x/assets/a.js:1:20)`), of Firefox and
  * of Safari (`f@https://x/assets/a.js:1:20`) is understood. The map is found
- * by the path of the file: `assets/a.js` needs `assets/a.js.map`.
+ * by the path of the file: `assets/a.js` needs `assets/a.js.map`. A map that
+ * lies directly in the folder is used for every file of that name; when the
+ * frame names a folder, a warning says so.
  *
  * Exit codes:
  *   0  every frame of the stack has a position in the source
  *   1  at least one frame has no map or no position; it is printed as it was
  *   2  input error (bad argument, no .map file in the folder, no frame in
- *      the input, unreadable map)
+ *      the input, unreadable input or map)
  *
  * Needs: Bun. No other dependency. Reads only.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { SourceMap } from "node:module";
 import { join, relative, resolve } from "node:path";
 
 interface Frame {
@@ -97,16 +98,17 @@ function stackOf(input: string): string {
   return input;
 }
 
-/** The path below the origin, without a query: `assets/a.js`. */
+/** The path below the origin, without a query: `assets/a.js`. Firefox and Safari write `f@` before it. */
 const pathOf = (address: string): string =>
   address
-    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "")
+    .replace(/^.*?(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "")
+    .replace(/^[^/]*@/, "")
     .replace(/[?#].*$/, "")
     .replace(/^\/+/, "");
 
 function framesOf(stack: string): Frame[] {
   return stack.split("\n").flatMap((text) => {
-    const match = /(?:^|[\s(@])([^\s()@]+):(\d+):(\d+)\)?\s*$/.exec(text);
+    const match = /(?:^|[\s(])(\S+?):(\d+):(\d+)\)?\s*$/.exec(text);
     const [, file, line, column] = match ?? [];
     if (file === undefined || line === undefined || column === undefined) return [];
     return [{ text, file: pathOf(file), line: Number(line), column: Number(column) }];
@@ -128,50 +130,129 @@ function mapFiles(root: string): Map<string, string> {
   return found;
 }
 
-const texts = (value: unknown): string[] =>
-  Array.isArray(value) ? value.map((entry) => (typeof entry === "string" ? entry : "")) : [];
+interface Position {
+  readonly source: string;
+  readonly line: number;
+  readonly column: number;
+}
 
-function loadMap(path: string): SourceMap {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (!isRecord(parsed) || typeof parsed["mappings"] !== "string") throw new Error("no mappings");
-    const { mappings, sources, names, file, sourceRoot } = parsed;
-    return new SourceMap({
-      version: 3,
-      file: typeof file === "string" ? file : "",
-      sourceRoot: typeof sourceRoot === "string" ? sourceRoot : "",
-      sources: texts(sources),
-      sourcesContent: [],
-      names: texts(names),
-      mappings,
+/** A place in the generated file and what stands there. Without `position` it is code of the bundler. */
+interface Segment {
+  readonly line: number;
+  readonly column: number;
+  readonly position?: Position;
+}
+
+const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/** The numbers of one segment: base 64, five bits a digit, the sign in the lowest bit. */
+function numbersOf(segment: string): number[] {
+  const numbers: number[] = [];
+  let [value, shift] = [0, 1];
+  for (const digit of segment) {
+    const bits = DIGITS.indexOf(digit);
+    if (bits < 0) throw new Error(`the mappings hold ${JSON.stringify(digit)}`);
+    value += (bits % 32) * shift;
+    shift *= 32;
+    if (bits >= 32) continue;
+    numbers.push(value % 2 === 1 ? -Math.floor(value / 2) : value / 2);
+    [value, shift] = [0, 1];
+  }
+  return numbers;
+}
+
+/** The segments of a map, in order. An index map is a list of maps, each with its offset. */
+function segmentsOf(map: unknown, fromLine = 0, fromColumn = 0): Segment[] {
+  if (!isRecord(map)) throw new Error("no JSON object");
+  if (Array.isArray(map["sections"]))
+    return map["sections"].flatMap((section: unknown) => {
+      const { offset, map: inner } = isRecord(section) ? section : {};
+      const { line, column } = isRecord(offset) ? offset : {};
+      if (typeof line !== "number" || typeof column !== "number") throw new Error("no offset");
+      return segmentsOf(inner, fromLine + line, line === 0 ? fromColumn + column : column);
     });
+  const { mappings, sources, sourceRoot } = map;
+  if (typeof mappings !== "string") throw new Error("no mappings");
+  const root = typeof sourceRoot === "string" ? sourceRoot.replace(/\/?$/, "/") : "";
+  const names: readonly unknown[] = Array.isArray(sources) ? sources : [];
+  let [source, line, column] = [0, 0, 0];
+  return mappings.split(";").flatMap((text, index) => {
+    let generated = index === 0 ? fromColumn : 0;
+    return text
+      .split(",")
+      .filter((segment) => segment !== "")
+      .map((segment): Segment => {
+        const [across = 0, toSource, toLine = 0, toColumn = 0] = numbersOf(segment);
+        generated += across;
+        const place = { line: fromLine + index, column: generated };
+        if (toSource === undefined) return place;
+        source += toSource;
+        line += toLine;
+        column += toColumn;
+        const name = names[source];
+        if (typeof name !== "string") return place;
+        const path = /^(?:\/|[a-z][a-z0-9+.-]*:)/i.test(name) || root === "/" ? name : root + name;
+        return { ...place, position: { source: path.replace(/^(?:\.\.\/)+/, ""), line, column } };
+      });
+  });
+}
+
+function loadMap(path: string): Segment[] {
+  try {
+    return segmentsOf(JSON.parse(readFileSync(path, "utf8")));
   } catch (error) {
     throw new InputError(`cannot read the map ${path}: ${String(error)}`);
   }
 }
 
+/** The file as it is written in the frame, and with `%5Bid%5D` read as `[id]`. */
+function spellings(file: string): string[] {
+  try {
+    return [file, decodeURIComponent(file)];
+  } catch {
+    // A lone % is part of the name.
+    return [file];
+  }
+}
+
 function resolveFrames(frames: readonly Frame[], files: ReadonlyMap<string, string>): Resolved[] {
-  const loaded = new Map<string, SourceMap>();
+  const loaded = new Map<string, Segment[]>();
   return frames.map((frame) => {
     // The site may live below a path: `app/assets/a.js` is `assets/a.js` in the folder.
     const key = [...files.keys()]
-      .filter((name) => frame.file === name || frame.file.endsWith(`/${name}`))
+      .filter((name) =>
+        spellings(frame.file).some((file) => file === name || file.endsWith(`/${name}`)),
+      )
       .toSorted((a, b) => b.length - a.length)[0];
     const path = key === undefined ? undefined : files.get(key);
-    if (path === undefined) return { frame: frame.text };
-    const map = loaded.get(path) ?? loadMap(path);
-    loaded.set(path, map);
+    if (key === undefined || path === undefined) return { frame: frame.text };
+    if (!loaded.has(path) && !key.includes("/") && frame.file.includes("/"))
+      console.error(
+        `symbolicate: ${frame.file} was read with ${key}.map: check that it is that file`,
+      );
+    const segments = loaded.get(path) ?? loadMap(path);
+    loaded.set(path, segments);
     // A stack counts from 1, a map from 0.
-    const entry = map.findEntry(frame.line - 1, frame.column - 1);
-    if (!("originalSource" in entry) || entry.generatedLine !== frame.line - 1)
-      return { frame: frame.text };
+    const found = segments.findLast(
+      ({ line, column }) => line === frame.line - 1 && column <= frame.column - 1,
+    )?.position;
+    if (found === undefined) return { frame: frame.text };
     return {
       frame: frame.text,
-      source: entry.originalSource.replace(/^(?:\.\.\/)+/, ""),
-      line: entry.originalLine + 1,
-      column: entry.originalColumn + 1,
+      source: found.source,
+      line: found.line + 1,
+      column: found.column + 1,
     };
   });
+}
+
+/** The text of the input, or an input error with its name. */
+async function readInput(file: string): Promise<string> {
+  try {
+    return file === "-" ? await Bun.stdin.text() : readFileSync(file, "utf8");
+  } catch (error) {
+    throw new InputError(`cannot read ${file}: ${String(error)}`);
+  }
 }
 
 function print(stack: string, resolved: readonly Resolved[]): string {
@@ -200,11 +281,7 @@ async function main(): Promise<number> {
     const files = mapFiles(options.maps);
     if (files.size === 0) throw new InputError(`no .map file under ${options.maps}`);
     if (options.file === undefined) throw new InputError("name a file, or - for standard input");
-    if (options.file !== "-" && !existsSync(options.file))
-      throw new InputError(`no such file: ${options.file}`);
-    const input =
-      options.file === "-" ? await Bun.stdin.text() : readFileSync(options.file, "utf8");
-    const stack = stackOf(input);
+    const stack = stackOf(await readInput(options.file));
     const frames = framesOf(stack);
     if (frames.length === 0) throw new InputError("no frame of a stack in the input");
 

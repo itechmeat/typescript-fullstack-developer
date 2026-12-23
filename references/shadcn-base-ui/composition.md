@@ -85,8 +85,10 @@ and no role, Enter and Space did nothing, and development builds log
 
 ## Links
 
-**Never render a link through a button part.** `Button` and triggers
-always set `role="button"`; checked in 1.10.0:
+**Never render a link through a button part.** `Button`, `Close` parts and
+triggers that open on press set `role="button"` with `nativeButton={false}`, and
+without it log an error. `Tooltip.Trigger` and `PreviewCard.Trigger` do not: a
+link rendered through these two stays a link. Checked in 1.10.0:
 
 ```tsx
 <Button nativeButton={false} render={<a href="/docs" />}>Docs</Button>

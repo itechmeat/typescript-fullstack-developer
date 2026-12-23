@@ -7,7 +7,7 @@
  * !important, no fixed heights, no unknown properties, no CSS-in-JS
  * runtime and no styles written by scripts.
  *
- *   bun css-audit.ts [paths...] [--fail-on error|warning|none]
+ *   bun css-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none]
  *                    [--rules <file>] [--json]
  *
  * paths      files or folders. Default: src/ of the current folder. Folders
@@ -15,22 +15,28 @@
  *            start with a dot are skipped. CSS: .css. Code: .ts .tsx .js
  *            .jsx, except declaration files and tests (*.test.*, *.spec.*):
  *            a test may set styles to build the case it checks.
+ * --root     start in this folder: the default paths, the paths and files
+ *            named here and what is read next to the project count from it.
  * --fail-on  the lowest severity that makes the exit code 1. Default: error.
  * --rules    the rule file. Default: assets/css/audit-rules.json of this
  *            skill. Unknown properties are read from
  *            assets/css/known-properties.json next to it.
- * --json     print one JSON object instead of lines.
+ * --json     print one JSON object with every finding. The text prints the fix
+ *            of a rule once, and of more than five findings of one rule in
+ *            one file only the lines.
  *
  * Token file: a file whose name contains "tokens", or any rule inside
- * `@layer tokens`. Literal colours and durations are allowed there only.
+ * `@layer tokens`. Literal colours and durations are allowed there, and in a
+ * custom property that a global stylesheet declares for a whole theme: on
+ * :root, html, body or a theme class or attribute alone, or in `@theme`.
  *
  * Project rules (reduced motion, color-scheme, layer order, registered
  * properties) look at all scanned files together: scan the whole style
  * folder, not one file, or they report what another file provides.
  *
- * A finding is accepted on purpose with a comment on its line or on the
- * line above: `css-audit-ignore <rule-id>: <reason>`. A marker without a
- * reason is itself an error (rule `ignore-without-reason`) and silences
+ * A finding is accepted on purpose with a comment on its line or, alone, on
+ * the line above: `css-audit-ignore <rule-id>: <reason>`. A marker without a
+ * rule or a reason is itself an error (rule `ignore-without-reason`) and silences
  * nothing. A marker that silences no finding is an error too (rule
  * `ignore-unused`): the exception it records no longer applies.
  *
@@ -46,29 +52,44 @@
  *
  * The audit reads the text; it does not render. It cannot see a rule that
  * a later layer or a more specific selector overrides. Read each finding.
+ * In scripts it reads the object literals of a JSX `style={...}` and writes
+ * through `.style`; a style object declared elsewhere, built by a call or
+ * passed to createElement, and an alias of `.style`, are not seen. Inline
+ * styles are not reported where there is no stylesheet: in files that import
+ * React Native, Expo, an e-mail, PDF or image renderer. A script
+ * it loses its place in is named on stderr (`unread` in the JSON).
  *
  * Exit codes:
  *   0  no finding at or above the --fail-on severity
  *   1  at least one finding at or above it (each is listed)
- *   2  input error: a missing path, no file to check, an unreadable or
- *      invalid rule file, a bad argument
+ *   2  input error: a missing or unreadable path, no file to check, a rule
+ *      file that is invalid, misses a rule or names an unknown one, a bad
+ *      argument
  *
  * Needs only Bun. It reads files and changes nothing.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
 import {
   collectFiles,
+  InputError,
   inside,
+  locator,
+  messageOf,
   parse,
+  readCode,
+  readText,
+  splitTop,
   type Block,
+  type Code,
+  type Comment,
   type Declaration,
   type Sheet,
 } from "./css-source.ts";
 
-const USAGE = `Usage: bun css-audit.ts [paths...] [--fail-on error|warning|none] [--rules <file>] [--json]
+const USAGE = `Usage: bun css-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none] [--rules <file>] [--json]
 
 Checks stylesheets and the styles in scripts against the rules of the topic
 css: layers, tokens, focus, reduced motion, logical properties, breakpoint
@@ -122,15 +143,27 @@ interface Finding {
 }
 
 interface CssFile {
-  readonly path: string;
   readonly shown: string;
-  readonly text: string;
+  readonly source: string;
   readonly sheet: Sheet;
   readonly isModule: boolean;
   readonly isTokenFile: boolean;
 }
 
-class InputError extends Error {}
+/**
+ * Goes into the folder of --root before a path is read, so every path and
+ * default means what it means when the script is started there.
+ */
+function enterRoot(argv: readonly string[]): void {
+  const at = argv.indexOf("--root");
+  if (at === -1) return;
+  const root = argv[at + 1];
+  if (root === undefined || root.startsWith("--")) throw new InputError("--root needs a folder");
+  if (argv.includes("--root", at + 1)) throw new InputError("--root is given twice");
+  if (statSync(root, { throwIfNoEntry: false })?.isDirectory() !== true)
+    throw new InputError(`--root ${root} is not a folder: files go into [paths...]`);
+  process.chdir(root);
+}
 
 function parseArgs(argv: readonly string[]): {
   paths: string[];
@@ -142,9 +175,11 @@ function parseArgs(argv: readonly string[]): {
   let failOn: Level = "error";
   let rules = join(import.meta.dir, "..", "..", "assets", "css", "audit-rules.json");
   let json = false;
+  enterRoot(argv);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
-    if (arg === "--json") json = true;
+    if (arg === "--root") index += 1;
+    else if (arg === "--json") json = true;
     else if (arg === "--fail-on") {
       const value = argv[++index];
       if (value !== "error" && value !== "warning" && value !== "none")
@@ -164,7 +199,7 @@ function parseArgs(argv: readonly string[]): {
 const IGNORE_WITHOUT_REASON: RuleMeta = {
   id: "ignore-without-reason",
   severity: "error",
-  message: "An ignore marker without a reason",
+  message: "An ignore marker without a rule or a reason",
   fix: "Write css-audit-ignore <rule-id>: <why this finding is accepted>",
   reference: "references/css/tooling.md",
 };
@@ -177,9 +212,42 @@ const IGNORE_UNUSED: RuleMeta = {
   reference: "references/css/tooling.md",
 };
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+/** Every rule the script checks: a rule file must name each of them, and no other. */
+const RULE_IDS: readonly string[] = [
+  "important",
+  "outline-none",
+  "focus-not-visible",
+  "hover-without-media",
+  "transition-all",
+  "transition-layout",
+  "physical-inline",
+  "px-font-size",
+  "viewport-query-in-module",
+  "breakpoint-ladder",
+  "fixed-height",
+  "vh-unit",
+  "z-index-war",
+  "raw-colour",
+  "raw-value-has-token",
+  "literal-duration",
+  "scroll-timeline-without-query",
+  "reduced-motion-missing",
+  "light-dark-without-scheme",
+  "registered-freezes",
+  "layer-order-missing",
+  "undeclared-layer",
+  "module-order-missing",
+  "module-outside-layer",
+  "id-selector",
+  "deep-selector",
+  "nested-has",
+  "invalid-before-input",
+  "unknown-property",
+  "unbalanced",
+  "css-in-js",
+  "inline-style",
+  "style-assignment",
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -251,26 +319,16 @@ function loadRules(path: string): {
   if (!rules.every(isRuleMeta) || !isParameters(parameters) || !isStringArray(properties))
     throw new InputError("the rule file has a rule, a parameter or a property of the wrong shape");
   const meta = new Map(rules.map((rule) => [rule.id, rule]));
+  const wrong = [...new Set([...RULE_IDS, ...meta.keys()])].filter(
+    (id) => !meta.has(id) || !RULE_IDS.includes(id),
+  );
+  if (wrong.length > 0)
+    throw new InputError(
+      `the rule file misses or misspells a rule (switch one off with "severity": "off"): ${wrong.join(", ")}`,
+    );
   meta.set(IGNORE_WITHOUT_REASON.id, IGNORE_WITHOUT_REASON);
   meta.set(IGNORE_UNUSED.id, IGNORE_UNUSED);
   return { meta, parameters, known: new Set(properties) };
-}
-
-/** Depth-0 comma split, for selector lists and transition lists. */
-function splitTop(text: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const char of text) {
-    if (char === "(") depth += 1;
-    if (char === ")") depth = Math.max(0, depth - 1);
-    if (char === "," && depth === 0) {
-      parts.push(current.trim());
-      current = "";
-    } else current += char;
-  }
-  if (current.trim() !== "") parts.push(current.trim());
-  return parts;
 }
 
 function withoutParens(text: string): string {
@@ -284,6 +342,7 @@ function withoutParens(text: string): string {
   return out;
 }
 
+/** At-rules whose blocks hold descriptors or names of their own, not properties. */
 const DESCRIPTOR_BLOCKS = new Set([
   "font-face",
   "property",
@@ -292,10 +351,24 @@ const DESCRIPTOR_BLOCKS = new Set([
   "view-transition",
   "font-feature-values",
   "font-palette-values",
+  "function",
+  "color-profile",
+  // The options of a Tailwind plugin.
+  "plugin",
 ]);
-const COLOUR_FUNCTION = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
-const HEX = /#[0-9a-f]{3,8}\b/i;
-const CQ_UNIT = /\d(cqi|cqw|cqh|cqb|cqmin|cqmax)\b/;
+const COLOUR_FUNCTION =
+  /(?<![\w-])(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?!\s*from\s+var\()/;
+const HEX = /#[0-9a-f]{3,8}\b/;
+const CQ_UNIT = /\d(cqi|cqw|cqh|cqb|cqmin|cqmax)\b/i;
+const WIDE_KEYWORD = /^(inherit|initial|unset|revert|revert-layer)$/;
+const DURATIONS = /(?<![\w-])(?:\d*\.)?\d+m?s\b/g;
+const isZero = (number: string): boolean => Number.parseFloat(number) === 0;
+const words = (value: string): string[] => withoutParens(value).split(/\s+/).filter(Boolean);
+/** A property without its vendor prefix. */
+const plainName = (property: string): string => property.replace(/^-(webkit|moz|ms|o)-/, "");
+
+/** How many findings of one rule in one file are printed in full. */
+const SHOWN = 5;
 
 function main(argv: readonly string[]): number {
   if (argv.includes("--help") || argv.includes("-h")) {
@@ -323,7 +396,7 @@ function main(argv: readonly string[]): number {
     if (info === undefined || info.severity === "off") return;
     const marker = ignores
       .get(file)
-      ?.find((m) => m.rule === rule && (m.line === position.line || m.line === position.line - 1));
+      ?.find((m) => m.rule === rule && m.line <= position.line && position.line <= m.last);
     if (marker !== undefined) {
       marker.used = true;
       return;
@@ -341,35 +414,46 @@ function main(argv: readonly string[]): number {
   };
 
   const cssFiles: CssFile[] = [];
+  const unread: string[] = [];
   for (const path of files) {
     const shown = relative(cwd, path) || basename(path);
-    const text = readFileSync(path, "utf8");
-    readIgnores(text, shown, ignores, (line) =>
-      add("ignore-without-reason", shown, { line, column: 1 }),
+    const text = readText(path);
+    const isCss = path.endsWith(".css");
+    const read = isCss ? parse(text) : readCode(text, !path.endsWith(".ts"));
+    ignores.set(
+      shown,
+      readIgnores(text, read.comments, (line) =>
+        add("ignore-without-reason", shown, { line, column: 1 }),
+      ),
     );
-    if (path.endsWith(".css")) {
+    if ("code" in read) {
+      if (!read.complete) unread.push(shown);
+      checkCode(text, read, shown, parameters, add);
+    } else {
       cssFiles.push({
-        path,
         shown,
-        text,
-        sheet: parse(text),
+        source: text,
+        sheet: read,
         isModule: path.endsWith(".module.css"),
         isTokenFile: basename(path).includes(parameters.tokenFiles),
       });
-    } else checkCode(text, shown, parameters, add);
+    }
   }
 
   const tokenValues: TokenValues = new Map();
   const isTokenContext = (file: CssFile, context: readonly Block[]): boolean =>
     file.isTokenFile ||
-    inside(context, "layer", new RegExp(`^@layer\\s+${parameters.tokenLayer}\\b`));
+    inside(context, "layer", new RegExp(`^@layer\\s+${parameters.tokenLayer}\\b`, "i"));
   for (const file of cssFiles) {
     for (const declaration of file.sheet.declarations) {
       if (!declaration.property.startsWith("--") || !isTokenContext(file, declaration.context))
         continue;
+      // A value under a media query is not what the token is everywhere.
+      if (declaration.context.some((block) => block.kind === "at" && block.atName !== "layer"))
+        continue;
       const family = tokenFamily(declaration.property);
       if (family === undefined) continue;
-      const value = declaration.value.trim().toLowerCase();
+      const value = plainValue(declaration.value.toLowerCase());
       // Hairlines (1px, 2px) are too common to point at a token.
       const hairline = /^-?[0-2](\.0+)?px$/.test(value);
       const values = tokenValues.get(family) ?? new Map<string, string>();
@@ -385,9 +469,10 @@ function main(argv: readonly string[]): number {
     }
   }
 
+  const stopped = cssFiles.some((file) => stopsAllMotion(file.sheet));
   for (const file of cssFiles)
-    checkSheet(file, parameters, known, tokenValues, isTokenContext, add);
-  checkProject(cssFiles, add);
+    checkSheet(file, parameters, known, tokenValues, isTokenContext, stopped, add);
+  checkProject(cssFiles, parameters, add);
   // A marker that silenced nothing is a stale exception. It is not itself silenceable.
   for (const [file, markers] of ignores) {
     for (const marker of markers) {
@@ -417,49 +502,70 @@ function main(argv: readonly string[]): number {
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const warnings = findings.length - errors;
   if (options.json) {
-    console.log(JSON.stringify({ files: files.length, errors, warnings, findings }, null, 2));
+    console.log(
+      JSON.stringify({ files: files.length, errors, warnings, unread, findings }, null, 2),
+    );
   } else {
+    // The fix of a rule stands under its first finding only, and a file repeats a rule five times at most.
+    const explained = new Set<string>();
+    const same = Map.groupBy(findings, (f) => `${f.file}:${f.rule}`);
     for (const f of findings) {
-      console.log(
-        `${f.file}:${f.line}:${f.column} ${f.severity} ${f.rule} ${f.message}\n  fix: ${f.fix} [${f.reference}]`,
-      );
+      const alike = same.get(`${f.file}:${f.rule}`) ?? [];
+      const index = alike.indexOf(f);
+      if (index >= SHOWN) continue;
+      console.log(`${f.file}:${f.line}:${f.column} ${f.severity} ${f.rule} ${f.message}`);
+      if (!explained.has(f.rule)) console.log(`  fix: ${f.fix} [${f.reference}]`);
+      explained.add(f.rule);
+      const rest = alike.slice(SHOWN).map(({ line }) => line);
+      if (index === SHOWN - 1 && rest.length > 0)
+        console.log(
+          `  and ${rest.length} more ${f.rule} in this file, on lines ${rest.join(", ")}`,
+        );
     }
     console.log(`${files.length} file(s), ${errors} error(s), ${warnings} warning(s)`);
   }
+  for (const file of unread)
+    console.error(`${file}: not read to its end; the styles in it were not all checked`);
   return failing.length > 0 ? 1 : 0;
 }
 
 function listInputs(paths: readonly string[]): string[] {
-  try {
-    return collectFiles(paths, [".css", ".ts", ".tsx", ".js", ".jsx"]).filter(
-      (file) => !/\.d(\.[\w]+)?\.ts$/.test(file) && !/\.(test|spec)(-d)?\.[jt]sx?$/.test(file),
-    );
-  } catch (error) {
-    throw new InputError(messageOf(error));
-  }
+  return collectFiles(paths, [".css", ".ts", ".tsx", ".js", ".jsx"]).filter(
+    (file) => !/\.d(\.[\w]+)?\.ts$/.test(file) && !/\.(test|spec)(-d)?\.[jt]sx?$/.test(file),
+  );
 }
 
 interface Marker {
   readonly line: number;
+  /** The last line it covers: the one after its comment only when no code stands beside the comment. */
+  readonly last: number;
   readonly rule: string;
   used: boolean;
 }
 
+/** The markers in the comments of a file: each reaches its comment and, when that stands alone, the next line. */
 function readIgnores(
-  text: string,
-  file: string,
-  ignores: Map<string, Marker[]>,
-  missingReason: (line: number) => void,
-): void {
+  source: string,
+  comments: readonly Comment[],
+  missing: (line: number) => void,
+): Marker[] {
   const markers: Marker[] = [];
-  text.split("\n").forEach((line, index) => {
-    for (const match of line.matchAll(/css-audit-ignore\s+([\w-]+)(?:\s*:\s*(\S[^*]*))?/g)) {
+  const lines = source.split("\n");
+  for (const { line: start, endLine, text } of comments) {
+    const before = (lines[start - 1] ?? "").split(/\/[*/]/)[0] ?? "";
+    const after = /\*\/(.*)$/.exec(lines[endLine - 1] ?? "")?.[1] ?? "";
+    const last = /^[\s{}]*$/.test(before + after) ? endLine + 1 : endLine;
+    for (const match of text.matchAll(
+      /css-audit-ignore\b[ \t]*([\w-]*)\s*(?::((?:(?!css-audit-ignore)[\s\S])*))?/g,
+    )) {
+      const line = start + text.slice(0, match.index).split("\n").length - 1;
       const rule = match[1] ?? "";
-      if ((match[2] ?? "").trim() === "") missingReason(index + 1);
-      else markers.push({ line: index + 1, rule, used: false });
+      if (rule === "" && match[2] === undefined) continue; // prose that names the marker
+      if (rule === "" || !/[\p{L}\p{N}]/u.test(match[2] ?? "")) missing(line);
+      else markers.push({ line, last, rule, used: false });
     }
-  });
-  ignores.set(file, markers);
+  }
+  return markers;
 }
 
 type Family = "type" | "space" | "radius" | "duration";
@@ -507,217 +613,366 @@ type Add = (
   detail?: string,
 ) => void;
 
+/** `.50REM` and `0.5rem`, or `.2s` and `200ms`, are one value. */
+function plainValue(text: string): string {
+  const match = /^([+-]?(?:\d*\.)?\d+)(m?s|[a-z]+)$/.exec(text);
+  if (match === null) return text;
+  const seconds = match[2] === "s";
+  const number = Number(match[1]) * (seconds ? 1000 : 1);
+  return `${Number(number.toFixed(4))}${seconds ? "ms" : match[2]}`;
+}
+
+/** How each media feature says yes: by a value, by its bare name, or by the opposite under `not`. */
+const GUARDS = {
+  hover: [
+    /(?<!\bnot\s*)\((any-)?hover(\s*:\s*hover)?\s*\)/,
+    /\bnot\s*\((any-)?hover\s*:\s*none\s*\)/,
+  ],
+  motion: [
+    /(?<!\bnot\s*)\(prefers-reduced-motion\s*:\s*no-preference\s*\)/,
+    /\bnot\s*\(prefers-reduced-motion(\s*:\s*reduce)?\s*\)/,
+  ],
+} as const;
+
+/** True when a media query around the code holds only where the feature says yes: in every query of its list. */
+function guarded(context: readonly Block[], feature: keyof typeof GUARDS): boolean {
+  return context.some((block) => {
+    if (block.atName !== "media") return false;
+    const list = block.prelude.toLowerCase().replace(/^@media/, "");
+    return list.split(",").every((query) => {
+      const text = query.replace(/\(\s+/g, "(").replace(/\bnot\s+all\s+and\b/, "not");
+      if (/\bor\b|\bnot\s*\(\s*\(|\bnot\s+[a-z]/.test(text)) return false;
+      return GUARDS[feature].some((pattern) => pattern.test(text));
+    });
+  });
+}
+
+const RELATIVE_OR_ABSOLUTE = "px|rem|em|r?ch|r?ex|r?cap|r?ic|r?lh|cm|mm|in|pt|pc|q";
+const LENGTH = new RegExp(`(?:\\d*\\.)?\\d+(?:${RELATIVE_OR_ABSOLUTE})\\b`, "g");
+
+/** A length, or a calculation of lengths, that depends on neither the room nor the content. */
+function isFixedLength(value: string): boolean {
+  const lengths = value.match(LENGTH) ?? [];
+  if (lengths.every(isZero)) return false;
+  const rest = value.replace(LENGTH, "").replace(/\b(calc|min|max|clamp)\(/g, "");
+  return !/[a-z%]/.test(rest);
+}
+
+const NOT_A_PROPERTY =
+  /^(ease(-in)?(-out)?|linear|step-start|step-end|steps|cubic-bezier|normal|allow-discrete|var|calc)$/;
+
+/** The words of a transition item that name a property; undefined when a var() may hold the name. */
+function transitionNames(item: string): string[] | undefined {
+  const variables = [...item.matchAll(/var\(\s*(--[\w-]+)/g)].map((match) => match[1] ?? "");
+  const names = words(item).filter(
+    (word) => !/^(\d*\.)?\d+m?s$/.test(word) && !NOT_A_PROPERTY.test(word),
+  );
+  if (
+    names.length === 0 &&
+    variables.some((name) => !/duration|delay|time|speed|eas(e|ing)/.test(name))
+  )
+    return undefined;
+  return names;
+}
+
+/** `transition: 200ms ease` names no property, which means all of them. */
+function animatesAll(property: string, value: string): boolean {
+  return splitTop(value, /,/).some((item) => {
+    const names = transitionNames(item);
+    if (names?.includes("all")) return true;
+    const moves =
+      /duration|time|speed/.test(item) || item.match(DURATIONS)?.some((d) => !isZero(d));
+    return property === "transition" && names?.length === 0 && moves === true;
+  });
+}
+
+function removesOutline(property: string, value: string): boolean {
+  if (!/^outline(-style|-width)?$/.test(property)) return false;
+  return words(value).some((word) => word === "none" || /^[+-]?0*\.?0+[a-z]*$/.test(word));
+}
+
+/** The compound selectors of each selector of a list; `&` stands for the parent and counts as deep. */
+function depthOf(selector: string, parent: number): number {
+  // A blanked string in an attribute holds spaces and is no combinator.
+  const parts = words(selector.replace(/\[[^\]]*\]/g, "[]").replace(/[>+~]/g, " "));
+  const nested = selector.includes("&") ? 0 : parent;
+  return parts.reduce((sum, part) => sum + (part.includes("&") ? Math.max(1, parent) : 1), nested);
+}
+
+/** `:root`, `html.dark`, `.light[data-accent="x"]`: one compound that stands for a whole theme. */
+const THEME_SELECTOR =
+  /^(:root|:host|html|body|\.dark|\.light|\.theme-[\w-]+|\[data-(theme|mode|color-scheme|color-mode)\b[^\]]*\])([.:([][^\s>+]*)?$/;
+const isTheme = (selector: string): boolean =>
+  THEME_SELECTOR.test(selector.replace(/\[[^\]]*\]/g, (part) => part.replace(/\s+/g, "")));
+
+/** True for a custom property that a global stylesheet declares for a theme: a token, wherever the file is. */
+function definesToken(file: CssFile, d: Declaration): boolean {
+  if (file.isModule || !d.property.startsWith("--")) return false;
+  const owner = d.context.findLast((block) => block.kind === "rule" || block.atName === "theme");
+  if (owner === undefined) return false;
+  if (owner.kind === "at") return true;
+  if (owner.context.some((block) => block.kind === "rule")) return false;
+  return splitTop(owner.prelude.toLowerCase(), /,/).every(isTheme);
+}
+
+/** True when a rule for every element ends all motion under prefers-reduced-motion: reduce. */
+function stopsAllMotion(sheet: Sheet): boolean {
+  const stops = (name: string): boolean =>
+    sheet.declarations.some(
+      (d) =>
+        (d.property === name || d.property === `${name}-duration`) &&
+        inside(d.context, "media", /prefers-reduced-motion\s*(:\s*reduce\s*)?\)/i) &&
+        splitTop(d.context.findLast((block) => block.kind === "rule")?.prelude ?? "", /,/).some(
+          (selector) => selector.trim() === "*",
+        ),
+    );
+  return stops("animation") && stops("transition");
+}
+
+const FOCUS = /:focus(?![-\w])/;
+/** A text field matches :focus-visible after a click too; the reset for a mouse click names :focus-visible itself. */
+const FOCUS_IS_VISIBLE =
+  /:not\(\s*:focus-visible\s*\)|(?:^|[\s>+~])textarea[^\s>+~]*:focus|:-webkit-autofill/;
+
 function checkSheet(
   file: CssFile,
   p: Parameters,
   known: Set<string>,
   tokenValues: TokenValues,
   isTokenContext: (file: CssFile, context: readonly Block[]) => boolean,
+  motionStops: boolean,
   add: Add,
 ): void {
-  const { sheet, shown } = file;
+  const { sheet, shown, source } = file;
+  /** A selector as written, on one line. */
+  const written = ({ offset, prelude }: Block): string =>
+    source.slice(offset, offset + prelude.length).replace(/\s+/g, " ");
   if (sheet.unbalanced) add("unbalanced", shown, { line: 1, column: 1 });
-  if (file.isModule) {
-    const first = sheet.statements[0];
-    const firstBlock = sheet.blocks[0];
-    const orderFirst =
-      first !== undefined &&
-      first.atName === "layer" &&
-      first.text.includes(",") &&
-      (firstBlock === undefined || first.line <= firstBlock.line);
-    if (!orderFirst) add("module-order-missing", shown, firstBlock ?? { line: 1, column: 1 });
+
+  // The declarations of each block, and the rules that style something where hover may not exist.
+  const byBlock = new Map<Block | undefined, Declaration[]>();
+  const withoutHoverQuery = new Set<Block>();
+  for (const declaration of sheet.declarations) {
+    const owner = declaration.context.at(-1);
+    const list = byBlock.get(owner);
+    if (list === undefined) byBlock.set(owner, [declaration]);
+    else list.push(declaration);
+    if (!guarded(declaration.context, "hover"))
+      for (const block of declaration.context) withoutHoverQuery.add(block);
   }
 
   // Selectors.
-  let reportedOutsideLayer = false;
   const viewportQueries = new Set<string>();
+  const depths = new Map<Block, number>();
   for (const block of sheet.blocks) {
+    const prelude = block.prelude.toLowerCase();
     if (block.kind === "at") {
-      if (block.atName === "media" && /\b(min-|max-)?width\b|\bwidth\s*[<>=]/.test(block.prelude)) {
-        viewportQueries.add(block.prelude.replace(/\s+/g, " "));
-        if (file.isModule) add("viewport-query-in-module", shown, block, block.prelude);
+      if (block.atName === "media" && /\b(min-|max-)?width\b/.test(prelude)) {
+        viewportQueries.add(prelude.replace(/\s+/g, " "));
+        if (file.isModule) add("viewport-query-in-module", shown, block, written(block));
       }
       continue;
     }
-    const prelude = block.prelude;
-    if (
-      file.isModule &&
-      !reportedOutsideLayer &&
-      !block.context.some((outer) => outer.atName === "layer")
-    ) {
-      add("module-outside-layer", shown, block, prelude);
-      reportedOutsideLayer = true;
-    }
-    if (/:focus(?![-\w])/.test(prelude)) add("focus-not-visible", shown, block, prelude);
-    if (/:hover\b/.test(prelude) && !inside(block.context, "media", /hover\s*:\s*hover/))
-      add("hover-without-media", shown, block, prelude);
-    if (
-      /#[a-zA-Z_-][\w-]*/.test(withoutParens(prelude)) ||
-      /:(is|where|not|has)\([^)]*#[a-zA-Z_-]/.test(prelude)
-    )
-      add("id-selector", shown, block, prelude);
-    if (/(?<!user-):(in)?valid\b/.test(prelude)) add("invalid-before-input", shown, block, prelude);
-    if (hasNestedHas(prelude)) add("nested-has", shown, block, prelude);
-    for (const selector of splitTop(prelude)) {
-      const parts = withoutParens(selector)
-        .replace(/\s*([>+~])\s*/g, " ")
-        .trim()
-        .split(/\s+/)
-        .filter((part) => part !== "" && part !== "&");
-      if (parts.length > p.maxDepth) add("deep-selector", shown, block, selector);
-    }
+    if (block.context.at(-1)?.atName.endsWith("keyframes") || /^:(export|import)\b/.test(prelude))
+      continue;
+    if (splitTop(prelude, /,/).some((s) => FOCUS.test(s) && !FOCUS_IS_VISIBLE.test(s)))
+      add("focus-not-visible", shown, block, written(block));
+    if (/:hover\b/.test(prelude) && withoutHoverQuery.has(block))
+      add("hover-without-media", shown, block, written(block));
+    // An id inside :where() weighs nothing.
+    if (/#[a-z_-]/.test(prelude.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, "")))
+      add("id-selector", shown, block, written(block));
+    if (/(?<!user-):(in)?valid\b/.test(prelude))
+      add("invalid-before-input", shown, block, written(block));
+    if (hasNestedHas(prelude)) add("nested-has", shown, block, written(block));
+    const parent = block.context.findLast((outer) => outer.kind === "rule");
+    const parentDepth = parent === undefined ? 0 : (depths.get(parent) ?? 0);
+    const selectors = splitTop(prelude, /,/);
+    const depth = Math.max(0, ...selectors.map((selector) => depthOf(selector, parentDepth)));
+    depths.set(block, depth);
+    if (depth > p.maxDepth && parentDepth <= p.maxDepth)
+      add("deep-selector", shown, block, written(block));
   }
   if (viewportQueries.size >= p.ladderSize) {
     const first = sheet.blocks.find(
-      (block) => block.atName === "media" && /width/.test(block.prelude),
+      (block) => block.atName === "media" && /width/i.test(block.prelude),
     );
     if (first !== undefined)
       add("breakpoint-ladder", shown, first, `${viewportQueries.size} width queries`);
   }
 
   // Declarations.
-  const byBlock = new Map<Block | undefined, Declaration[]>();
-  for (const declaration of sheet.declarations) {
-    const owner = declaration.context[declaration.context.length - 1];
-    const list = byBlock.get(owner) ?? [];
-    list.push(declaration);
-    byBlock.set(owner, list);
-  }
   for (const d of sheet.declarations) {
-    const innermost = d.context[d.context.length - 1];
-    if (
-      innermost !== undefined &&
-      innermost.kind === "at" &&
-      DESCRIPTOR_BLOCKS.has(innermost.atName)
-    )
-      continue;
-    const token = isTokenContext(file, d.context);
+    if (d.context.some((block) => DESCRIPTOR_BLOCKS.has(block.atName))) continue;
+    const innermost = d.context.at(-1);
+    if (file.isModule && /^:(export|import)\b/.test(innermost?.prelude ?? "")) continue;
+    const token = isTokenContext(file, d.context) || definesToken(file, d);
     const value = d.value.toLowerCase();
+    const name = plainName(d.property);
     const isCustom = d.property.startsWith("--");
-    const reducedMotionBlock = inside(d.context, "media", /prefers-reduced-motion/);
+    const siblings = byBlock.get(innermost) ?? [];
+    const rule = d.context.findLast((block) => block.kind === "rule")?.prelude.toLowerCase() ?? "";
 
-    if (!isCustom && !d.property.startsWith("-") && !known.has(d.property))
-      add("unknown-property", shown, d, d.property);
-    if (d.important && !token) add("important", shown, d, `${d.property}: ${d.value}`);
-    if ((d.property === "outline" || d.property === "outline-style") && /^(none|0)$/.test(value))
-      add("outline-none", shown, d);
     if (
-      (d.property === "transition" || d.property === "transition-property") &&
-      splitTop(value).some((item) => /^all\b/.test(item))
-    ) {
-      add("transition-all", shown, d);
-    }
-    if (d.property === "transition" || d.property === "transition-property") {
-      for (const item of splitTop(value)) {
-        const name = item.split(/\s+/)[0] ?? "";
-        if (p.layoutProperties.includes(name)) add("transition-layout", shown, d, name);
-      }
+      !isCustom &&
+      name === d.property &&
+      !d.property.startsWith("-") &&
+      !known.has(d.property) &&
+      !(file.isModule && d.property === "composes")
+    )
+      add("unknown-property", shown, d, d.property);
+    // The override of motion has to beat styles that a library writes inline.
+    if (d.important && !token && !inside(d.context, "media", /prefers-reduced-motion/i))
+      add("important", shown, d, `${d.property}: ${d.value}`);
+    // Outside :focus-visible there is no keyboard ring to remove.
+    if (
+      removesOutline(d.property, value) &&
+      !splitTop(rule, /,/).every((selector) => selector.includes(":not(:focus-visible)"))
+    )
+      add("outline-none", shown, d);
+    if (name === "transition" || name === "transition-property") {
+      if (animatesAll(name, value)) add("transition-all", shown, d);
+      for (const word of splitTop(value, /,/).flatMap(words))
+        if (p.layoutProperties.includes(word)) add("transition-layout", shown, d, word);
     }
     const replacement = p.physicalInline[d.property];
     if (replacement !== undefined)
       add("physical-inline", shown, d, `${d.property} -> ${replacement}`);
-    const physicalValues = p.physicalValues[d.property];
-    if (physicalValues !== undefined && physicalValues.includes(value))
+    if (p.physicalValues[d.property]?.includes(value))
       add("physical-inline", shown, d, `${d.property}: ${value}`);
     const isFontSize =
       d.property === "font-size" ||
       d.property === "font" ||
-      (isCustom && /^--(font-size|text|step|type|fs)\b/.test(d.property));
-    if (isFontSize && /\d(\.\d+)?px\b/.test(value))
+      /^--(font-size|text|step|type|fs)\b(?!-(shadow|indent|decoration|underline))/.test(
+        d.property,
+      );
+    // What follows the slash of `font` is the line height.
+    const size = d.property === "font" ? (splitTop(value, /\//)[0] ?? "") : value;
+    if (isFontSize && size.match(/(?<![\w-])(\d*\.)?\d+px\b/g)?.some((px) => !isZero(px)))
       add("px-font-size", shown, d, `${d.property}: ${d.value}`);
     if (
       (d.property === "height" || d.property === "block-size") &&
-      /^\d*\.?\d+(px|rem|em)$/.test(value) &&
-      !/^0+(\.0+)?[a-z]+$/.test(value)
+      !token &&
+      isFixedLength(value)
     ) {
-      const siblings = byBlock.get(innermost) ?? [];
       const sizedBothWays = siblings.some(
         (s) =>
           (s.property === "width" || s.property === "inline-size") &&
-          /^\d*\.?\d+(px|rem|em)$/.test(s.value),
+          isFixedLength(s.value.toLowerCase()),
       );
-      if (!sizedBothWays && !token) add("fixed-height", shown, d, `${d.property}: ${d.value}`);
+      // A line, or a drawn pseudo-element, holds no text.
+      const line = /^([\d.]+)(px|rem|em)$/.exec(value);
+      const thin = line !== null && Number(line[1]) * (line[2] === "px" ? 1 : 16) <= 8;
+      const drawn =
+        /::-(webkit|moz|ms)-/.test(rule) ||
+        siblings.some((s) => s.property === "content" && /^(""|'')$/.test(s.rawValue));
+      if (!sizedBothWays && !thin && !drawn)
+        add("fixed-height", shown, d, `${d.property}: ${d.value}`);
     }
-    if (/\dvh\b/.test(value)) add("vh-unit", shown, d, d.value);
-    if (d.property === "z-index" && /^-?\d+$/.test(value) && Number(value) > p.maxZIndex)
-      add("z-index-war", shown, d, value);
+    if (
+      reachesFullHeight(value) &&
+      !siblings
+        .slice(siblings.indexOf(d) + 1)
+        .some((s) => s.property === d.property && /\d[sd]vh\b/i.test(s.value))
+    )
+      add("vh-unit", shown, d, d.value);
+    if (d.property === "z-index" || (!token && /^--(.*-)?z(-|$)/.test(d.property))) {
+      const large = value
+        .match(/(?<![\w.-])\+?\d+(?![\w.%])/g)
+        ?.find((number) => Number(number) > p.maxZIndex);
+      if (large !== undefined) add("z-index-war", shown, d, `${d.property}: ${d.value}`);
+    }
     if (!token && (p.colourProperties.includes(d.property) || isCustom) && hasRawColour(value, p))
       add("raw-colour", shown, d, d.value);
-    const family = token ? undefined : propertyFamily(d.property);
+    const family = token ? undefined : propertyFamily(name);
     if (family !== undefined) {
       const values = tokenValues.get(family);
       for (const word of value.split(/[\s,()/]+/)) {
-        const name = values?.get(word);
-        if (name !== undefined) add("raw-value-has-token", shown, d, `${word} is ${name}`);
+        const equal = values?.get(plainValue(word));
+        if (equal !== undefined) add("raw-value-has-token", shown, d, `${word} is ${equal}`);
       }
     }
     if (
-      !token &&
-      !reducedMotionBlock &&
-      /^(transition|transition-duration|animation|animation-duration)$/.test(d.property)
+      family === "duration" &&
+      !motionStops &&
+      !inside(d.context, "media", /prefers-reduced-motion/i)
     ) {
-      const literal = value
-        .match(/(?<![\w-])\d*\.?\d+m?s\b/g)
-        ?.find((duration) => !/^0+(\.0+)?m?s$/.test(duration));
+      const literal = value.match(DURATIONS)?.find((duration) => !isZero(duration));
       if (literal !== undefined) add("literal-duration", shown, d, literal);
     }
     if (
       d.property === "animation-timeline" &&
       !/^(auto|none)$/.test(value) &&
-      !inside(d.context, "media", /prefers-reduced-motion\s*:\s*no-preference/)
-    ) {
+      !WIDE_KEYWORD.test(value) &&
+      !guarded(d.context, "motion")
+    )
       add("scroll-timeline-without-query", shown, d, d.value);
-    }
   }
+}
+
+/** True for vh values near the whole window: a smaller share ends above the browser toolbar, as does a min() with a length. */
+function reachesFullHeight(value: string): boolean {
+  if (value.startsWith("min(") && splitTop(value.slice(4, -1), /,/).some((a) => isFixedLength(a)))
+    return false;
+  return [...value.matchAll(/(?<![\w.-])[+-]?((?:\d*\.)?\d+)vh\b/g)].some(
+    ([, number]) => Number(number) >= 90,
+  );
+}
+
+/** The text between the parenthesis at `open` and its partner. */
+function group(text: string, open: number): string {
+  let depth = 0;
+  for (let end = open; end < text.length; end += 1) {
+    if (text[end] === "(") depth += 1;
+    if (text[end] === ")") depth -= 1;
+    if (depth === 0) return text.slice(open + 1, end);
+  }
+  return text.slice(open + 1);
 }
 
 function hasNestedHas(prelude: string): boolean {
-  let index = prelude.indexOf(":has(");
-  while (index !== -1) {
-    let depth = 0;
-    let end = index + 4;
-    for (; end < prelude.length; end += 1) {
-      if (prelude[end] === "(") depth += 1;
-      if (prelude[end] === ")") {
-        depth -= 1;
-        if (depth === 0) break;
-      }
-    }
-    if (prelude.slice(index + 5, end).includes(":has(")) return true;
-    index = prelude.indexOf(":has(", index + 1);
-  }
-  return false;
+  return [...prelude.matchAll(/:has\(/g)].some((match) =>
+    group(prelude, match.index + 4).includes(":has("),
+  );
 }
 
 function hasRawColour(value: string, p: Parameters): boolean {
-  if (HEX.test(value)) return true;
-  // A colour function that is not only a relative colour from a token.
-  for (const match of value.matchAll(new RegExp(COLOUR_FUNCTION.source, "gi"))) {
-    const rest = value.slice((match.index ?? 0) + match[0].length);
-    if (!/^\s*from\s+var\(/.test(rest)) return true;
+  if (HEX.test(value) || COLOUR_FUNCTION.test(value)) return true;
+  // Black and white inside a color-mix() of a token only shade the token.
+  let text = value;
+  for (const match of value.matchAll(/color-mix\(/g)) {
+    const mix = group(value, match.index + 9);
+    if (mix.includes("var("))
+      text = text.replace(mix, mix.replace(/(?<![\w-])(black|white)\b/g, ""));
   }
-  const words = value
-    .replace(/color-mix\([^)]*\)/g, (mix) => mix.replace(/\b(black|white)\b/g, ""))
-    .split(/[^a-z-]+/);
-  return words.some(
-    (word) =>
-      p.namedColours.includes(word) &&
-      !p.allowedColourWords.includes(word) &&
-      !p.systemColours.includes(word),
-  );
+  return text
+    .split(/[^a-z-]+/)
+    .some(
+      (word) =>
+        p.namedColours.includes(word) &&
+        !p.allowedColourWords.includes(word) &&
+        !p.systemColours.includes(word),
+    );
 }
 
-function checkProject(files: readonly CssFile[], add: Add): void {
+/** The names of an order statement (`@layer a, b;`) without spaces. */
+const orderOf = (text: string): string => text.replace(/^@layer/i, "").replace(/\s+/g, "");
+
+function checkProject(files: readonly CssFile[], p: Parameters, add: Add): void {
   const all = files.flatMap((file) => file.sheet.declarations.map((d) => ({ file, d })));
   const blocks = files.flatMap((file) => file.sheet.blocks.map((block) => ({ file, block })));
 
-  const animates = all.find(
-    ({ d }) =>
-      /^(transition|animation|animation-name)$/.test(d.property) &&
-      !/^(none|0s)$/.test(d.value.trim()),
-  );
+  const animates = all.find(({ d }) => {
+    const value = d.value.toLowerCase();
+    const name = plainName(d.property);
+    if (value === "none" || WIDE_KEYWORD.test(value)) return false;
+    const times = value.match(DURATIONS) ?? [];
+    const still = times.length > 0 && times.every(isZero) && !value.includes("var(");
+    if (/^(transition|animation)(-duration)?$/.test(name)) return !still;
+    return name === "animation-name";
+  });
   const reduced = blocks.some(
-    ({ block }) => block.atName === "media" && /prefers-reduced-motion/.test(block.prelude),
+    ({ block }) => block.atName === "media" && /prefers-reduced-motion/i.test(block.prelude),
   );
   if (animates !== undefined && !reduced)
     add("reduced-motion-missing", animates.file.shown, animates.d);
@@ -727,129 +982,226 @@ function checkProject(files: readonly CssFile[], add: Add): void {
   if (lightDark !== undefined && !scheme)
     add("light-dark-without-scheme", lightDark.file.shown, lightDark.d);
 
+  // A property registered with the syntax "*" stays a list of tokens and freezes nothing.
   const registered = new Set(
-    blocks
-      .filter(({ block }) => block.atName === "property")
-      .map(({ block }) => /@property\s+(--[\w-]+)/.exec(block.prelude)?.[1] ?? ""),
+    all
+      .filter(({ d }) => d.property === "syntax" && !/^["']\s*\*\s*["']$/.test(d.rawValue))
+      .map(({ d }) => /^@property\s+(--\S+)/i.exec(d.context.at(-1)?.prelude ?? "")?.[1]),
   );
   for (const { file, d } of all) {
     if (registered.has(d.property) && (/light-dark\(/i.test(d.value) || CQ_UNIT.test(d.value)))
       add("registered-freezes", file.shown, d, d.property);
   }
 
-  const declared = new Set<string>();
-  for (const file of files) {
-    for (const statement of file.sheet.statements) {
-      if (statement.atName !== "layer") continue;
-      for (const name of statement.text.replace(/^@layer/i, "").split(","))
-        declared.add(name.trim());
-    }
-  }
-  const layered = blocks.filter(
-    ({ block }) =>
-      block.atName === "layer" && !block.context.some((outer) => outer.atName === "layer"),
+  checkLayers(files, p, add);
+}
+
+function checkLayers(files: readonly CssFile[], p: Parameters, add: Add): void {
+  const statements = files.flatMap((file) =>
+    file.sheet.statements.filter((s) => s.atName === "layer").map((s) => ({ file, s })),
   );
-  const imports = files.flatMap((file) =>
-    file.sheet.statements
-      .filter((s) => s.atName === "import" && /layer\(/.test(s.text))
-      .map((s) => ({ file, s, name: /layer\(([\w.-]+)\)/.exec(s.text)?.[1] ?? "" })),
+  // The global stylesheets own the order; a module repeats it. Without one, the modules are all there is.
+  const global = statements.filter(({ file }) => !file.isModule);
+  const owners = global.length > 0 ? global : statements;
+  const declared = new Set(
+    owners.flatMap(({ s }) =>
+      orderOf(s.text)
+        .split(",")
+        .map((name) => name.split(".")[0] ?? ""),
+    ),
   );
-  if (declared.size === 0 && (layered.length > 0 || imports.length > 0)) {
-    const first = layered[0];
-    if (first !== undefined) add("layer-order-missing", first.file.shown, first.block);
-    else if (imports[0] !== undefined)
-      add("layer-order-missing", imports[0].file.shown, imports[0].s);
-    return;
-  }
-  for (const { file, block } of layered) {
-    const name =
-      block.prelude
-        .replace(/^@layer/i, "")
-        .trim()
-        .split(".")[0] ?? "";
-    if (name !== "" && !declared.has(name)) add("undeclared-layer", file.shown, block, name);
-  }
-  for (const { file, s, name } of imports) {
-    if (name !== "" && !declared.has(name.split(".")[0] ?? ""))
-      add("undeclared-layer", file.shown, s, name);
+  // The entry of Tailwind brings its own order statement for these names.
+  const framework = files.some((file) =>
+    file.sheet.statements.some(
+      (s) =>
+        s.atName === "tailwind" ||
+        (s.atName === "import" &&
+          /["'(]tailwindcss(\/index(\.css)?)?["')]/.test(
+            file.source.slice(s.offset, s.offset + 60),
+          )),
+    ),
+  );
+  if (framework)
+    for (const name of ["theme", "base", "components", "utilities"]) declared.add(name);
+  const orders = new Set(owners.map(({ s }) => orderOf(s.text)).filter((o) => o.includes(",")));
+
+  const used = files.flatMap((file) => [
+    ...file.sheet.blocks
+      .filter((block) => block.atName === "layer" && !inside(block.context, "layer"))
+      .map((at) => ({ file, at, name: orderOf(at.prelude) })),
+    ...file.sheet.statements
+      .filter((s) => s.atName === "import")
+      .map((at) => ({
+        file,
+        at,
+        name: /(?<![\w-])layer\(\s*([\w.-]+)\s*\)/i.exec(at.text)?.[1] ?? "",
+      }))
+      .filter(({ name }) => name !== ""),
+  ]);
+  if (declared.size === 0 && used[0] !== undefined)
+    add("layer-order-missing", used[0].file.shown, used[0].at);
+  else
+    for (const { file, at, name } of used) {
+      const layer = name.split(".")[0] ?? "";
+      if (layer !== "" && !declared.has(layer)) add("undeclared-layer", file.shown, at, layer);
+    }
+
+  for (const { isModule, shown, sheet } of files) {
+    if (!isModule) continue;
+    const first = sheet.statements.find((s) => s.atName !== "charset");
+    const firstBlock = sheet.blocks[0];
+    const order = first?.atName === "layer" ? orderOf(first.text) : "";
+    // A module without a layer cannot fix another order.
+    const layered =
+      order !== "" || used.some(({ file, name }) => file.shown === shown && name !== "");
+    if (!layered) {
+      // module-outside-layer below says what to do.
+    } else if (
+      !order.includes(",") ||
+      (first?.offset ?? 0) > (firstBlock?.offset ?? Infinity) ||
+      (orders.size > 0 && !orders.has(order))
+    )
+      add("module-order-missing", shown, first ?? firstBlock ?? { line: 1, column: 1 });
+    const outside = sheet.blocks.find((block) => {
+      if (block.kind !== "rule" || /^:(export|import)\b/.test(block.prelude)) return false;
+      if (block.context.some((outer) => outer.atName.endsWith("keyframes"))) return false;
+      const layer = block.context.find((outer) => outer.atName === "layer");
+      if (layer === undefined) return true;
+      const name = orderOf(layer.prelude).split(".")[0] ?? "";
+      // A misspelt layer is the finding undeclared-layer.
+      return name !== p.componentLayer && declared.has(p.componentLayer) && declared.has(name);
+    });
+    if (outside !== undefined) add("module-outside-layer", shown, outside, outside.prelude);
   }
 }
 
-/** Comments blanked, strings kept: a pattern inside a comment is not code. */
-function blankCodeComments(text: string): string {
-  let out = "";
-  let index = 0;
-  let quote: string | null = null;
-  while (index < text.length) {
-    const char = text[index] ?? "";
-    const next = text[index + 1] ?? "";
-    if (quote !== null) {
-      out += char;
-      if (char === "\\") {
-        out += next;
-        index += 2;
-        continue;
-      }
-      if (char === quote) quote = null;
-      index += 1;
-      continue;
-    }
-    if (char === '"' || char === "'" || char === "`") {
-      quote = char;
-      out += char;
-      index += 1;
-      continue;
-    }
-    if (char === "/" && next === "/") {
-      while (index < text.length && text[index] !== "\n") {
-        out += " ";
-        index += 1;
-      }
-      continue;
-    }
-    if (char === "/" && next === "*") {
-      const end = text.indexOf("*/", index + 2);
-      const stop = end === -1 ? text.length : end + 2;
-      for (; index < stop; index += 1) out += text[index] === "\n" ? "\n" : " ";
-      continue;
-    }
-    out += char;
-    index += 1;
-  }
-  return out;
+const IMPORT = /\b(?:from|import|import\s*\(|require\s*\()\s*(["'`])/g;
+const ASSIGN = String.raw`\s*(?:[-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?![=>])`;
+
+const NO_STYLESHEET =
+  /^(react-native|expo|@react-email|@react-pdf)([-/]|$)|^@expo\/|^(react-email|satori|next\/og|@vercel\/og)$/;
+
+const endOf = (match: RegExpMatchArray): number => (match.index ?? 0) + match[0].length;
+
+/** The literal text of the string at an offset of the source, or undefined for another expression. */
+function literalAt(text: string, offset: number): string | undefined {
+  return /^\s*(["'`])(.*?)\1/.exec(text.slice(offset, offset + 300))?.[2];
 }
 
-function positionAt(text: string, offset: number): { line: number; column: number } {
-  const before = text.slice(0, offset);
-  const line = before.split("\n").length;
-  return { line, column: offset - before.lastIndexOf("\n") };
-}
+function checkCode(text: string, read: Code, shown: string, p: Parameters, add: Add): void {
+  const { code } = read;
+  const locate = locator(text);
+  const report = (rule: string, offset: number, detail: string): void =>
+    add(rule, shown, locate(offset), detail);
 
-function checkCode(text: string, shown: string, p: Parameters, add: Add): void {
-  const code = blankCodeComments(text);
-  for (const match of code.matchAll(
-    /(?:from\s+|require\(\s*|import\(\s*|import\s+)["']([^"']+)["']/g,
-  )) {
-    const name = match[1] ?? "";
-    if (p.cssInJsPackages.some((pkg) => name === pkg || name.startsWith(`${pkg}/`)))
-      add("css-in-js", shown, positionAt(code, match.index ?? 0), name);
-  }
-  for (const match of code.matchAll(/\bstyle=\{\{([\s\S]*?)\}\}/g)) {
-    const body = match[1] ?? "";
-    const keys = [...body.matchAll(/(?:^|[,{\s])(["']?)([\w$-]+)\1\s*:/g)].map(
-      (key) => key[2] ?? "",
+  const isRuntime = (name: string): boolean =>
+    p.cssInJsPackages.some((pkg) => name === pkg || name.startsWith(`${pkg}/`));
+  for (const match of code.matchAll(IMPORT)) {
+    const name = literalAt(text, match.index + match[0].length - 1) ?? "";
+    // `import type` leaves no import behind.
+    const before = code.slice(Math.max(0, match.index - 500), match.index);
+    const statement = before.slice(
+      Math.max(before.lastIndexOf("import"), before.lastIndexOf("export")),
     );
-    if (keys.some((key) => !key.startsWith("--")))
-      add("inline-style", shown, positionAt(code, match.index ?? 0), keys.join(", "));
+    const typeOnly = match[0].startsWith("from") && /^\w+\s+type\s+\S/.test(statement);
+    if (isRuntime(name) && !typeOnly) report("css-in-js", match.index, name);
   }
-  for (const match of code.matchAll(
-    /\.style\.(?!setProperty\b|removeProperty\b|getPropertyValue\b)([a-zA-Z]+)\s*=(?!=)/g,
-  )) {
-    add("style-assignment", shown, positionAt(code, match.index ?? 0), match[1] ?? "");
+  for (const comment of read.comments) {
+    const name = /@jsxImportSource\s+(\S+)/.exec(comment.text)?.[1] ?? "";
+    if (isRuntime(name)) add("css-in-js", shown, comment, name);
   }
-  for (const match of code.matchAll(/\.style\.setProperty\(\s*["'](?!--)([\w-]+)/g)) {
-    add("style-assignment", shown, positionAt(code, match.index ?? 0), match[1] ?? "");
+  if (p.cssInJsPackages.includes("styled-jsx"))
+    for (const match of code.matchAll(/<style\s+(?:global\s+)?jsx\b/g))
+      report("css-in-js", match.index, "styled-jsx");
+
+  // No stylesheet reaches a native view, an e-mail or a drawn image.
+  const noStylesheet = [...code.matchAll(IMPORT)].some((match) =>
+    NO_STYLESHEET.test(literalAt(text, endOf(match) - 1) ?? ""),
+  );
+  for (const offset of noStylesheet ? [] : read.styles) {
+    const keys = styleKeys(text, code, offset + 1).filter((key) => !key.startsWith("--"));
+    if (keys.length > 0) report("inline-style", code.lastIndexOf("style", offset), keys.join(", "));
   }
+
+  const written = (
+    pattern: string,
+    name: (match: RegExpMatchArray) => string | undefined,
+  ): void => {
+    for (const match of code.matchAll(new RegExp(pattern, "g"))) {
+      const property = name(match);
+      if (property !== undefined && !property.startsWith("--"))
+        report("style-assignment", match.index, property);
+    }
+  };
+  written(String.raw`\.style\s*[!?]?\.\s*([a-zA-Z]+)${ASSIGN}`, (match) => match[1]);
+  written(String.raw`\.style\s*(?:\?\.)?\[([^\]]*)\]${ASSIGN}`, (match) => {
+    const start = (match.index ?? 0) + match[0].indexOf("[") + 1;
+    return literalAt(text, start) ?? `[${match[1]?.trim() ?? ""}]`;
+  });
+  // `x.style = "dark"` may be any object; a declaration has a colon.
+  written(String.raw`\.style${ASSIGN}`, (match) => {
+    const css = literalAt(text, endOf(match));
+    return css?.includes(":") ? css.split(":")[0]?.trim() : undefined;
+  });
+  written(String.raw`\bObject\s*\.\s*assign\(\s*[^,;{}]*\.style\s*,`, () => "Object.assign");
+  written(String.raw`\.\s*setAttribute\(`, (match) => {
+    if (literalAt(text, endOf(match)) !== "style") return undefined;
+    return literalAt(text, code.indexOf(",", endOf(match)) + 1) ?? "style attribute";
+  });
+  written(String.raw`\.style\s*[!?]?\.\s*setProperty\(`, (match) => literalAt(text, endOf(match)));
+}
+
+/**
+ * The keys of the object literals a `style={...}` attribute can give the
+ * element, from the offset after its brace: in a condition, behind a cast,
+ * in the result of an arrow function and in a spread, not in the arguments
+ * of a call. A computed key that is no string is left out.
+ */
+function styleKeys(text: string, code: string, start: number): string[] {
+  const keys: string[] = [];
+  const close = (open: number): number => {
+    let depth = 0;
+    for (let at = open; at < code.length; at += 1) {
+      if (/[([{]/.test(code[at] ?? "")) depth += 1;
+      if (/[)\]}]/.test(code[at] ?? "")) depth -= 1;
+      if (depth === 0) return at;
+    }
+    return code.length;
+  };
+  const readObject = (from: number, end: number): void => {
+    let key = from;
+    for (let at = from; at <= end; at += 1) {
+      if (at < end && /[([{]/.test(code[at] ?? "")) at = close(at);
+      else if (at === end || code[at] === ",") {
+        const lead = code.slice(key, at).search(/\S/);
+        const begin = key + lead;
+        if (lead !== -1 && code.startsWith("...", begin)) readValue(begin + 3, at);
+        else if (lead !== -1) {
+          const computed = code[begin] === "[";
+          const name = computed
+            ? literalAt(text, begin + 1)
+            : (literalAt(text, begin) ?? /^[\w$]+/.exec(code.slice(begin, at))?.[0]);
+          if (name !== undefined) keys.push(name);
+        }
+        key = at + 1;
+      }
+    }
+  };
+  const readValue = (from: number, end: number): void => {
+    for (let at = from; at < end; at += 1) {
+      const char = code[at] ?? "";
+      if (!/[([{]/.test(char)) continue;
+      const last = close(at);
+      const before = code.slice(from, at).trimEnd();
+      const parameters = /^\)\s*(:[^=]*)?=>/.test(code.slice(last, last + 80));
+      const value = /(?:^|[?:&|(]|=>|\breturn)$/.test(before);
+      if (char === "{" && value && !before.endsWith("=>")) readObject(at + 1, last);
+      else if (value && !parameters && char !== "[") readValue(at + 1, last);
+      at = last;
+    }
+  };
+  readValue(start, close(start - 1));
+  return keys;
 }
 
 try {

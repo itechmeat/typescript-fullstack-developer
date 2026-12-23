@@ -43,8 +43,9 @@ export function createApp({ requestTimeoutMs, subjects }: AppDeps) {
       }),
     )
     .use(secureHeaders())
-    .use("/api/*", bodyLimit({ maxSize: MAX_BODY_BYTES }))
+    // The budget is above bodyLimit(), which reads a chunked body to its end before it goes on.
     .use("/api/*", deadline(requestTimeoutMs))
+    .use("/api/*", bodyLimit({ maxSize: MAX_BODY_BYTES }))
     .get("/health", (c) => c.json({ ok: true }, 200))
     // SUBJECT: the routes of each slice.
     .route(SUBJECTS_PATH, subjectRoutes(subjects));

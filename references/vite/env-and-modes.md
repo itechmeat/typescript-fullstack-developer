@@ -28,11 +28,11 @@ prefix, no obfuscation and no `define` trick changes that.
 
 | Source | In the client code | Checked with Vite 8.4.5 |
 | --- | --- | --- |
-| `VITE_X` in a `.env` file or the shell | Yes, as a string, at every use of `import.meta.env.VITE_X` | Inlined in the build; inlined into every module in dev |
+| `VITE_X` in a `.env` file or the shell | Yes, as a string, at every use of `import.meta.env.VITE_X`; a use of the whole `import.meta.env` inlines every `VITE_` variable, used or not | Inlined in the build; inlined into every module in dev |
 | `X` without the prefix in a `.env` file or the shell | No: `import.meta.env.X` is `undefined` | Not in the build |
 | `import.meta.env.MODE`, `BASE_URL`, `DEV`, `PROD`, `SSR` | Yes | Always present |
 | `process.env.NODE_ENV` in client code | Replaced with the mode's `NODE_ENV` | Became `"production"` |
-| `process.env.X` in client code | No: replaced with `{}.X` | `undefined` at run time |
+| `process.env.X` in client code | No: the build replaces it with `{}.X`, dev leaves it | `undefined` in the build, `process is not defined` in dev |
 | `define: { NAME: JSON.stringify(value) }` | Yes, whatever the value is | See config.md |
 | A file in `public/` | Yes, copied and served as it is | A stray `public/.env.backup` was served with 200 |
 
@@ -50,10 +50,11 @@ Rules that follow from the table:
 4. **Never put dotfiles, keys or backups in `public/`.**
 5. **After a build, scan the output**:
    `bun <skill>/scripts/vite/bundle-leak-scan.ts --dist dist`. It reads the
-   `.env` files, takes every value whose key lacks the public prefix, and
+   `.env` files as Vite does, takes every value whose key lacks the public prefix, and
    reports each output file that contains one, plus key material, source
    maps and other files that should not be deployed. It prints key
-   names, never values.
+   names, never values. CI has no `.env` files: name each secret of the build with
+   `--secret-name`, or only the warning `no-secret-checked` says that none was looked for.
 
 ## `.env` files and their order
 
@@ -70,8 +71,8 @@ Vite reads these from `envDir` (default: the project root):
    `.env` are still loaded.
 2. **The real environment wins over every file.**
    `VITE_API_URL=x vite build` uses `x`. This is how CI sets values.
-3. `.env` files are read once at start. Restart the dev server after
-   changing one.
+3. The dev server restarts by itself when one of these files changes. A
+   build needs a new build.
 4. `.gitignore` gets `*.local`. Committed files (`.env`,
    `.env.production`) hold only public defaults.
 5. `$NAME` inside a value expands from other variables; write `\$` for a
@@ -127,11 +128,13 @@ The type says what should arrive, not what did. A missing variable is the
 empty string or `undefined`, and the app fails later and far away. Parse
 the public variables once, at startup, with a schema:
 `templates/vite/client-env.ts` with its test. It also refuses a schema
-key without the `VITE_` prefix, because such a key can never arrive. The
+key without the `VITE_` prefix, because such a key can never arrive. Both
+checks run in the browser and in the tests: a build without the variables
+passes and gives a blank page, so open the built page before a deploy. The
 schema rules themselves are the topic `zod`.
 
 The entry `src/main.tsx` is the one file that reads `import.meta.env`,
-and it passes the object to `readPublicEnv`. Tell the environment scan of
+and it passes each key by name to `readPublicEnv`. Tell the environment scan of
 `zod` so: `bun <skill>/scripts/zod/border-scan.ts src --env-module
 src/main.tsx`. Without the flag the scan reports that read (`env-read`),
 because it allows only files named `env.ts` or `env.*.ts` by default.
@@ -152,7 +155,8 @@ flag), serve them at run time instead:
 
 `index.html` may use `%VITE_APP_TITLE%` or `%MODE%`. A name that does not
 exist stays in the HTML as written, unlike `import.meta.env` in code,
-which becomes `undefined`. The build warns:
+which becomes `undefined`. The build warns, but only for a name with the
+`VITE_` prefix:
 `(!) %VITE_X% is not defined in env variables found in /index.html. Is the variable mistyped?`
 The check also fires inside HTML comments.
 
@@ -160,9 +164,9 @@ The check also fires inside HTML comments.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `import.meta.env.X` is `undefined` | No `VITE_` prefix, or the server was not restarted | Prefix it if it is public, restart |
+| `import.meta.env.X` is `undefined` | No `VITE_` prefix, or a file for another mode | Prefix it if it is public |
 | A value from `.env.development` in a production build | Bun loaded `.env.development` before Vite ran | See bun.md: `--no-env-file` or `env = false` in `bunfig.toml` |
 | `envPrefix option contains value '', which could lead unexpected exposure` | `envPrefix: ""` | Use the default prefix |
 | A secret appears in `dist` | `VITE_` secret, `define` of an object, or a file in `public/` | Move it to the server, rotate it, run `bundle-leak-scan.ts` |
 | Staging build has `DEV` true | `NODE_ENV=development` used for a stage | `--mode staging` instead |
-| `%NAME%` visible in the page; `(!) %NAME% is not defined in env variables` in the build | No such variable | Check the name and the prefix |
+| `%NAME%` visible in the page; `(!) %VITE_NAME% is not defined in env variables` in the build | No such variable, or no `VITE_` prefix (then without a warning) | Check the name and the prefix |

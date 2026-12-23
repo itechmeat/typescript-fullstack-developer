@@ -41,12 +41,12 @@ const VitalItem = z.strictObject({
 });
 
 export const ClientReport = z.strictObject({
-  /** The release of the front end. It selects the source map. */
+  /** The release of the front end. It selects the source map. The setting RELEASE has the same rule. */
   release: z
     .string()
     .min(1)
     .max(64)
-    .regex(/^[\w.+-]+$/),
+    .regex(/^[\w.+@/:-]+$/),
   /** A random id of this page load. It joins the items of one load and says nothing about the person. */
   load: z.string().regex(/^[0-9a-f]{32}$/),
   items: z

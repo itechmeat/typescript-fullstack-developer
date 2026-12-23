@@ -5,8 +5,10 @@
  *   import { reactPlugins } from "./react-plugins.ts";
  *   export default defineConfig({ plugins: [...reactPlugins()] });
  *
- * Needs: `bun add -d @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-compiler`,
- * with the compiler pinned to an exact version (`bun add -d -E babel-plugin-react-compiler`).
+ * Needs: `bun add -d @vitejs/plugin-react @rolldown/plugin-babel @babel/core@7` and the
+ * compiler pinned to an exact version (`bun add -d -E babel-plugin-react-compiler`).
+ * With Babel 8 the compiler 1.0.0 skips every component that has a default value in a
+ * destructuring, without a message.
  *
  * Why Babel: in @vitejs/plugin-react 6 the inline `babel` option is gone and
  * the compiler runs through `@rolldown/plugin-babel` with the preset the
@@ -19,7 +21,7 @@
  *
  * Reading: references/react/compiler.md
  * Checked against Vite 8.4.5, @vitejs/plugin-react 6.4.0,
- * @rolldown/plugin-babel 0.3.2, babel-plugin-react-compiler 1.0.0.
+ * @rolldown/plugin-babel 0.3.2, @babel/core 7.29.21, babel-plugin-react-compiler 1.0.0.
  */
 
 import babel from "@rolldown/plugin-babel";

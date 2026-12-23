@@ -30,10 +30,10 @@ gate. Before that it is an intention.
 | Check | Unit | Sees | Does not see |
 | --- | --- | --- | --- |
 | `layer-check` (topic `quality-gates`) | Files in one package | Upward imports, imports past a door, rings of files | Packages; rings of slices through different files |
-| `workspace-check` | Packages | Forbidden edges, used apps, deep and undeclared imports, unwired packages | What happens inside a package |
-| `slice-graph` | Slices | Undeclared edges, rings of slices | Edges through the database, through strings, through a value passed in |
-| `decision-check` | Records | A decision without a living check | Whether the check checks the right thing |
-| `duplicate-exports` | Functions | The same body twice, one exported name twice | The same idea written differently |
+| `workspace-check` | Packages | Forbidden edges, used apps, deep and undeclared imports, unwired packages | What happens inside a package, a computed path |
+| `slice-graph` | Slices | Undeclared edges, rings of slices | Edges through the database, a computed path or a value passed in. Between slices of two roots it prints the edge and does not judge it |
+| `decision-check` | Records | A decision without a living check | Whether the check checks the right thing, and whether the gate runs the linter or a named test |
+| `duplicate-exports` | Functions | The same body twice; one exported name twice, which fails with `--strict` only | The same idea written differently |
 
 No program sees a slice that reads the tables of another one with its own SQL. Make
 it visible: the schema of a table stands in the slice that owns it, so that using it
@@ -64,11 +64,12 @@ records and the folder of the copied scripts there.
 ## Adopting them in an existing repository
 
 1. Write `architecture.json` as the system is: every package, every slice, `uses` as
-   the scripts print it. Now nothing new gets in.
-2. Mark the edges that should not exist in the debts of `docs/architecture.md`.
-3. Remove one edge at a time. The check then reports it as stale until the line is
+   the scripts print it.
+2. Remove the rings and the uses of an app: they stay errors when they are declared, and
+   they are why nothing can be moved. Then the check enters the gate, and nothing new gets in.
+3. Mark the edges that should not exist in the debts of `docs/architecture.md`.
+4. Remove one edge at a time. The check then reports it as stale until the line is
    removed too, so the file cannot stay wider than the code.
-4. Rings first: they are why nothing can be moved.
 
 ## Reading the findings
 
@@ -133,8 +134,8 @@ it.
 ## Rules of the project
 
 A rule the scripts do not know ("only the slice `mail` imports the mail library") is
-first a lint rule: `eslint/no-restricted-imports` with an override for the one place. When
-that cannot say it, a scanner: how to write one that cannot be fooled by a comment is in
+first a lint rule: `eslint/no-restricted-imports` with an override for the one place. The
+override replaces the whole list: repeat in it what stays forbidden there. When that cannot say it, a scanner: how to write one that cannot be fooled by a comment is in
 [../quality-gates/source-scanners.md](../quality-gates/source-scanners.md).
 
 ## Mistakes

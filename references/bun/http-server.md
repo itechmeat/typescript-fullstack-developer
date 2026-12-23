@@ -138,15 +138,17 @@ Bun.serve({
 
    ```ts
    process.on("SIGTERM", async () => {
-     await server.stop();
+     await Promise.race([server.stop(), Bun.sleep(8000)]);
+     await server.stop(true);
      process.exit(0);
    });
    ```
 
 3. `server.stop()` stops accepting, lets in-flight requests finish and
-   closes idle keep-alive connections. **It leaves WebSockets open.**
-   `server.stop(true)` cuts everything at once (WebSockets close with
-   1001): use it in tests.
+   closes idle keep-alive connections. **It does not resolve while a
+   WebSocket or an open stream (SSE) lasts**: give it a deadline below the
+   stop timeout of the platform (`docker stop`: 10 s). `server.stop(true)`
+   cuts everything at once (WebSockets close with 1001): use it in tests.
 4. In a container also run with `--init` ([delivery.md](delivery.md)).
 
 ## TLS
@@ -179,7 +181,7 @@ its requests then are plain `Request` objects without `req.params` or
 | `/users/42/` gives 404 | No trailing-slash matching | Add the route or redirect |
 | No 405 for a wrong method | Not implemented | Return 405 from `fetch` |
 | `fetch` handler never runs | A `"/*"` route matches first | Remove `"/*"` or drop `fetch` |
-| Deploys drop requests | No SIGTERM handler | Drain with `server.stop()` |
+| Deploys drop requests | No SIGTERM handler | Drain with `server.stop()` and a deadline |
 | `ERR_OSSL_PEM_NO_START_LINE` | Path given instead of contents | `Bun.file(path)` |
 | `.env` served from a static route | Directory route serves dotfiles | Serve a folder with public files only |
 | `EADDRINUSE` with two processes | No `reusePort` | `reusePort: true` on both (Linux) |

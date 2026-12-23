@@ -45,11 +45,17 @@ Each line was run:
 1. **Limit first:** size of the body (`references/hono/security.md`), number
    of files, sum per user.
 2. **The type in the request is a claim.** Read the first bytes and accept a
-   short list. For pictures, decode and encode again: that also drops the
-   place where a photo was taken.
+   short list. For pictures, decode and encode again without the
+   metadata, which names the place where a photo was taken: sharp and
+   `Bun.Image` drop it, ImageMagick keeps it unless `-strip` is given (run).
 3. **Store outside of the folder that is served**, or on another origin.
 4. SVG and HTML are programs. Do not accept them, or give them out only as a
    download.
+5. **An upload that goes straight to the storage** with a signed address passes no
+   check of the server. The server chooses the key and signs for one key, a short
+   time and one user. Afterwards it reads the real size and the first bytes from the
+   storage, and only then marks the file as usable: until that moment nobody else gets
+   its address. What the browser said about size and type stays a claim.
 
 ## Giving files out
 

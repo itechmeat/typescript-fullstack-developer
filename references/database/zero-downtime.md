@@ -49,7 +49,9 @@ application then moves to the new name in one deploy:
 
 In the trigger an INSERT takes the value that is present, and an UPDATE the column
 that differs from `OLD`. Take the steps below instead for a change of type or
-meaning, for a table too large for one UPDATE, or where triggers are not allowed.
+meaning, for a column with a DEFAULT (the trigger cannot tell it from a given value,
+and the columns diverge, run), for a table too large for one UPDATE, or where triggers
+are not allowed.
 
 ## Expand and contract, step by step
 
@@ -126,14 +128,15 @@ an idle table can stop the application behind one long transaction.
 | --- | --- | --- |
 | ADD COLUMN, nullable or with a constant DEFAULT | ACCESS EXCLUSIVE, brief; no rewrite | Safe with `lock_timeout` |
 | ADD COLUMN with a volatile DEFAULT (`clock_timestamp()`), stored generated, identity | Rewrites the table and its indexes | Add nullable, backfill, set the default |
-| ALTER COLUMN TYPE | Rewrites the table, unless the types are binary coercible (text and varchar) | Expand and contract with a new column |
-| SET NOT NULL | Scans the table under ACCESS EXCLUSIVE | Add `CONSTRAINT x NOT NULL col NOT VALID`, `VALIDATE CONSTRAINT` in a later deploy (run on PGlite: the validate refused existing NULLs) |
+| ALTER COLUMN TYPE | Rewrites the table, except varchar to text or to a longer varchar; text to `varchar(n)` rewrites (run) | Expand and contract with a new column |
+| SET NOT NULL | Scans the table under ACCESS EXCLUSIVE | Add `CONSTRAINT x NOT NULL col NOT VALID`, `VALIDATE CONSTRAINT` in a later deploy (run on PGlite: the validate refused existing NULLs). Before PostgreSQL 18: `CHECK (col IS NOT NULL) NOT VALID`, validate, then SET NOT NULL |
 | ADD CHECK | Scans under ACCESS EXCLUSIVE | `ADD CONSTRAINT ... CHECK (...) NOT VALID`, `VALIDATE CONSTRAINT` in a later deploy |
 | ADD FOREIGN KEY | SHARE ROW EXCLUSIVE on both tables, scans | `NOT VALID`, `VALIDATE CONSTRAINT` (SHARE UPDATE EXCLUSIVE) in a later deploy |
 | CREATE INDEX | Blocks writes while it builds | `CREATE INDEX CONCURRENTLY`, outside a transaction |
 
 1. **Set `lock_timeout` in each migration that alters a busy table**
-   (`SET lock_timeout = '2s';` as the first statement). A migration that
+   (`SET LOCAL lock_timeout = '2s';` as the first statement; without LOCAL the
+   connection keeps it after the commit, run). A migration that
    cannot get its lock fails fast and is retried, instead of queueing
    every query behind it. It is off (0) by default.
 2. **VALIDATE CONSTRAINT runs after the NOT VALID constraint is

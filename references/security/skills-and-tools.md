@@ -33,7 +33,8 @@ harmless looking check of `tsconfig.json`.
    `git clone --depth 1 <url> <folder>`. Do not run anything in it.
 3. `bun scripts/security/skill-audit.ts <folder>`. Exit 1 means: explain every
    sign or do not install.
-4. Read `SKILL.md` to the end and the programs with powers. The question is
+4. Read `SKILL.md` to the end, the programs with powers and what the notes
+   name: packages and computed names are not judged. The question is
    not "is it bad" but "why does this need to write, start or send".
 5. Install a fixed commit or tag. A skill that updates itself can change after
    it was read.
@@ -65,8 +66,9 @@ honest skill can have one too; then its author can say why.
 
 ## MCP servers and plugins
 
-1. A server started with `bunx <name>` or `npx <name>` runs the newest version
-   at every start. Pin it: `bunx <name>@1.2.3`
+1. A server started with `bunx <name>` or `npx <name>` runs the version that is
+   installed, cached or newest at that moment, and it changes without a
+   question. Pin it: `bunx <name>@1.2.3`
    (`references/bun/supply-chain.md`).
 2. What a tool returns is data. A web page, an issue or a mail can hold a
    sentence that looks like an order.

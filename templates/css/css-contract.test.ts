@@ -42,11 +42,12 @@ function cssFiles(dir: string): string[] {
   });
 }
 
-/** Comments and string contents removed, so neither can satisfy a check. */
+/** Comments and string contents removed in one pass, so neither can satisfy or hide a check. */
 function code(path: string): string {
-  return readFileSync(path, "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/"[^"\n]*"|'[^'\n]*'/g, '""');
+  return readFileSync(path, "utf8").replace(
+    /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\*[\s\S]*?\*\//g,
+    (part) => (part.startsWith("/") ? " " : '""'),
+  );
 }
 
 const files = cssFiles(SOURCE_DIR).map((path) => ({
@@ -65,13 +66,16 @@ test("the entry names every layer in its first statement", () => {
   expect(first).toMatch(/^@layer\s+[\w-]+(\s*,\s*[\w-]+)+$/);
 });
 
-test("every layer block names a layer of the entry's order", () => {
+test("every layer a stylesheet names is in the entry's order", () => {
   const entry = files.find((file) => file.path === ENTRY)?.text ?? "";
   const declared = new Set(
     (/^\s*@layer\s+([^;{]+);/.exec(entry)?.[1] ?? "").split(",").map((name) => name.trim()),
   );
   const used = files.flatMap((file) =>
-    [...file.text.matchAll(/@layer\s+([\w-]+)\s*\{/g)].map((match) => `${file.name}: ${match[1]}`),
+    // Blocks, statements and @import ... layer(name); of a sublayer, its outer layer.
+    [...file.text.matchAll(/@layer\b([^;{]*)[;{]|\blayer\(([^)]*)\)/g)]
+      .flatMap((match) => (match[1] ?? match[2] ?? "").split(","))
+      .map((name) => `${file.name}: ${name.trim().split(".")[0]}`),
   );
   expect(used.filter((entryName) => !declared.has(entryName.split(": ")[1] ?? ""))).toEqual([]);
 });
@@ -79,7 +83,10 @@ test("every layer block names a layer of the entry's order", () => {
 test("every custom property a stylesheet reads is defined by one", () => {
   const defined = new Set(
     files.flatMap((file) =>
-      [...file.text.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1] ?? ""),
+      // A declaration or an @property, not a class name such as .nav--open:hover.
+      [...file.text.matchAll(/(?:[{};]\s*|@property\s+)(--[\w-]+)\s*[:{]/g)].map(
+        (match) => match[1] ?? "",
+      ),
     ),
   );
   const missing = files.flatMap((file) =>
@@ -99,10 +106,12 @@ test("every CSS Module repeats the order and keeps its rules inside the componen
   const wrong = files
     .filter((file) => file.name.endsWith(".module.css"))
     .filter((file) => {
-      const rest = file.text.replace(/^\s*@layer\s+[^;{]+;/, "");
-      const wrapped = new RegExp(`^\\s*@layer\\s+${COMPONENT_LAYER}\\s*\\{[\\s\\S]*\\}\\s*$`).test(
-        rest,
-      );
+      // Fold the blocks from the inside out: only blocks of the layer, and rules
+      // that style nothing by themselves, may stay.
+      let rest = file.text.replace(/^\s*@layer\s+[^;{]+;/, "");
+      while (/\{[^{}]*\}/.test(rest)) rest = rest.replaceAll(/\{[^{}]*\}/g, "#");
+      const layer = `@layer\\s+${COMPONENT_LAYER}|@(?:property|keyframes)\\s+[\\w-]+`;
+      const wrapped = new RegExp(`^(\\s*(?:${layer})\\s*#)+\\s*$`).test(rest);
       return order(file.text) !== order(entry) || !wrapped;
     })
     .map((file) => file.name);

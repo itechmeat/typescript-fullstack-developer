@@ -53,17 +53,18 @@ test("a second factor is asked before the user counts as signed in", async () =>
 });
 
 test("passkeys: offered in the field once, and by the button", async () => {
+  vi.stubGlobal("PublicKeyCredential", { isConditionalMediationAvailable: async () => true });
   const props = setup({ passkey: "signed-in" });
   const screen = await render(<SignInForm {...props} />);
   // A page that renders again passes new objects. They do not start a second offer.
   await screen.rerender(
     <SignInForm actions={{ ...props.actions }} onSignedIn={props.onSignedIn} />,
   );
+  await vi.waitFor(() => expect(props.actions.withPasskey).toHaveBeenCalled());
   await screen.getByRole("button", { name: "Sign in with a passkey" }).click();
   await vi.waitFor(() => expect(props.onSignedIn).toHaveBeenCalledTimes(1));
   const calls = props.actions.withPasskey.mock.calls.map(([{ autoFill }]) => autoFill);
-  expect(calls.filter((autoFill) => autoFill).length).toBeLessThanOrEqual(1);
-  expect(calls).toContain(false);
+  expect(calls).toEqual([true, false]);
 });
 
 test("a second click while the form is busy does nothing", async () => {
@@ -92,6 +93,10 @@ test("a second click while the form is busy does nothing", async () => {
   answers.shift()?.("wrong");
   await expect.element(screen.getByText("The code is wrong or has expired.")).toBeVisible();
   expect(props.actions.withCode).toHaveBeenCalledTimes(1);
+
+  // The server refuses every further code of an attempt that is over.
+  await screen.getByRole("button", { name: "Start again" }).click();
+  await expect.element(screen.getByLabelText("Password")).toBeVisible();
 });
 
 test("the fields are what password managers look for", async () => {

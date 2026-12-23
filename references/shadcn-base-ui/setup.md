@@ -24,7 +24,7 @@ bun add -d @types/react @types/react-dom
 1. **One package, `@base-ui/react`.** Every component has its own entry:
    `import { Dialog } from "@base-ui/react/dialog"`. Import from the entry,
    not from the package root, so a file names exactly the components it
-   uses and scripts can find them.
+   uses.
 2. **The old name `@base-ui-components/react` is dead.** Its last release
    is 1.0.0-rc.0, deprecated with "Package was renamed to @base-ui/react".
    Code or docs that import it are older than 1.0 and have to be checked

@@ -130,7 +130,10 @@ block of the same variables under an attribute, in the `tokens` layer:
 
 1. Put it on `<html>` for the whole app, or on a region element to theme
    a part of the page. A region theme does not reach portaled popups of
-   that region; give the theme to `<html>` when popups must follow it.
+   that region; give the theme to `<html>` when popups must follow it. A
+   region block repeats the tokens derived from the ones it changes
+   (`--radius-sm` to `--radius-xl` for `--radius`): `:root` has already
+   calculated them.
 2. Each value is a `light-dark()` again, so the block works in both
    schemes and needs no `.dark` variant.
 

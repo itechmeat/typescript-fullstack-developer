@@ -76,8 +76,9 @@ first release; changing them later is expensive.
 
 ## Icons
 
-1. Chromium's install criteria need a 192 and a 512 pixel icon. Give
-   PNGs at exactly those sizes with `purpose: "any"` (the default).
+1. Give PNGs of 192 and 512 pixels with `purpose: "any"` (the default).
+   Chromium 161 installs with one square icon of 144 or more, or an SVG
+   with `sizes: "any"`; a maskable icon alone does not count.
 2. Give a separate maskable icon (`purpose: "maskable"`), opaque, with
    the artwork inside the central circle of radius 40 percent of the
    width: platforms crop up to the outer 10 percent. Without one, Android
@@ -85,13 +86,14 @@ first release; changing them later is expensive.
 3. Never write `"any maskable"` in one entry: the padded maskable image
    is then also used where no mask applies and looks small.
 4. `monochrome` icons are used as an alpha mask over a single colour.
-5. `sizes` must be the real pixel size of the file. A wrong value is
+5. Every value of `sizes` must be the real pixel size of the file. A wrong value is
    silent in the browser; `manifest-audit.ts` reads the file header and
    reports it.
 6. On iOS and iPadOS, `<link rel="apple-touch-icon">` wins over the
    manifest icons; manifest icons are used only when it is missing, and
    only with purpose `any`. Keep a 180 pixel apple-touch-icon in
-   `index.html` (the template does).
+   `public/icons/apple-touch-icon-180.png`: the template has the link, but no
+   script makes the file or checks it.
 7. SVG icons: Safari 26 reads SVG for the Home Screen and dock icon. Keep
    the PNGs for Chromium's criteria.
 

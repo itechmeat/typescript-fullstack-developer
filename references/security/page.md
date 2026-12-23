@@ -77,7 +77,8 @@ window.addEventListener("message", (event) => {
 partner.postMessage(message, PARTNER_ORIGIN); // never "*" with data that matters
 ```
 
-A frame with `sandbox` has the origin `"null"`, as every other such frame has.
+A frame with `sandbox` and without `allow-same-origin` has the origin `"null"`,
+as every other such frame has.
 Compare `event.source` with its `contentWindow` too.
 
 ## The second wall

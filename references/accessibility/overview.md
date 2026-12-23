@@ -42,7 +42,8 @@ the W3C Recommendation on the same day.
    loading, dark. Most faults are in the states nobody opened.
 4. **The focus is never lost.** Before an element with the focus is removed
    or disabled, the focus gets a new place. In Chromium both cases leave the
-   focus on `body`, and the keyboard user starts at the top.
+   focus on `body`: keys do nothing and nothing is announced. The next Tab may
+   still go on from the old place, so a test checks `document.activeElement`.
 5. **What a drag, a hover, a swipe or a shortcut does, a plain button does
    too.**
 6. **The name starts with the visible text.** Voice control users say what
@@ -108,7 +109,7 @@ bun run test
 
 | Template | What it gives |
 | --- | --- |
-| `templates/accessibility/a11y-check.ts` | `checkAccessibility(element)`: axe with the rules of WCAG 2.2 A and AA, after transitions, never on nothing |
+| `templates/accessibility/a11y-check.ts` | `checkAccessibility(element)`: axe with the rules of WCAG 2.2 A and AA, after transitions, never on something empty or hidden |
 | `templates/accessibility/a11y-check.browser.test.tsx` | The check shown red on seeded faults |
 | `templates/accessibility/SubjectOrder.tsx` | A list with reordering by buttons and removal that keeps the focus and announces the result |
 | `templates/accessibility/SubjectOrder.browser.test.tsx` | The whole task by keyboard |

@@ -30,8 +30,9 @@ it first. Checked against `@base-ui/react` 1.10.0 in Chromium.
    their state like checkboxes and radios; `Menu.SubmenuRoot` and
    `Menu.SubmenuTrigger` nest menus; `Menu.LinkItem` navigates.
 5. A menu is modal by default (`modal` on the root): the page behind does
-   not scroll or react while it is open. Menus opened by hover are never
-   modal.
+   not scroll or react while it is open. Opened by touch, the page still
+   scrolls unless the popup nearly fills the width of the screen. Menus opened
+   by hover are never modal.
 6. `ContextMenu` opens the same parts at the pointer on right click or long
    press; `Menubar` holds several menus in a bar.
 
@@ -52,8 +53,7 @@ it first. Checked against `@base-ui/react` 1.10.0 in Chromium.
 4. The trigger has `role="combobox"` and `aria-haspopup="listbox"`; the
    popup `role="listbox"`; items `role="option"` with `aria-selected`.
 5. The list part is `Select.List` inside `Select.Popup`; scroll arrows,
-   groups with `Select.GroupLabel`, separators and a filter input are
-   optional parts. shadcn's `SelectLabel` is the group label.
+   groups with `Select.GroupLabel` and separators are optional parts. shadcn's `SelectLabel` is the group label.
 6. `multiple` on the root selects several values.
 
 ## Combobox and autocomplete
@@ -64,7 +64,9 @@ it first. Checked against `@base-ui/react` 1.10.0 in Chromium.
    Banana (checked).
 2. It does not accept free text. For a search box whose text is the value,
    use **Autocomplete**. For a button that opens a list with a search field
-   inside, use a filterable **Select**.
+   inside, use a filterable **Select**: the root inside
+   `Select.FilterProvider`, without which `Select.Input` throws. It is a
+   preview in 1.10.0 ([releases.md](releases.md)).
 3. `Combobox.List` takes a function child that renders each item;
    `Combobox.Empty` shows when nothing matches.
 4. The item `value` is the item itself by default, so `value` and

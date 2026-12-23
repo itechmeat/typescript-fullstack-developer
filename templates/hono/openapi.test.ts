@@ -73,6 +73,7 @@ describe("OpenAPI document", () => {
     const spec = Spec.parse(await res.json());
     const operation = Operation.parse(spec.paths["/api/notes"]?.["post"]);
     expect(Object.keys(operation.responses).toSorted()).toEqual(["201", "400", "401"]);
+    expect(JSON.stringify(operation.responses["400"])).toContain("#/components/schemas/Error");
     expect(JSON.stringify(operation.requestBody)).toContain('"maxLength":2000');
     const components = Object.keys(spec.components.schemas);
     expect(components).toContain("Note");

@@ -7,8 +7,8 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "overrides": [
     {
-      // SUBJECT: the folders of React code.
-      "files": ["src/**/*.tsx", "src/**/use*.ts"],
+      // SUBJECT: the folders of React code. A hook lives in any .ts file, not only in use*.ts.
+      "files": ["src/**/*.tsx", "src/**/*.ts"],
       "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
       "rules": {
         // Ports of the compiler's checks; most are already in the correctness category, listed so a lowered category does not drop them.
@@ -34,6 +34,11 @@
         "react/jsx-no-target-blank": "error",
         "react/only-export-components": ["error", { "allowConstantExport": true }],
         "jsx-a11y/no-autofocus": "error",
+        // A scroll area without a control in it takes the focus, so that the arrow keys can scroll it.
+        "jsx-a11y/no-noninteractive-tabindex": [
+          "error",
+          { "tags": ["section"], "roles": ["tabpanel"] }
+        ],
         // The automatic JSX runtime needs no React import; this rule reports every JSX line.
         "react/react-in-jsx-scope": "off",
         // The React Compiler keeps inline functions stable; the rule reports a cost that is gone.

@@ -5,7 +5,9 @@
  * Front-end code reads only `process.env.PUBLIC_*` variables, written
  * literally; Bun inlines them when `[serve.static] env = "PUBLIC_*"` is set
  * and the build passes `--env='PUBLIC_*'`. `import.meta.env` does not work
- * in a Bun front end (references/bun/fullstack.md).
+ * in a Bun front end (references/bun/fullstack.md). A variable that is not
+ * set at that moment is not inlined and throws `process is not defined`,
+ * also with a `??` default: set every one, if only to an empty value.
  *
  * The reference to the DOM library brings DOM types into every file checked
  * together with this one. When server code needs Bun-only options that the

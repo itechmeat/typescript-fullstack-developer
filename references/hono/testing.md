@@ -51,8 +51,8 @@ without a server.
 3. Narrow on the status before reading the body: inside
    `if (res.status !== 201) throw ...` the body is the 201 type.
 4. To test the real client module with its error types, pass the app as
-   its fetch: `createClient("http://test", { fetch: (input: RequestInfo | URL,
-   init?: RequestInit) => app.request(input, init) })`.
+   its fetch: `createClient("http://test", { fetch: (input: string | URL |
+   Request, init?: RequestInit) => app.request(input, init) })`.
 
 ## `app.request`
 
@@ -67,9 +67,9 @@ malformed JSON, an unknown path, a wrong method, a huge body, headers like
 2. A relative path is resolved against `http://localhost`.
 3. The third argument becomes `c.env`. On Bun only code that reads
    `c.env` needs it.
-4. `c.req.raw.signal` never fires under `app.request`; test cancellation
-   with a fake dependency that waits on the signal (see the deadline case
-   in `templates/hono/app.test.ts`).
+4. `c.req.raw.signal` fires under `app.request` only when the test passes one:
+   `app.request(path, { signal })`. Test cancellation with a fake dependency
+   that waits on the signal (`templates/hono/app.test.ts`).
 
 ## What every API test suite covers
 
@@ -90,9 +90,10 @@ and that the body does not echo the input. Then, once for the app:
 | Request over its budget | 504, and the dependency saw the abort |
 | Bad configuration | Startup fails and names every bad variable |
 
-`scripts/hono/app-probe.ts` runs the app-wide cases against any app. Read the
-skipped checks: when the first POST route needs a sign-in, the case of malformed
-JSON is not reached until `--path` names one that does not.
+`scripts/hono/app-probe.ts` runs the app-wide cases against any app. It sends
+two bodies to one POST route, so give it an app built with test dependencies.
+Read the skipped checks: malformed JSON is not reached when the route needs a
+sign-in or has no validator; `--path` names another one.
 
 ## Middleware and error handling
 

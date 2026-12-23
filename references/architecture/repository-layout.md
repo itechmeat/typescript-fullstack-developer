@@ -152,7 +152,7 @@ without a manifest, a tsconfig and an entry in three files.
    an edge like any other.
 2. **A root that checks nothing.** In a root with `"files": []` and references
    the command `tsc --noEmit` exits 0 with a type error in a package.
-   `bun check` follows the references. A package that no reference names is
+   `bun check` follows the references. A package that no chain of references reaches is
    skipped in silence: `workspace-check` reports it as `not-type-checked`.
 3. **A package without a `test` script.** `bun run --filter '*' test` runs the
    packages that have the script and says nothing about the others. Reported

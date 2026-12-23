@@ -99,11 +99,11 @@ reference page `/docs`.
    or publish the file built by `generateSpecs()` instead of a route.
 2. **The Scalar page loads its script from a CDN** (checked: the HTML
    refers to `https://cdn.jsdelivr.net/npm/@scalar/api-reference/esm.js`).
-   A Content-Security-Policy with `script-src 'self'` blocks it, and the
-   page does not work offline. Pass `cdn` with a self-hosted copy, or the
-   `nonce` option with the nonce of `secureHeaders()`
-   ([security.md](security.md)); its type notes that `style-src` still
-   needs `'unsafe-inline'` for the page.
+   A Content-Security-Policy with `script-src 'self'` blocks it and the
+   inline script of the page, so pass the `nonce` option with the nonce of
+   `secureHeaders()` ([security.md](security.md)). `cdn` with a self-hosted
+   copy makes the page work offline, but does not replace the nonce. The type
+   of `nonce` notes that `style-src` still needs `'unsafe-inline'`.
 3. `secureHeaders()` sends no CSP by default, so the page works as
    copied; the point above matters once a CSP is set.
 
@@ -137,6 +137,6 @@ reference page `/docs`.
 | A route is missing from the document | No `describeRoute()` and no `hono-openapi` validator | Add `describeRoute()` |
 | A 400 echoes the submitted password | `hono-openapi` validator without a hook | `validateDocumented()` |
 | The document says 400 but not 401 or 404 | Errors other than validation are not inferred | `errorResponse()` in `describeRoute` |
-| The reference page is blank | A CSP blocks the CDN script | `cdn` with a self-hosted copy, or a nonce |
+| The reference page is blank | A CSP blocks its scripts | The `nonce` option, with or without `cdn` |
 | Schemas repeat inline | No `.meta({ ref })` | Name the shared schemas |
 | The document and the routes disagree | Responses written by hand drift | Test the document against real requests |

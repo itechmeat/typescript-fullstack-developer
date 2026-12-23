@@ -80,7 +80,7 @@ holds the schema a client reads it with.
 | --- | --- | --- |
 | API | The test of the slice parses real answers with the schemas of the contract | `apps/api/src/features/subjects/test/subjects.test.ts` |
 | Front end | The fake API in tests is typed with the contract | `SubjectsPanel.browser.test.tsx` |
-| Over time | The contract against its snapshot of the last release | `scripts/zod/contract-diff.ts` |
+| Over time | The schemas against their snapshot of the last release. It does not see a path or an error code that is gone: review those | `scripts/zod/contract-diff.ts` |
 
 This proves the form of the messages, not that the feature works. One journey
 through both is still needed for the few flows that matter.

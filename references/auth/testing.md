@@ -2,7 +2,7 @@
 
 Read this when writing a test that needs a signed-in user, when testing
 sign-in itself, or when a test of a private route is green and should not
-be. Run with Better Auth 1.7.31, Bun 1.5.0, Vitest 5.1.2 and Playwright
+be. Run with Better Auth 1.7.32, Bun 1.5.0, Vitest 5.1.2 and Playwright
 1.66.1. Which kind of evidence comes first is the subject of the topic
 `methodology`; the runner of the front end belongs to `vitest`.
 
@@ -108,7 +108,7 @@ bun <skill>/scripts/auth/auth-probe.ts src/test/probe-app.ts \
    it sees the policy and its test in different packages.
 2. The probe asks every route of the app without a session. A route that is
    public by intention is named with `--public`, and that list is what a
-   reviewer reads.
+   reviewer reads. `UNCHECKED` is a route the probe could not ask: test it by hand.
 3. The probe refuses a run that established nothing: only public routes and no
    `--user`, or a limit that answered before a check. An error of the server is
    never a right answer.
@@ -134,9 +134,9 @@ the domain of the passkeys fits. It was seen to fail with a wrong `rpID`.
 
 1. The passkey device is the virtual authenticator of Chromium, set up over
    its developer tools protocol.
-2. With automatic presence it also answers the offer in the email field and
-   signs in by itself (checked). The journey turns presence off before the
-   sign-out and on when the button is pressed.
+2. It confirms by itself, also the offer in the email field, and would sign in
+   before the button is pressed (checked). The journey switches that offer off in
+   its browser. Turning the presence of the device off and on instead is a race.
 3. Page and API share one origin, as in production.
 4. The file name does not end in `.test.ts`, so a plain `bun test` starts no
    browser. `bun run test:journey` does.

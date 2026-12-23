@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  assertNever,
   attempt,
   attemptAsync,
   describePort,
@@ -11,7 +12,7 @@ import {
 } from "./result.ts";
 import type { Port, PortFailure, Result } from "./result.ts";
 
-// Compiled, never run: the types the functions promise.
+// Checked by the compiler, not by a test: the types the functions promise.
 type Equal<A, B> =
   (<T>(value: T) => T extends A ? 1 : 2) extends <T>(value: T) => T extends B ? 1 : 2
     ? true
@@ -36,6 +37,8 @@ describe("parsePort", () => {
   test.each([
     ["", "not-a-number"],
     ["http", "not-a-number"],
+    ["0x50", "not-a-number"],
+    ["8e1", "not-a-number"],
     ["80.5", "not-whole"],
     ["0", "out-of-range"],
     ["65536", "out-of-range"],
@@ -66,6 +69,13 @@ test("describePort handles every reason", () => {
   expect(describePort("8080")).toBe("port 8080");
   expect(describePort("x")).toBe("the port must be a whole number");
   expect(describePort("70000")).toBe("the port must be between 1 and 65535");
+});
+
+test("assertNever throws, and does not print an object", () => {
+  // @ts-expect-error a value that is still possible does not compile
+  expect(() => assertNever(1n)).toThrow("unexpected value: 1");
+  // @ts-expect-error the same for an object
+  expect(() => assertNever({ token: "s3cr3t" })).toThrow("unexpected value: an object");
 });
 
 describe("attempt", () => {

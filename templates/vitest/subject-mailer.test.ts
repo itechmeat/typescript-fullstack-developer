@@ -30,6 +30,7 @@ test("posts the address as JSON to the mail service", async () => {
   const [url, init] = fetchStub.mock.calls[0] ?? [];
   expect(url).toBe("https://mail.invalid/v1/welcome");
   expect(init?.method).toBe("POST");
+  expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
   expect(init?.body).toBe(JSON.stringify({ to: "ada@example.com" }));
 });
 

@@ -121,8 +121,9 @@ that start with `./`.
 
 The strict application configuration belongs to the topic `typescript`.
 What Bun needs in it: `"types": ["bun"]`, `"module": "preserve"`,
-`"moduleResolution": "bundler"`, `"allowImportingTsExtensions": true` and
-`"noEmit": true`. The code templates of this topic pass `bun check` and
+`"moduleResolution": "bundler"`, `"moduleDetection": "force"`,
+`"allowImportingTsExtensions": true` and `"noEmit": true`. The code
+templates of this topic pass `bun check` and
 `bunx --bun tsc --noEmit` (TypeScript 7.1.2) under that configuration, with
 `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
 `verbatimModuleSyntax` and `erasableSyntaxOnly` on.
@@ -133,9 +134,8 @@ on Bun, such as a `tsconfig.bun.json` for `scripts/`. Not in
 `tsconfig.node.json`: Vite and Vitest run its files on Node
 (`references/vite/project-setup.md`). A front end with no file that Bun
 runs needs no `@types/bun`; the audit then warns BUN010, which does not
-apply to it. `scripts/bun/audit-project.ts`
-follows the references, and the extends chains with relative paths, and
-accepts the Bun types in any configuration of that set.
+apply to it. `scripts/bun/audit-project.ts` follows the references and the
+`extends` chains and accepts the Bun types in any configuration of that set.
 
 ## Module resolution
 
@@ -167,15 +167,17 @@ accepts the Bun types in any configuration of that set.
 | Import | Result at run time |
 | --- | --- |
 | `.json`, `.jsonc`, `.json5`, `.toml`, `.yaml`, `.xml` | Parsed data; YAML, JSON5 and XML also give named exports of top-level keys |
-| `.txt`, `.html` (outside `Bun.serve` routes) | Text |
+| `.txt` | Text |
+| `.html` | An `HTMLBundle` object for a route of `Bun.serve`; add `with { type: "text" }` for the source |
 | `.md` | **Rendered HTML** in the bundler; add `with { type: "text" }` for the source |
 | `.jsonl` | **The file path**, not the records; parse with `Bun.JSONL` |
 | `with { type: "text" }` on any file | The content as a string |
 | `with { type: "file" }` | The path (an embedded path inside an executable) |
 | `with { type: "sqlite" }` | An open `bun:sqlite` database |
 
-1. The same file imported twice in one process with different `type`
-   attributes gets the loader of the first import.
+1. Do not import one file with both `type: "text"` and `type: "file"` in
+   one process: both imports get the same result, and which one is not
+   fixed. `text` next to `json` works.
 2. Query suffixes `?raw`, `?url`, `?worker` work in `bun run` and
    `bun test` and fail in `bun build`: do not use them in code that ships
    through the bundler.

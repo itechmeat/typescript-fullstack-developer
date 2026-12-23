@@ -32,10 +32,10 @@ Root            state, no element
 ```
 
 1. **The parts are required, not optional decoration.** A popup outside
-   its `Portal` throws "Base UI error #45: <Popover.Portal> is missing"
-   and an anchored popup outside its `Positioner` throws error #46, both
-   when the popup first opens. A test that never opens the popup does not
-   see it; `scripts/shadcn-base-ui/component-audit.ts` does.
+   its `Portal` throws "Base UI error #45: <Popover.Portal> is missing" at
+   the first render, even closed. An anchored popup outside its `Positioner`
+   throws error #46 only when it first opens: a test that never opens it does
+   not see that; `scripts/shadcn-base-ui/component-audit.ts` does.
 2. **Dialogs have no positioner**: they are placed by their own CSS.
 3. **shadcn's `XContent` assembles Portal, Positioner (or Backdrop) and
    Popup**, and takes the positioning props (component-anatomy.md).
@@ -99,7 +99,8 @@ Props of every `Positioner`, defaults from the 1.10.0 types:
 1. **The side actually used is `data-side`** on positioner and popup,
    after flipping. Slide animations and arrows read it.
 2. **Size with the variables**: `max-block-size: var(--available-height)`
-   and `min-inline-size: var(--anchor-width)` on the popup.
+   with `overflow-y: auto` (without it the items spill out and cannot be
+   scrolled) and `min-inline-size: var(--anchor-width)` on the popup.
 3. **shadcn's defaults** are `sideOffset = 4` and `align = "center"` on the
    content parts; keep them in the wrappers.
 
@@ -162,7 +163,9 @@ toastManager.add({ title: "Saved", description: "The project was renamed." });
    `aria-label="Notifications"` (checked). `priority: "high"` on a toast
    announces it urgently. F6 moves focus into the viewport and back.
 2. **Defaults on the provider**: `timeout` 5000 ms (0 keeps a toast until
-   closed), `limit` 3 visible toasts.
+   closed), `limit` 3. Older toasts beyond the limit stay in the DOM and
+   visible, only `inert` and marked: hide them with
+   `&[data-limited] { opacity: 0; }`.
 3. **Manager methods**: `add` (returns the id), `close(id)`, `update(id,
    options)`, `promise(promise, { loading, success, error })`.
 4. **Outside React** (an API client), create one manager with
@@ -171,9 +174,9 @@ toastManager.add({ title: "Saved", description: "The project was renamed." });
 5. Stacking styles read `--toast-index`, `--toast-offset-y` and
    `--toast-height`, and `[data-expanded]` while the viewport is hovered or
    focused.
-6. shadcn's toast is a third-party toast package, not Base UI. The rewrite
-   uses `Toast` from Base UI: one primitive library, the same tokens, and a
-   live region that is part of it.
+6. shadcn has two items: `toast`, in the base style built on this `Toast`,
+   and `sonner`, on a third-party package. Take `toast` as the reference: one
+   primitive library and the same tokens.
 
 ## Choosing the component
 

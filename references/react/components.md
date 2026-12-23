@@ -176,7 +176,7 @@ export function Tab({ id, children }: { readonly id: string; readonly children: 
 | `propTypes` | TypeScript types | Removed in 19 |
 | `useFormState` from `react-dom` | `useActionState` from `react` | Renamed; warns in development |
 | `ReactDOM.render`, `hydrate`, `unmountComponentAtNode`, `findDOMNode` | `createRoot`, `hydrateRoot`, `root.unmount()`, a ref | Removed in 19 |
-| `act` from `react-dom/test-utils` | `act` from `react`, or the test library | Removed in 19 |
+| `act` from `react-dom/test-utils` | `act` from `react`, or the test library | Deprecated, warns; the rest of that module was removed in 19 |
 | String refs `ref="input"` | `useRef` or a ref callback | Removed in 19 |
 | `cloneElement` to inject props | A slot, a render prop or context | Legacy API |
 | `const X: FC<Props>` | `function X(props: Props)` | Works; not the default here |

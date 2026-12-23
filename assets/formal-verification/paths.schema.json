@@ -28,7 +28,7 @@
             "minLength": 1
           },
           "owners": {
-            "description": "The files and folders whose code carries this path. `**` crosses folders, `*` stays inside one name, a path without a star covers everything below it. A pattern that matches no file is an error.",
+            "description": "The files and folders whose code carries this path. `**` crosses folders, `*` stays inside one name, a path without a star covers everything below it, `.` is the root. Names that start with a dot count; `.git`, `node_modules` and `.DS_Store` do not. A pattern that matches no file is an error.",
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "minLength": 1 }

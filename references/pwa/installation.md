@@ -20,7 +20,7 @@ notes, Microsoft Edge documentation) unless marked as run.
 
 | Platform | How the user installs | What the site needs |
 | --- | --- | --- |
-| Chrome, Edge desktop | Install icon in the address bar, or the menu | HTTPS (or localhost), a manifest with `name` or `short_name`, 192 and 512 pixel icons, `start_url`, `display` of `fullscreen`, `standalone` or `minimal-ui`, no `prefer_related_applications: true`; for the install prompt also a worker with a real `fetch` handler, and some user engagement |
+| Chrome, Edge desktop | Install icon in the address bar, or the menu | HTTPS (or localhost), a manifest with `name` or `short_name`, a square icon of 144 pixels or more (give 192 and 512), `start_url`, `display` of `fullscreen`, `standalone` or `minimal-ui`, no `prefer_related_applications: true`; for the install prompt also some user engagement |
 | Chrome Android | Mini-infobar or the menu, "Install app" | Same as desktop |
 | Safari on iOS and iPadOS 26 and later | Share, "Add to Home Screen"; "Open as Web App" is on by default | Nothing: every site added opens as a web app |
 | Safari on macOS Sonoma and later | File, "Add to Dock", or the Share button | Nothing: a Dock app is always a web app |
@@ -33,15 +33,13 @@ Notes on the table:
    viewed it for 30 seconds, at any time. The prompt never fires on a
    first glance; do not test installation by opening the page and
    waiting for it.
-2. The service worker rule is in flux. Chrome dropped the worker
-   requirement for installing from the menu (Chrome 108 on Android, 112
-   on desktop) and ignores an empty `fetch` handler, but the
-   automatic install prompt still needs a `fetch` handler. The template's
-   worker has real routes, which settles it.
+2. No service worker is needed, neither for installing from the menu nor for
+   `beforeinstallprompt` (run in Chromium 161: it fired on a page with a
+   manifest only). Starting offline needs one.
 3. HTTPS: `localhost`, `127.0.0.1` and `*.localhost` count as secure, so
    `vite preview` on localhost is enough for testing.
-4. Chrome and Edge on iOS and iPadOS do not offer installation, so
-   `beforeinstallprompt` never fires there.
+4. Chrome and Edge on iOS and iPadOS 16.4 and later install from the Share
+   menu, "Add to Home Screen" (read); `beforeinstallprompt` never fires there.
 5. Edge on Windows adds Start menu, taskbar and "Pin to Start", lists the
    app under `edge://apps`, and can start it at login.
 

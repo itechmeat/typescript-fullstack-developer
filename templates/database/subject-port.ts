@@ -39,8 +39,12 @@ export const isInvoiceId = (raw: string): raw is InvoiceId => UUID.test(raw);
 export const isMinorUnits = (value: number): value is MinorUnits =>
   Number.isSafeInteger(value) && value >= 0;
 export const isCurrencyCode = (raw: string): raw is CurrencyCode => /^[A-Z]{3}$/.test(raw);
-export const isIsoDate = (raw: string): raw is IsoDate =>
-  /^\d{4}-\d{2}-\d{2}$/.test(raw) && new Date(`${raw}T00:00:00Z`).toISOString().startsWith(raw);
+export const isIsoDate = (raw: string): raw is IsoDate => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const date = new Date(`${raw}T00:00:00Z`);
+  // toISOString throws for month 13, and moves February 30 to March.
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(raw);
+};
 
 export const INVOICE_STATUSES = ["draft", "issued", "paid", "void"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
@@ -93,7 +97,8 @@ export type SaveResult =
   | { readonly ok: false; readonly refusal: SaveRefusal };
 
 export interface InvoiceRepository {
-  readonly get: (id: InvoiceId) => Promise<Invoice | undefined>;
+  /** The invoice of this account; that of another account is not found. */
+  readonly get: (accountId: AccountId, id: InvoiceId) => Promise<Invoice | undefined>;
   readonly add: (invoice: NewInvoice) => Promise<SaveResult>;
   /** Saves a changed invoice whole; refused with stale-version when another save came first. */
   readonly save: (invoice: Invoice) => Promise<SaveResult>;

@@ -4,7 +4,8 @@
  * read from the build manifest (`build.manifest: true`), in the order the
  * Vite backend integration guide gives:
  *
- *   1. <link rel="stylesheet"> for each CSS file of the entry chunk
+ *   1. <link rel="stylesheet"> for each CSS file of the entry chunk, after
+ *      the one file of the whole app with `build.cssCodeSplit: false`
  *   2. <link rel="stylesheet"> for each CSS file of every chunk the entry
  *      imports statically, followed recursively
  *   3. <script type="module"> for the entry file
@@ -17,12 +18,15 @@
  *   bun manifest-tags.ts [--manifest dist/.vite/manifest.json]
  *       [--entry <key>]... [--base /] [--no-preload] [--json]
  *
- * Without --entry it prints the tags of every entry (`isEntry: true`).
+ * Without --entry it prints the tags of every entry (`isEntry: true`), and
+ * says on stderr which chunks of @vitejs/plugin-legacy it left out: they are
+ * SystemJS files that need the `nomodule` tags of that plugin.
  * It reads the manifest only and changes nothing.
  *
  * Exit codes:
  *   0  tags printed
- *   2  input error (no manifest, not a manifest, unknown entry, bad argument)
+ *   2  input error (no manifest, not a complete manifest, unknown or legacy
+ *      entry, bad argument)
  *
  * Needs: Bun.
  */
@@ -42,7 +46,7 @@ interface ManifestChunk {
   readonly dynamicImports?: readonly string[];
 }
 
-type Manifest = Readonly<Record<string, ManifestChunk>>;
+type Manifest = ReadonlyMap<string, ManifestChunk>;
 
 interface EntryTags {
   readonly entry: string;
@@ -142,7 +146,7 @@ function loadManifest(path: string): Manifest {
   }
   if (typeof data !== "object" || data === null || Array.isArray(data))
     throw new InputError(`${path} is not a Vite manifest`);
-  const manifest: Record<string, ManifestChunk> = {};
+  const manifest = new Map<string, ManifestChunk>();
   for (const [key, chunk] of Object.entries(data)) {
     if (!isRecord(chunk) || typeof chunk["file"] !== "string")
       throw new InputError(`${path} is not a Vite manifest: entry ${key} has no file`);
@@ -150,8 +154,14 @@ function loadManifest(path: string): Manifest {
       throw new InputError(
         `${path} is not a Vite manifest: css or imports of entry ${key} is not a list of file names`,
       );
-    manifest[key] = chunk;
+    manifest.set(key, chunk);
   }
+  for (const [key, chunk] of manifest)
+    for (const child of chunk.imports ?? [])
+      if (!manifest.has(child))
+        throw new InputError(
+          `${path} is not a complete manifest: ${key} imports ${child}, which has no entry`,
+        );
   return manifest;
 }
 
@@ -160,10 +170,10 @@ function importedChunks(manifest: Manifest, key: string): ManifestChunk[] {
   const seen = new Set<string>();
   const result: ManifestChunk[] = [];
   const visit = (current: string): void => {
-    for (const child of manifest[current]?.imports ?? []) {
+    for (const child of manifest.get(current)?.imports ?? []) {
       if (seen.has(child)) continue;
       seen.add(child);
-      const chunk = manifest[child];
+      const chunk = manifest.get(child);
       if (chunk === undefined) continue;
       result.push(chunk);
       visit(child);
@@ -173,11 +183,28 @@ function importedChunks(manifest: Manifest, key: string): ManifestChunk[] {
   return result;
 }
 
+/** A chunk of @vitejs/plugin-legacy: its polyfills, or the SystemJS twin of another entry. */
+function isLegacy(manifest: Manifest, key: string): boolean {
+  if (key.endsWith("legacy-polyfills-legacy")) return true;
+  const modern = key.replace(/-legacy(?=(\.[^./]*)?$)/, "");
+  return modern !== key && manifest.has(modern);
+}
+
+const isPolyfill = (key: string): boolean => key.endsWith("vite/legacy-polyfills");
+
+/** With `build.cssCodeSplit: false` all CSS is one file under this key, which no chunk names. */
+function sharedStyles(manifest: Manifest): string[] {
+  const chunk = manifest.get("style.css");
+  if (chunk === undefined || chunk.isEntry === true || !chunk.file.endsWith(".css")) return [];
+  const isListed = [...manifest.values()].some(({ css }) => css?.includes(chunk.file) === true);
+  return isListed ? [] : [chunk.file];
+}
+
 function tagsFor(manifest: Manifest, key: string, preload: boolean): EntryTags {
-  const entry = manifest[key];
+  const entry = manifest.get(key);
   if (entry === undefined) throw new InputError(`no entry ${key} in the manifest`);
   const imports = importedChunks(manifest, key);
-  const styles: string[] = [];
+  const styles = sharedStyles(manifest);
   for (const css of [...(entry.css ?? []), ...imports.flatMap((chunk) => chunk.css ?? [])]) {
     if (!styles.includes(css)) styles.push(css);
   }
@@ -222,21 +249,35 @@ function main(): number {
   }
   try {
     const manifest = loadManifest(options.manifestPath);
+    const entries = [...manifest].filter(([, chunk]) => chunk.isEntry === true).map(([key]) => key);
+    const legacy = entries.filter((key) => isLegacy(manifest, key));
     const keys =
       options.entries.length > 0
         ? options.entries
-        : Object.keys(manifest).filter((key) => manifest[key]?.isEntry === true);
+        : entries
+            .filter((key) => !legacy.includes(key))
+            // Module scripts run in order, and the polyfills of plugin-legacy come first.
+            .toSorted((a, b) => Number(isPolyfill(b)) - Number(isPolyfill(a)));
     if (keys.length === 0)
       throw new InputError("the manifest has no entry with isEntry; pass --entry");
-    const unknown = keys.filter((key) => manifest[key] === undefined);
+    const unknown = keys.filter((key) => !manifest.has(key));
     if (unknown.length > 0) {
-      const available = Object.keys(manifest).filter(
-        (key) => manifest[key]?.isEntry === true || manifest[key]?.isDynamicEntry === true,
-      );
+      const available = [...manifest]
+        .filter(([, chunk]) => chunk.isEntry === true || chunk.isDynamicEntry === true)
+        .map(([key]) => key);
       throw new InputError(
         `unknown entry ${unknown.join(", ")}; entries in this manifest: ${available.join(", ")}`,
       );
     }
+    const named = options.entries.filter((key) => isLegacy(manifest, key));
+    if (named.length > 0)
+      throw new InputError(
+        `${named.join(", ")}: a chunk of @vitejs/plugin-legacy needs the nomodule tags of that plugin, not these`,
+      );
+    if (legacy.length > 0 && options.entries.length === 0)
+      process.stderr.write(
+        `manifest-tags: left out, they need the nomodule tags of @vitejs/plugin-legacy: ${legacy.join(", ")}\n`,
+      );
     const all = keys.map((key) => tagsFor(manifest, key, options.preload));
     if (options.json) console.log(JSON.stringify(all, null, 2));
     else console.log(all.flatMap((tags) => render(tags, options.base)).join("\n"));

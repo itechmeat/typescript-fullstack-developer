@@ -157,10 +157,11 @@ interface TextProps extends useRender.ComponentProps<"p"> {
 1. **Attributes with a hyphen on components.** `data-slot` on `Dialog.Root`
    compiles and goes nowhere (roots render no element). `aria-*` typos on
    components compile too.
-2. **CSS Module class names.** `styles.titel` is `string` in the types and
-   `undefined` at run time (topic `vite`).
+2. **CSS Module class names.** `styles.titel` has the type of a correct name
+   (`string | undefined` under `noUncheckedIndexedAccess`) and is `undefined`
+   at run time (topic `vite`).
 3. **Data attributes and CSS variables in CSS.** A wrong
    `[data-higlighted]` is found only by
    `scripts/shadcn-base-ui/style-hooks-check.ts`.
 4. **Required parts of a popup.** A missing `Portal` or `Positioner`
-   compiles and throws when the popup opens; the audit script reports it.
+   compiles and throws at run time (overlays.md); the audit script reports it.

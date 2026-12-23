@@ -49,7 +49,7 @@ handling signals. Facts checked on Bun 1.5.0 on Linux.
 1. **It does not create missing folders** (throws `ENOENT`) and **does not
    truncate an existing file**: writing `"X"` over `"abc"` leaves `"Xbc"`.
    Create the folder and delete the old file first.
-2. Call `end()`: an open writer keeps the process alive.
+2. Call `end()` when done: it flushes the rest and closes the file.
 3. There is no Bun-native append. Use `appendFile` from
    `node:fs/promises`.
 
@@ -65,13 +65,14 @@ that must also run on Node uses `node:fs` throughout.
 import { $ } from "bun";
 
 const branch = await $`git rev-parse --abbrev-ref HEAD`.text();
-const result = await $`grep -c ${pattern} ${file}`.nothrow().quiet();
-if (result.exitCode > 1) throw new Error(result.stderr.toString());
+const result = await $`grep -c -- ${pattern} ${file}`.nothrow().quiet();
+if (result.exitCode > 1 || result.stderr.length > 0) throw new Error(result.stderr.toString());
 ```
 
 1. `Bun.$` is Bun's own bash-like interpreter, not the system shell. It
-   has built-in `cd`, `ls`, `rm`, `mkdir`, `mv`, `cat`, `echo`, `which` and
-   a few more on every platform; other commands come from `PATH`.
+   has built-in `cd`, `ls`, `rm`, `mkdir`, `mv`, `echo`, `which` and a few
+   more on every platform; other commands (on Linux also `cat`) come from
+   `PATH`.
 2. **A non-zero exit throws a `ShellError`** with `exitCode`, `stdout` and
    `stderr`. Commands that use exit codes as answers (`grep` exits 1 for
    "no match", `diff` for "different") need `.nothrow()` and a check of
@@ -81,8 +82,10 @@ if (result.exitCode > 1) throw new Error(result.stderr.toString());
    call `.text()`, `.json()` or `.lines()`.
 4. **Interpolated values are escaped**: `${"a b; rm -rf /"}` is one literal
    argument, and an array gives one argument per element. Escaping does
-   not stop a value from being read as a flag: validate it or put `--`
-   before user values. Never pass user input through `{ raw: ... }` or
+   not stop a value from being read as a flag: validate it, or put `--`
+   before user values of an external command. The built-in `rm`, `ls`,
+   `mkdir`, `mv` and `touch` reject `--`: pass a path that starts with
+   `./` or `/`. Never pass user input through `{ raw: ... }` or
    `bash -c "${input}"`.
 5. Output prints to the terminal unless `.quiet()`; `.text()` and `.json()`
    are quiet. `.lines()` yields a trailing empty string when the output
@@ -90,7 +93,8 @@ if (result.exitCode > 1) throw new Error(result.stderr.toString());
 6. **`.env(obj)` replaces the whole environment**, so `HOME` and `PATH`
    disappear. Pass `{ ...process.env, NAME: "value" }`. The default
    environment is the live `process.env`. `.cwd(dir)` sets the folder.
-7. A missing command exits 1 with `bun: command not found: <name>`.
+7. A missing command exits 1 with `bun: command not found: <name>` on
+   stderr: where 1 is also an answer, as in `grep`, check `stderr` too.
 8. Inside the template, `` `cmd` `` substitution does not work; use
    `$(cmd)`.
 9. `bun ./script.sh` runs a shell file through Bun Shell, also on Windows.
@@ -170,7 +174,7 @@ project.
 | `ENOENT: no such file or directory, open '...'` on read | File missing, or path relative to the wrong folder | Check `exists()`; anchor with `import.meta.dir` |
 | `exists()` is false for a folder that exists | It tests files only | `stat` from `node:fs` |
 | Old bytes left at the end of a file | `writer()` does not truncate | Delete or `Bun.write(path, "")` first |
-| `ShellError: Failed with exit code 1` from `grep` | Non-zero exit throws | `.nothrow()` and check `exitCode` |
+| `ShellError: Failed with exit code 1` from `grep` | Non-zero exit throws | `.nothrow()` and check `exitCode` and `stderr` |
 | Shell command silently did nothing | Not awaited | `await` it |
 | `HOME` or `PATH` missing in a child | `env` replaced the environment | Spread `process.env` |
 | Child does not see a variable set at run time | Default env is the startup copy | Pass `env` explicitly |

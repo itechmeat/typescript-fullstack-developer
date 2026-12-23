@@ -44,8 +44,10 @@ and `Cross-Origin-Resource-Policy: same-origin`, `Origin-Agent-Cluster`,
    own** unless `overwrite: false` is passed.
 3. The headers reach 404 and 500 responses too (checked).
 4. `Cross-Origin-Resource-Policy: same-origin` blocks another origin from
-   embedding a response (an image, a file). A route that serves
-   embeddable bytes needs its own `secureHeaders()` with another value.
+   embedding a response (an image, a file). A route that serves embeddable
+   bytes needs its own `secureHeaders({ crossOriginResourcePolicy:
+   "cross-origin" })`, and the app-wide one `overwrite: false`: it runs last
+   and otherwise writes its value over that of the route (checked).
 
 ## CORS
 
@@ -78,8 +80,9 @@ app.use(
    suffix test such as `endsWith("example.com")` also accepts
    `evil-example.com`.
 4. The default `allowMethods` is `GET, HEAD, PUT, POST, DELETE, PATCH,
-   QUERY`; the default `allowHeaders` is empty, so a request with
-   `Authorization` fails its preflight until the header is listed.
+   QUERY`; the default `allowHeaders` is empty, and then the preflight allows
+   every header the browser asks for (checked). List them to restrict them, with
+   `X-Expected-User` and `Idempotency-Key` for the outbox of the topic `pwa`.
 
 ## CSRF
 
@@ -176,7 +179,9 @@ cookie with `cookie: "name"`) and puts the payload on
 
 ## Client address and IP rules
 
-`getConnInfo(c)` from `@hono/bun` gives `remote.address` on Bun (checked).
+`getConnInfo(c)` from `@hono/bun` gives `remote.address` on Bun (checked),
+but not after `bodyLimit()` has read a chunked body: register `ipRestriction`
+and a rate limit by address above it ([serving-on-bun.md](serving-on-bun.md)).
 Behind a reverse proxy it is the proxy's address. Read the forwarded
 header only when the proxy is known to set it, and only from that proxy.
 
@@ -205,7 +210,7 @@ single addresses, CIDR ranges and `*`.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | Browser: "credentials flag is true but Access-Control-Allow-Origin is *" | `cors({ credentials: true })` without `origin` | Pass the origin list |
-| Preflight fails for `Authorization` | `allowHeaders` empty | List the header |
+| Preflight fails for `Authorization` | `allowHeaders` is set without it | List the header |
 | Server-to-server `DELETE` gets 403 | `csrf()` and no `Origin` | Use `csrf()` only for cookie-authenticated form routes |
 | Old tokens without `exp` still work | `jwt()` checks `exp` only when present | Require `exp` in a claims schema |
 | Users logged out after the Hono 5 upgrade | Signed cookies now sign the name | Expected once; set them again |

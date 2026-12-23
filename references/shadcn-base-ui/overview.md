@@ -49,7 +49,7 @@ TypeScript 7.1.2 and Bun 1.5.0, on 2026-12-21. A fact that changed in a
 2. **No utility-class framework, in any form.** No framework package, no
    class-merging or variant helper, no utility strings in `className`, no
    framework at-rules in CSS. Styles live in the component's CSS Module.
-   `scripts/shadcn-base-ui/component-audit.ts` reports every trace.
+   `scripts/shadcn-base-ui/component-audit.ts` reports the common traces.
 3. **Generated code is read, then rewritten.** Run the CLI in a scratch
    folder outside the project, never `add` into it. See [setup.md](setup.md)
    and [rewrite-walkthrough.md](rewrite-walkthrough.md).
@@ -122,6 +122,7 @@ as they are: the components import `../class-name.ts` and
 | `templates/shadcn-base-ui/theme.ts` | Light, dark and system theme: parse, resolve, the class on `<html>`, `useTheme` with `useSyncExternalStore` |
 | `templates/shadcn-base-ui/theme.test.ts` | Its rule tested on Node |
 | `templates/shadcn-base-ui/theme.browser.test.tsx` | The switch in a browser with the token file of `css`: class, colour scheme, storage, re-render |
+| `templates/shadcn-base-ui/theme-stored.browser.test.tsx` | The stored choice at page load, in a file (and page) of its own |
 | `templates/shadcn-base-ui/theme-script.html` | The inline script that sets the theme before the first paint |
 | `templates/shadcn-base-ui/class-name.ts` | `withClass`: joins a module class with a string or function `className` |
 | `templates/shadcn-base-ui/class-name.test.ts` | Its tests on Node |
@@ -156,7 +157,7 @@ Assets:
 | `assets/shadcn-base-ui/audit-rules.json` | The rules `component-audit.ts` reads: pattern, severity, message, fix, reference; banned packages |
 | `assets/shadcn-base-ui/style-hooks.json` | The data attributes and CSS variables of every Base UI 1.10.0 part, made with `style-hooks-check.ts --dump`; used when the package is not installed |
 
-An accepted finding of the audit carries a comment on its line or the line
+An accepted finding of the audit carries a comment on its line or, alone, on the line
 above: `component-audit-ignore <rule-id>: <reason>`. A marker without a
 reason is an error. A marker that silences nothing is the error `ignore-unused`. When an
 ignore is acceptable: `references/quality-gates/exceptions-and-ratchets.md`

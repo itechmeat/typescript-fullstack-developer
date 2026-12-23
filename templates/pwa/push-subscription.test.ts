@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 
 import { FakePushManager, FakePushSubscription, FakeRegistration } from "../test/pwa-fakes.ts";
 import {
+  disablePush,
   enablePush,
   pushSupport,
   syncPushSubscription,
@@ -17,20 +18,23 @@ import {
 const KEY =
   "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U";
 
-function fakeRegistration(existing: boolean) {
-  const subscription = new FakePushSubscription("https://push.example/abc");
+function fakeRegistration(existing: boolean, madeWith = KEY) {
+  const key = urlBase64ToBytes(madeWith).buffer;
+  const subscription = new FakePushSubscription("https://push.example/abc", undefined, key);
   const pushManager = new FakePushManager(existing ? subscription : null, subscription);
   const registration = new FakeRegistration({ pushManager });
-  return { registration, subscribeCalls: pushManager.subscribeCalls };
+  return { registration, subscription, subscribeCalls: pushManager.subscribeCalls };
 }
 
 function fakeServer() {
   const saved: PushSubscriptionJSON[] = [];
+  const removed: string[] = [];
   return {
     saved,
+    removed,
     server: {
       save: async (s: PushSubscriptionJSON) => void saved.push(s),
-      remove: async () => undefined,
+      remove: async (endpoint: string) => void removed.push(endpoint),
     },
   };
 }
@@ -50,8 +54,32 @@ test("permission first, then a user-visible subscription, then the server", asyn
     requestPermission: async () => "granted",
   });
   expect(result).toBe("subscribed");
-  expect(subscribeCalls[0]?.userVisibleOnly).toBe(true);
+  expect(subscribeCalls).toEqual([
+    { userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(KEY) },
+  ]);
   expect(saved.map((s) => s.endpoint)).toEqual(["https://push.example/abc"]);
+});
+
+test("a subscription is used again, unless it was made with another key", async () => {
+  const other = `BF${KEY.slice(2)}`;
+  for (const [madeWith, calls] of [
+    [KEY, 0],
+    [other, 1],
+  ] as const) {
+    const { registration, subscription, subscribeCalls } = fakeRegistration(true, madeWith);
+    const { server } = fakeServer();
+    const requestPermission = async () => "granted" as const;
+    await enablePush({ registration, vapidPublicKey: KEY, server, requestPermission });
+    expect([subscribeCalls.length, subscription.unsubscribed]).toEqual([calls, calls === 1]);
+  }
+});
+
+test("turning off tells the server, then ends the subscription", async () => {
+  const { registration, subscription } = fakeRegistration(true);
+  const { removed, server } = fakeServer();
+  await disablePush(registration, server);
+  expect(removed).toEqual(["https://push.example/abc"]);
+  expect(subscription.unsubscribed).toBe(true);
 });
 
 test("a refusal or a closed prompt subscribes nothing", async () => {

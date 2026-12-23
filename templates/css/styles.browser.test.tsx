@@ -1,8 +1,9 @@
 /**
  * Template: the global stylesheets proven in a real browser: the layer
  * order, the theme through color-scheme, reduced motion through the
- * duration tokens, the fluid scale at two widths, and layouts that change
- * with the room and not with a breakpoint. Runs in the browser project of
+ * duration tokens, the fluid scale at two widths, the focus ring, the
+ * hidden helpers, and layouts that change with the room and not with a
+ * breakpoint. Runs in the browser project of
  * the Vitest setup (topic vitest); Chromium through Playwright.
  *
  * SUBJECT: the widths and values when the tokens or the scale change.
@@ -10,7 +11,7 @@
  */
 import { afterEach, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
-import { cdp, page, server } from "vitest/browser";
+import { cdp, page, server, userEvent } from "vitest/browser";
 
 import "./global.css";
 
@@ -83,11 +84,12 @@ test.runIf(chromium)(
 );
 
 test.runIf(chromium)("reduced motion sets every duration token to zero", async () => {
-  expect(computed(root, "--duration-normal")).toBe("200ms");
+  const durations = ["--duration-fast", "--duration-normal", "--duration-slow"];
+  expect(durations.map((name) => computed(root, name))).not.toContain("0s");
   await cdp().send("Emulation.setEmulatedMedia", {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }],
   });
-  expect(computed(root, "--duration-normal")).toBe("0s");
+  expect(durations.map((name) => computed(root, name))).toEqual(["0s", "0s", "0s"]);
 });
 
 test("the fluid body size is 1rem on a narrow screen and 1.125rem on a wide one", async () => {
@@ -131,4 +133,38 @@ test("the sidebar layout stacks when the content would get too little room", asy
   expect(sideWidth).toBeLessThan(16 * 16 + 2);
   screen.getByTestId("layout").element().style.inlineSize = "24rem";
   expect(top("main")).toBeGreaterThan(top("side"));
+});
+
+test("the reset and the utilities reach what they promise", async () => {
+  const screen = await render(
+    <div>
+      <button type="button">Save</button>
+      <div hidden className="stack" data-testid="hidden" />
+      <span className="visually-hidden" data-testid="unseen">
+        read aloud
+      </span>
+    </div>,
+  );
+  await userEvent.tab();
+  expect(computed(screen.getByRole("button").element(), "outline-style")).toBe("solid");
+  expect(computed(screen.getByTestId("hidden").element(), "display")).toBe("none");
+  expect(screen.getByTestId("unseen").element().getBoundingClientRect().width).toBe(1);
+});
+
+test("the frame keeps its ratio and the content grid its column", async () => {
+  const screen = await render(
+    <div style={{ inlineSize: "20rem" }}>
+      <div className="frame" data-testid="frame">
+        <picture>
+          <img alt="" height="900" width="300" />
+        </picture>
+      </div>
+      <div className="content-grid" style={{ "--gutter": "1rem" }}>
+        <p data-testid="text">text</p>
+      </div>
+    </div>,
+  );
+  const box = (id: string): DOMRect => screen.getByTestId(id).element().getBoundingClientRect();
+  expect(box("frame").height).toBeCloseTo(180, 0);
+  expect(box("text").width).toBeCloseTo(18 * 16, 0);
 });

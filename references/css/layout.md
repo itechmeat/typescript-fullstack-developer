@@ -38,7 +38,7 @@ and Firefox 162 on 2026-12-21; support is from web-features 3.51.0.
 | `.auto-grid` | As many equal columns as fit | `--auto-grid-min`, `--auto-grid-gap` |
 | `.with-sidebar` | Sidebar and content side by side, stacked when the content would get too little room | `--sidebar-width`, `--content-min` |
 | `.content-grid` | Readable column, `data-width="breakout"` and `"full"` children | `--content`, `--breakout`, `--gutter` |
-| `.frame` | A box of a fixed ratio for any image | `--frame-ratio` |
+| `.frame` | A box of a fixed ratio for a child image, picture or video | `--frame-ratio` |
 
 1. **Settings are custom properties with defaults**, set in a module class
    or inline: `style={{ "--auto-grid-min": "12rem" }}`. That is the one
@@ -58,8 +58,8 @@ and Firefox 162 on 2026-12-21; support is from web-features 3.51.0.
 
 1. **`min(100%, 16rem)` keeps one column from overflowing** a container
    narrower than 16rem.
-2. **`auto-fit` stretches a short last row; `auto-fill` keeps empty
-   tracks**, so a filtered list with two items keeps card width. Use
+2. **`auto-fit` stretches items that do not fill the first row; `auto-fill`
+   keeps the empty tracks**, so a filtered list with two items keeps card width. Use
    `auto-fill` when the item count changes at run time.
 3. Checked: with `--auto-grid-min: 10rem`, a 40rem list had three columns
    and a 15rem list one, with no media query.
@@ -172,4 +172,4 @@ direction lines stack) instead of left, right, top and bottom:
    A long word or a wide child pushes the row wider than its container;
    `min-inline-size: 0` on the item lets it shrink.
 3. **Long words wrap** with `overflow-wrap: break-word` (the reset sets it
-   on text elements).
+   on text elements); in a flex or grid item only together with point 2.

@@ -110,7 +110,7 @@ the workspace of the topic `architecture` they go into `src/platform/`:
 | --- | --- |
 | `templates/observability/server/package-scripts.json` | A script to read the lines in a terminal, and exact versions |
 | `templates/observability/server/oxlintrc.observability.json` | `no-console` as an error, with the exception for scripts |
-| `templates/observability/server/src/redact.ts` and `templates/observability/server/src/redact.test.ts` | Any value as plain data without secrets, and its four laws |
+| `templates/observability/server/src/redact.ts` and `templates/observability/server/src/redact.test.ts` | Any value as plain data without secrets, and its laws |
 | `templates/observability/server/src/logger.ts` and `templates/observability/server/src/logger.test.ts` | The `Log` port, Pino behind it, a log for tests |
 | `templates/observability/server/src/request-event.ts` and `templates/observability/server/src/request-event.test.ts` | The middleware that writes the event of a request |
 | `templates/observability/server/src/error-reporter.ts` | The port to an error tracker, with a console adapter |
@@ -138,8 +138,8 @@ file of the server, copied next to them.
 
 | Script | What it does | Exit codes |
 | --- | --- | --- |
-| `scripts/observability/log-scan.ts` | Reads the sources: console calls, errors that disappear or are logged twice, whole requests and secrets in log calls, metric attributes without a limit; the rules are in `assets/observability/scan-rules.json` | 0 none, 1 errors, 2 input |
-| `scripts/observability/log-lines-check.ts` | Reads the output of a running program: JSON on every line, required fields, no secret, one event per request, a code on every failure | 0 good, 1 findings, 2 input |
+| `scripts/observability/log-scan.ts` | Reads the sources: console calls, errors that disappear or are logged twice, whole requests and secrets in log calls, metric attributes without a limit; tests are left out and counted; the rules are in `assets/observability/scan-rules.json` | 0 none, 1 errors, 2 input |
+| `scripts/observability/log-lines-check.ts` | Reads the output of a running program: JSON on every line, required fields, no secret, no second event for a request, a code on every failure; it prints the number of request events | 0 good, 1 findings, 2 input |
 | `scripts/observability/symbolicate.ts` | Turns a stack of minified code into positions in the source, with the maps of the release | 0 all frames, 1 some without a map, 2 input |
 
 ## Limits

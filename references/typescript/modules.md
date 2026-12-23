@@ -101,8 +101,8 @@ in the report.
 ## Cycles
 
 Two modules that import each other work until one of them uses the other
-during its own loading; then a value is undefined at a distance from the
-cause. Type-only cycles do not fail at run time, and the compiler does not
+during its own loading. Then the load throws `Cannot access 'x' before
+initialization`; in bundled output the value can be undefined without an error. Type-only cycles do not fail at run time, and the compiler does not
 report them, but they are still a sign that two modules are one module or
 that a shared part wants to be a third.
 
@@ -135,7 +135,10 @@ interface as described above.
   changing it is a breaking change. New fields of an existing shape are
   optional.
 - The `imports` field (`"#db/*": "./src/db/*"`) gives a package private
-  aliases that the runtime, the bundler and the compiler all understand.
+  aliases that the runtime, the bundler and the compiler all understand. In a
+  package that emits JavaScript, map to the output and import the emitted name:
+  `"#db/*": "./dist/db/*"` with `#db/client.js`. The compiler maps it back to
+  the source; an alias to `src` with `.ts` is not rewritten on emit (TS2877).
 - A published library is built with `templates/typescript/tsconfig.lib.json`:
   explicit types on every export, declarations and source maps next to the
   JavaScript, tests excluded.

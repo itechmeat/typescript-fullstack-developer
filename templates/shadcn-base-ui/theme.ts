@@ -53,8 +53,18 @@ export function applyTheme(root: ThemeRoot, choice: ThemeChoice): void {
 const listeners = new Set<() => void>();
 let current: ThemeChoice | undefined;
 
+// Blocked storage throws on every access: then nothing is stored and the choice
+// lasts until the page is left.
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function readChoice(): ThemeChoice {
-  current ??= parseThemeChoice(localStorage.getItem(STORAGE_KEY));
+  current ??= parseThemeChoice(readStored());
   return current;
 }
 
@@ -67,23 +77,33 @@ function sync(): void {
   for (const listener of listeners) listener();
 }
 
-// One listener on the media query while any component listens, none after.
+// One listener on the media query while any component listens, none after. Each
+// call of matchMedia returns a new object, so the one that listens is kept.
+let deviceQuery: MediaQueryList | undefined;
+
 function subscribe(listener: () => void): () => void {
-  if (listeners.size === 0) window.matchMedia(DARK_QUERY).addEventListener("change", sync);
+  if (listeners.size === 0) {
+    deviceQuery = window.matchMedia(DARK_QUERY);
+    deviceQuery.addEventListener("change", sync);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) window.matchMedia(DARK_QUERY).removeEventListener("change", sync);
+    if (listeners.size === 0) deviceQuery?.removeEventListener("change", sync);
   };
 }
 
 export function setThemeChoice(choice: ThemeChoice): void {
   current = choice;
-  localStorage.setItem(STORAGE_KEY, choice);
+  try {
+    localStorage.setItem(STORAGE_KEY, choice);
+  } catch {
+    // Blocked or full: the choice still holds for this page.
+  }
   sync();
 }
 
-/** The stored choice and the theme in effect now. */
+/** The choice this page holds (one made in another tab shows after a reload) and the theme in effect now. */
 export function useTheme(): { readonly choice: ThemeChoice; readonly theme: ResolvedTheme } {
   const choice = useSyncExternalStore(subscribe, readChoice, () => "system" as const);
   const dark = useSyncExternalStore(subscribe, readSystemPrefersDark, () => false);

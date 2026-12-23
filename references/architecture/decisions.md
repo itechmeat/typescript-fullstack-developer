@@ -79,7 +79,7 @@ check: bun run structure:packages
 | Value | Must be true |
 | --- | --- |
 | `bun run structure:packages` | The script exists in the root manifest and the gate runs it |
-| `lint node/no-process-env` | `.oxlintrc.json` sets the rule to `error` |
+| `lint node/no-process-env` | `.oxlintrc.json` sets the rule to `error` and names its plugin in `plugins` |
 | `apps/api/src/features/subjects/test/subjects.test.ts` | The file exists |
 | `none: <reason>` | Nothing can check it, and the reason says why |
 
@@ -100,8 +100,8 @@ The text of an accepted record stays as it was. It says what was known then.
 
 Correcting a decision in place looks tidier and removes the only trace of the
 reason: two years later the old way is proposed again as a new idea. A wrong link
-or a typing error in an accepted record is left, or corrected by a change whose
-description says so.
+or a typing error in an accepted record is left: `--base` refuses every change of
+the text.
 
 ## Records and agents
 
@@ -124,9 +124,10 @@ It reports a wrong form, links that do not point at each other, a check that doe
 not exist, and one that the gate never runs (`unwired-check`). The last one is
 common: the script was written with the decision and forgotten in the gate.
 
-It follows `bun run a && bun run b` through the scripts of the root manifest. It
-does not follow a script that is started from a TypeScript file or a CI workflow;
-name the script in the gate instead.
+It follows `bun run a && bun run b` through the scripts of the root manifest, and
+does not count a script beside `||`, after `cd` or with a filter. Whether the gate
+runs the linter or a named test is not checked. It does not follow a script that is
+started from a TypeScript file or a CI workflow; name the script in the gate instead.
 
 ## Mistakes
 

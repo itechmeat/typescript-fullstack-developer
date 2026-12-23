@@ -68,8 +68,10 @@ browser mode.
 2. **The status region exists before its text changes.** Render it empty
    and fill it later. A region inserted together with its text is often
    not announced. The form template renders its `<output>` always.
-3. **Loading states are text,** not only a spinner: the fallbacks of the
-   templates say "Loading subjects" in a status region.
+3. **Loading states are text,** not only a spinner, as in the fallbacks of the
+   templates. A fallback brings its region and the text together, so rule 2 is
+   not met: where loading must be heard, keep an empty `<output>` outside the
+   boundary and fill it.
 4. **Mark a region busy** while it shows stale content
    (`aria-busy={stale}`), as the deferred search of the list template
    does.
@@ -80,8 +82,9 @@ browser mode.
    replacement; style `:focus-visible`.
 2. **When content replaces the current view** (a route change, the next
    step of a wizard), move focus to its heading (with `tabIndex={-1}`) or
-   first field, in the handler or effect that shows it. Otherwise focus
-   stays on a removed element and the user starts from the top.
+   first field, in an effect that runs when it appears: in the handler the
+   new element does not exist yet. Otherwise focus falls to `body` and the
+   user starts from the top.
 3. **Dialogs** trap focus while open and return it to the trigger on
    close. Base UI's dialog does both; a hand-made modal usually does
    neither.

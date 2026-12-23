@@ -2,7 +2,7 @@
 
 Read this when a cookie authenticates requests, when a route changes
 something, or when the front end and the API are on different origins. Facts
-about Better Auth and Hono were run on 1.7.31 and 5.0.5; facts about
+about Better Auth and Hono were run on 1.7.32 and 5.0.5; facts about
 browsers were read in MDN and the OWASP cheat sheet on forged requests.
 
 ## Contents
@@ -43,7 +43,9 @@ the background or by a form with `POST`. It does not cover:
 
 **Every unsafe request must carry an `Origin` that is ours. A missing one is
 refused.** Browsers send `Origin` with every `POST`, `PUT`, `PATCH` and
-`DELETE`, and a page cannot change it.
+`DELETE`, and a page cannot change it. A form that the browser submits itself sends
+`Origin: null` when its page has `Referrer-Policy: no-referrer`, the default of
+`secureHeaders()`: send with `fetch`, or serve that page with `same-origin`.
 
 `requireTrustedOrigin` in `require-session.ts` is this check for all routes
 under `/api`. It asks the same list as the library, so there is one place to
@@ -54,6 +56,16 @@ Two rules keep it complete:
 1. No `GET` changes anything. Sign-out is a `POST`.
 2. The check stands in front of the route groups, not in single routes. A
    new route is covered before its author thinks of it.
+
+**Callers that are no browser** send no `Origin` and get 403: a signed webhook, a
+service with a bearer token. Do not loosen the check for them. Give them their own
+group, mounted before it, that never reads the session cookie and proves the caller
+itself (the signature of the raw body, the token):
+
+```ts
+app.route("/api/webhooks", webhookRoutes); // before the check: Hono runs in this order
+app.use("/api/*", requireTrustedOrigin(auth));
+```
 
 A CSRF token in a form is not needed in this layout. It would have to be
 stored and compared, and it proves the same thing.
@@ -89,10 +101,13 @@ instead.
 app.use("/api/*", cors({
   origin: config.trustedOrigins,       // the exact list, never "*"
   credentials: true,
-  allowHeaders: ["Content-Type"],
+  allowHeaders: ["Content-Type", "X-Expected-User", "Idempotency-Key"],
 }));
 app.route("/api/auth", authHandler(auth, clientIp));
 ```
+
+List every header the page sends; the last two are those of the outbox of the topic
+`pwa`. With one missing the preflight is refused, and `fetch` fails as if offline.
 
 1. `cors()` stands before the auth routes. Without it the preflight of the
    sign-in gets 404 from the handler; with it, 204 with the origin and

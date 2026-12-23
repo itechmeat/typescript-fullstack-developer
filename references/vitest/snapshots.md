@@ -74,9 +74,9 @@ test, next to the case, and the review sees it.
    that folder belongs to `toMatchSnapshot`.
 3. A snapshot inside `test.concurrent` must use the `expect` of the test
    context, or it is attributed to the wrong test.
-4. Values are printed with `pretty-format` since 5.0. Objects print
-   without their class name (`printBasicPrototype` is `false`), and dates
-   as ISO strings.
+4. Values are printed with `pretty-format` since 5.0. Plain objects and
+   arrays print without `Object` and `Array` (`printBasicPrototype` is
+   `false`), an instance keeps its class name, and dates are ISO strings.
 5. Snapshot files and inline snapshots are committed and reviewed with
    the code.
 
@@ -98,7 +98,8 @@ test, next to the case, and the review sees it.
 
 ## CI behaviour
 
-With `CI` set, `update` behaves as `none`:
+With `CI` set, `update` behaves as `none`, unless the config sets it (never
+set `update: true` there: it rewrites snapshots in CI too):
 
 1. A missing snapshot fails the test (it is not written). Measured: the
    first run of a new snapshot under `CI=true` failed with "mismatched".

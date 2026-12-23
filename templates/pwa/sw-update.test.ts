@@ -16,11 +16,13 @@ interface Harness {
   readonly options: () => RegisterSWOptions;
   readonly updateCalls: () => number;
   readonly env: UpdateEnvironment & { online: boolean; tick: () => void; show: () => void };
+  readonly reloads: () => number;
 }
 
 function harness(): Harness & { controller: ReturnType<typeof createUpdateController> } {
   let captured: RegisterSWOptions | undefined;
   let updates = 0;
+  let reloads = 0;
   let interval: (() => void) | undefined;
   let visible: (() => void) | undefined;
   const env = {
@@ -34,6 +36,9 @@ function harness(): Harness & { controller: ReturnType<typeof createUpdateContro
       expect(ms).toBe(UPDATE_CHECK_MS);
       interval = callback;
       return 1;
+    },
+    reload: () => {
+      reloads += 1;
     },
     tick: () => interval?.(),
     show: () => visible?.(),
@@ -52,6 +57,7 @@ function harness(): Harness & { controller: ReturnType<typeof createUpdateContro
       return captured;
     },
     updateCalls: () => updates,
+    reloads: () => reloads,
   };
 }
 
@@ -78,6 +84,24 @@ test("accepting twice sends one skip-waiting request", async () => {
   h.options().onNeedRefresh?.();
   await Promise.all([h.controller.applyUpdate(), h.controller.applyUpdate()]);
   expect(h.updateCalls()).toBe(1);
+});
+
+test("the tab that accepted reloads; another one keeps its page and asks again", async () => {
+  const accepted = harness();
+  accepted.options().onNeedRefresh?.();
+  await accepted.controller.applyUpdate();
+  accepted.options().onNeedReload?.();
+  expect(accepted.reloads()).toBe(1);
+
+  const other = harness();
+  other.options().onNeedRefresh?.();
+  other.controller.dismiss();
+  other.options().onNeedReload?.();
+  expect(other.reloads()).toBe(0);
+  expect(other.controller.getSnapshot().needRefresh).toBe(true);
+  await other.controller.applyUpdate();
+  // The new worker is in control already: there is nobody left to ask.
+  expect([other.reloads(), other.updateCalls()]).toEqual([1, 0]);
 });
 
 test("nothing to apply before a version waits", async () => {

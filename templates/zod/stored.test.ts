@@ -36,4 +36,9 @@ describe("readProfile", () => {
     const profile = readProfile(fixtures.v3);
     expect(readProfile(JSON.parse(writeProfile(profile)))).toEqual(profile);
   });
+
+  test("a profile outside the latest schema is not written", () => {
+    const profile = readProfile(fixtures.v3);
+    expect(() => writeProfile({ ...profile, locale: "" })).toThrow(z.ZodError);
+  });
 });

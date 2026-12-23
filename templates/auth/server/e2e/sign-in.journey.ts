@@ -73,21 +73,20 @@ afterAll(async () => {
   fixture?.dispose();
 });
 
-interface Device {
-  readonly page: Page;
-  /** Whether the passkey device confirms a request by itself, as a user who touches it. */
-  readonly confirms: (enabled: boolean) => Promise<void>;
-}
-
-async function openDevice(): Promise<Device> {
+async function openDevice(): Promise<Page> {
   if (browser === undefined || server === undefined) throw new Error("not started");
   const context = await browser.newContext({ baseURL: `http://localhost:${server.port}` });
   const page = await context.newPage();
   // A step that is stuck fails under its own name, not as a timeout of the whole test.
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  // The device confirms every request by itself. It would take the offer in the email field and
+  // sign in before anybody has pressed the button, so this browser makes no such offer.
+  await page.addInitScript(
+    "if (window.PublicKeyCredential) PublicKeyCredential.isConditionalMediationAvailable = async () => false;",
+  );
   const devtools = await context.newCDPSession(page);
   await devtools.send("WebAuthn.enable");
-  const { authenticatorId } = await devtools.send("WebAuthn.addVirtualAuthenticator", {
+  await devtools.send("WebAuthn.addVirtualAuthenticator", {
     options: {
       protocol: "ctap2",
       transport: "internal",
@@ -97,16 +96,11 @@ async function openDevice(): Promise<Device> {
       automaticPresenceSimulation: true,
     },
   });
-  return {
-    page,
-    confirms: async (enabled) => {
-      await devtools.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId, enabled });
-    },
-  };
+  return page;
 }
 
 test("password, then a passkey: in, out and in again", async () => {
-  const { page, confirms } = await openDevice();
+  const page = await openDevice();
   const heading = page.getByRole("heading", { name: PRIVATE_HEADING, level: 1 });
   const signInHeading = page.getByRole("heading", { name: "Sign in", level: 1 });
 
@@ -127,15 +121,17 @@ test("password, then a passkey: in, out and in again", async () => {
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await page.getByText("Passkey added.").waitFor();
 
-  // Otherwise the device answers the offer in the email field at once and signs in again.
-  await confirms(false);
   await page.getByRole("button", { name: "Sign out" }).click();
   await signInHeading.waitFor();
+  const offered = page.waitForResponse((answer) =>
+    answer.url().includes("generate-authenticate-options"),
+  );
   await page.goto(PRIVATE_PAGE);
   await signInHeading.waitFor();
+  // The page starts its offer in the email field first; a click before it sometimes signs nobody in.
+  await offered;
 
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await confirms(true);
   await heading.waitFor();
   expect(new URL(page.url()).pathname).toBe(PRIVATE_PAGE);
 });

@@ -12,7 +12,7 @@
 @layer components {
   .header {
     padding: var(--space-s) var(--space-m);
-    border-block-end: 1px solid var(--color-border);
+    border-block-end: 1px solid var(--border);
   }
 
   .nav {

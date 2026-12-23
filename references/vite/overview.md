@@ -86,7 +86,9 @@ one working app: in an empty project with `vite`, `@vitejs/plugin-react`,
 `vitest`, `@vitest/browser-playwright`, `playwright`, `react`,
 `react-dom`, `zod`, `typescript`, `@types/node`,
 `@types/react` and `@types/react-dom` they pass `bun run typecheck`, `bun run test` (Vitest 5.1.2,
-9 tests) and `bun run build` as copied. The header of each file says where
+12 tests) and `bun run build` as copied. The page itself needs
+`VITE_API_BASE_URL=/api` and `VITE_RELEASE=dev` in `.env`: without them it is blank
+and the build still passes. The header of each file says where
 it goes. A Vite front end tests with Vitest, its plugins included: the
 rule is `references/vitest/overview.md`, "Vitest or the Bun test runner".
 
@@ -119,14 +121,14 @@ patterns that both scripts read.
 
 1. Facts hold for Vite 8.4.5 on Linux. Windows and macOS behaviour is
    taken from the documentation where it is mentioned.
-2. HMR and Fast Refresh were not observed in a browser; the rules about
-   them come from the documentation and the plugin's source.
+2. HMR and Fast Refresh were observed in Chromium only.
 3. The Environment API is a release candidate. Only the parts a plugin
    or a guide-level SSR setup needs are covered; framework-level use is
    not.
 4. `vite-audit.ts` reads the config as text. A value computed at run time
    (an option built by a function, a config split over files) is not
-   seen; it can neither prove a config safe nor run it.
+   seen; it can neither prove a config safe nor run it. A folder or a prefix
+   it cannot read is the warning `not-checked`.
 5. `bundle-leak-scan.ts` finds only values it knows: those in `.env`
-   files and named variables. A secret typed into the source by hand is
-   not found.
+   files and named variables. A secret typed into the source by hand, or
+   encoded by the code (base64, URL), is not found.

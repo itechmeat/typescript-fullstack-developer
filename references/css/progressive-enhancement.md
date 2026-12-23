@@ -42,9 +42,9 @@ has no guard.
 | Status | Without support the browser | So write |
 | --- | --- | --- |
 | Widely | (all have it) | The feature |
-| Newly or limited, a value | Drops the declaration, keeps the previous one | A fallback declaration first, then the new value |
+| Newly or limited, a value | Drops the declaration, keeps the previous one; not when the value has a `var()` | A fallback declaration first, then the new value; with `var()`, `@supports` |
 | Newly or limited, a property | Ignores the property | Nothing more, when the result without it is finished |
-| Newly or limited, a selector | Drops the whole rule, and every selector in its list | Its own rule, or `:is()` |
+| Newly or limited, a selector | Drops the whole rule, and every selector in its list | Its own rule, or `:is()` for a pseudo-class (a pseudo-element never matches in it) |
 | Newly or limited, an at-rule | Drops the whole block | The finished look outside the block; the extra inside |
 | Newly or limited, layout | The layout breaks | `@supports` with the old layout outside |
 
@@ -53,24 +53,27 @@ has no guard.
 1. **A fallback declaration**, for a new value:
 
    ```css
-   .badge {
-     background: color-mix(in oklch, var(--primary), white 20%);
-     background: oklch(from var(--primary) calc(l + 0.1) c h);
-   }
+   .tab { inline-size: 12rem; inline-size: calc-size(max-content, size + 2rem); }
    ```
 
    A browser that does not know the second value drops it and keeps the
    first: `color: rgb(255 0 0); color: nonsense(1)` stayed red in both
-   engines.
+   engines. **Only for a value without `var()`** (see "Fallbacks that fail
+   silently").
 
-2. **`@supports`**, for a block that only makes sense together:
+2. **`@supports`**, for a new value with a `var()` and for a block that only
+   makes sense together:
 
    ```css
+   .badge { background: color-mix(in oklch, var(--primary), var(--background) 20%); }
+   @supports (color: oklch(from red l c h)) {
+     .badge { background: oklch(from var(--primary) calc(l + 0.1) c h); }
+   }
    @supports (position-area: block-end) {
      .menu[popover] { margin: 0; position-area: block-end span-inline-end; }
    }
    @supports selector(:has(a)) { ... }
-   @supports not (animation-timeline: scroll()) { .progress { display: none; } }
+   @supports not (interpolate-size: allow-keywords) { ... }
    ```
 
    Test the exact property and value the block relies on, not a
@@ -85,13 +88,13 @@ has no guard.
 
 ## Fallbacks that fail silently
 
-1. **A fallback declaration does not help when the new value is inside a
-   custom property.** With `--bad: nonsense(1)`, the rule
-   `color: rgb(255 0 0); color: var(--bad)` did not fall back to red: the
-   element inherited its parent's colour (blue) in both engines. The value
-   is invalid when it is computed, after the cascade chose it. Put the
-   fallback in the token (a fallback token and an `@supports` block that
-   redefines it), not next to the `var()`.
+1. **A fallback declaration does not help when the new value holds a `var()`
+   or sits in a custom property.** The browser accepts such a declaration
+   and finds it invalid when it is computed, after the cascade chose it:
+   `background: red; background: nonsense(from var(--p) l c h)` was
+   transparent, and `color: rgb(255 0 0); color: var(--bad)` with `--bad:
+   nonsense(1)` took the parent's colour, in both engines. Use `@supports`;
+   for a token, in the token file.
 2. **One unknown selector drops a whole selector list** (checked).
 3. **An unknown at-rule drops its whole block**, including the rules that
    every browser would have understood.

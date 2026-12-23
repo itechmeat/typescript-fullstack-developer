@@ -12,7 +12,7 @@
         "src/orders/order.test.ts"
       ],
       "journey": "tests/journeys/checkout.test.ts",
-      "run": "bun <skill>/scripts/formal-verification/verify-models.ts && bun test tests/verification/checkout src/orders tests/journeys/checkout.test.ts",
+      "run": "bun <skill>/scripts/formal-verification/verify-models.ts --only checkout --save-traces && bun test tests/verification/checkout src/orders tests/journeys/checkout.test.ts",
       "confirmed": ""
     }
   ]

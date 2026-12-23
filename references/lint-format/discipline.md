@@ -125,8 +125,9 @@ silent baseline.
    override is acceptable and what it carries:
    `references/quality-gates/exceptions-and-ratchets.md` "The scope of
    each mechanism".
-4. **Fix folder by folder.** After each folder is clean, remove it from
-   the list and run the script again. The list of folders and the count
+4. **Fix folder by folder.** Remove a folder from the list, run the script
+   again and fix what it finds there: it does not measure the folders
+   that are still on the list, and names them. The list of folders and the count
    in the reason go down in the same change.
 5. **Done** when the override is empty and deleted.
 
@@ -179,8 +180,9 @@ other work gets changes its author did not make.
    against `--base <ref>`, or only staged files with `--staged`), drops
    deleted ones, runs Oxfmt in write mode on them and Oxlint with `--fix`
    on the code files among them, then reports what is left. Without
-   `--write` it only checks. A change with no file the tools handle is an
-   input error (exit 2), not a pass.
+   `--write` it only checks. A change with no file the tools handle, or
+   with ignored files only, is an input error (exit 2), not a pass; so is
+   a check with `--staged` of a file that has unstaged changes too.
 2. The full gate (`bun run verify`) still runs on the whole project. A
    check reads, it does not write, so it is safe in a shared tree.
 3. When the whole repository needs formatting (a new Oxfmt version, a

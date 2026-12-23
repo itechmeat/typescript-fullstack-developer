@@ -16,7 +16,8 @@
  * 5. A mutation invalidates what it changed and returns that promise, so the
  *    mutation stays pending until the refetch has ended. That is not proof
  *    of a fresh list: a refetch that fails does not reject here, and the
- *    list keeps its old data with an error on it.
+ *    list keeps its old data with an error on it. A failed mutation asks for
+ *    the lists again too: the server may have saved before the answer was lost.
  *
  * SUBJECT: the resource (schema, URLs, keys). Reading: references/react/data-fetching.md
  * Checked against @tanstack/react-query 5.108.9 and Zod 4.6.7.
@@ -75,16 +76,22 @@ export function subjectOptions(userId: string, id: string) {
 
 export function useCreateSubject(userId: string) {
   const queryClient = useQueryClient();
+  const refreshLists = async () => {
+    const lists = { queryKey: subjectKeys.lists(userId) };
+    // A list that is still loading for the first time is not asked again by
+    // invalidateQueries, and its answer can be older than this write.
+    await queryClient.cancelQueries(lists);
+    await queryClient.invalidateQueries(lists);
+  };
   return useMutation({
     mutationFn: (input: NewSubject) =>
       fetchJson(BASE_URL, Subject, { method: "POST", body: input }),
     onSuccess: async (created) => {
       queryClient.setQueryData(subjectOptions(userId, created.id).queryKey, created);
-      const lists = { queryKey: subjectKeys.lists(userId) };
-      // A list that is still loading for the first time is not asked again by
-      // invalidateQueries, and its answer can be older than this write.
-      await queryClient.cancelQueries(lists);
-      await queryClient.invalidateQueries(lists);
+      await refreshLists();
+    },
+    onError: () => {
+      void refreshLists();
     },
   });
 }

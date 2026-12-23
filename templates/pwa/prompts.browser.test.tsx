@@ -27,28 +27,45 @@ const idle: UpdateState = {
 const updates = (
   state: UpdateState,
   applyUpdate: () => Promise<void> = async () => undefined,
+  dismiss: () => void = () => undefined,
 ): UpdateController => ({
   subscribe: () => () => undefined,
   getSnapshot: () => state,
   applyUpdate,
-  dismiss: () => undefined,
+  dismiss,
 });
 
 const base: ConnectivityState = {
+  storage: "ok",
+  known: true,
   online: true,
   pending: 0,
   rejected: 0,
   sending: false,
   lastStop: null,
 };
-const connectivity = (state: ConnectivityState): Connectivity => ({
-  subscribe: () => () => undefined,
-  getSnapshot: () => state,
-  showOwner: () => undefined,
-  save: async () => undefined,
-  sendNow: async () => undefined,
-  stop: () => undefined,
-});
+/** A store whose state the test changes. */
+function connectivity(state: ConnectivityState) {
+  const listeners = new Set<() => void>();
+  let current = state;
+  const store: Connectivity = {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => current,
+    db: new Promise(() => undefined),
+    showOwner: () => undefined,
+    save: async () => undefined,
+    sendNow: async () => undefined,
+    stop: () => undefined,
+  };
+  const change = (next: ConnectivityState) => {
+    current = next;
+    for (const listener of listeners) listener();
+  };
+  return { store, change };
+}
 
 test("a waiting version is announced politely, and Reload applies it", async () => {
   const applyUpdate = vi.fn(async () => undefined);
@@ -65,6 +82,19 @@ test("a waiting version is announced politely, and Reload applies it", async () 
   await screen.getByRole("button", { name: "Reload" }).click();
 
   expect(applyUpdate).toHaveBeenCalledOnce();
+});
+
+test("Later dismisses the prompt, and the first install says what works now", async () => {
+  const dismiss = vi.fn();
+  const waiting = updates({ ...idle, needRefresh: true }, undefined, dismiss);
+  const screen = await render(<UpdatePrompt controller={waiting} />);
+  await screen.getByRole("button", { name: "Later" }).click();
+  expect(dismiss).toHaveBeenCalledOnce();
+
+  await screen.rerender(<UpdatePrompt controller={updates({ ...idle, offlineReady: true })} />);
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("The app now also works without a connection.");
 });
 
 test("the live region exists before anything is announced", async () => {
@@ -84,8 +114,18 @@ test("the indicator speaks about the data, and refused writes come first", async
   expect(describe({ ...base, sending: true }).text).toBe("All changes saved.");
   expect(describe({ ...base, sending: true, pending: 1 }).text).toBe("Sending 1 change.");
 
-  const screen = await render(<OfflineIndicator connectivity={connectivity(base)} />);
+  expect(describe({ ...base, known: false }).text).toBe("");
+  expect(describe({ ...base, storage: "failed" }).text).toBe(
+    "Changes cannot be saved on this device.",
+  );
+
+  const { store, change } = connectivity(base);
+  const screen = await render(<OfflineIndicator connectivity={store} />);
   const status = screen.getByRole("status");
   await expect.element(status).toHaveTextContent("All changes saved.");
   await expect.element(status).toHaveAttribute("data-status", "saved");
+  change({ ...base, pending: 1 });
+  await expect.element(status).toHaveTextContent("1 change is waiting to be sent.");
+  change({ ...base, rejected: 1 });
+  await expect.element(status).toHaveTextContent("1 change was not accepted. Review them.");
 });

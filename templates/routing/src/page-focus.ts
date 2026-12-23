@@ -9,7 +9,8 @@
  * announcement: a live region next to it would say the page twice.
  *
  * Only a new path moves focus. A change of the search params (a filter, a
- * page number) or of the hash leaves focus where the user is working.
+ * page number) or of the hash leaves focus where the user is working. A link
+ * that turns `disabled` needs a `tabIndex` to keep it.
  *
  * Every page has one `<h1 tabIndex={-1}>`.
  * Reading: references/routing/focus-scroll-title.md

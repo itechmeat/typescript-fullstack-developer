@@ -13,7 +13,8 @@ import { Database } from "bun:sqlite";
  *       (drizzle-orm 0.45.4). If this test fails, the tool changed: read its
  *       release notes before removing the guard.
  *   M3  a migration that leaves a broken reference is refused, and the
- *       backup taken before it still holds the old data.
+ *       backup taken before it still holds the old data. Only its owner can
+ *       read the backup, and a copy that failed is not left behind.
  *   M4  running the migrations again changes nothing.
  *   M5  the command that fails names a backup that exists and holds the old
  *       data: the person at a failed deploy has nothing else to go by.
@@ -21,7 +22,15 @@ import { Database } from "bun:sqlite";
  * Reading: references/database/migrations.md, references/database/zero-downtime.md
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -152,6 +161,18 @@ describe("migrations", () => {
     });
     expect(() => runMigrations(path, { folder: broken, backupTo })).toThrow(/foreign_key_check/);
     expect(count(backupTo, "SELECT total FROM invoices WHERE id = 'i1'")).toEqual({ total: 12.5 });
+    expect(statSync(backupTo).mode & 0o777).toBe(0o600);
+  });
+
+  test("M3 a backup that cannot be written stops the migration and leaves no file", () => {
+    const path = join(dir, "no-database.db");
+    writeFileSync(
+      path,
+      "this file is not a database, and longer than its header of 100 bytes ".repeat(4),
+    );
+    const backupTo = join(dir, "no-database-backup.db");
+    expect(() => runMigrations(path, { backupTo })).toThrow(/not a database/);
+    expect(existsSync(backupTo)).toBe(false);
   });
 
   test("M4 running the migrations again changes nothing", () => {
@@ -170,6 +191,7 @@ describe("migrations", () => {
     client.run("UPDATE invoices SET account_id = 'nobody'");
     client.close();
     const command = join(import.meta.dir, "migrate.ts");
+    expect(Bun.spawnSync(["bun", command, ""]).exitCode).toBe(2);
     const { exitCode, stderr } = Bun.spawnSync(["bun", command, path]);
     expect(exitCode).toBe(1);
     const backup = /before retrying: (.+)$/m.exec(stderr.toString())?.[1] ?? "no path";

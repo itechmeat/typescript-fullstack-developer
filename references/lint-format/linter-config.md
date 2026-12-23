@@ -102,9 +102,10 @@ The counts include the rules of every plugin. Count them with
    its page on the Oxlint rules reference lists them.
 3. **Options cannot be changed in a comment.** Directives only turn rules
    on and off. Options live in the configuration.
-4. **CLI flags beat the file.** `-A`, `-W`, `-D` apply from left to right
-   on top of every configuration file. Use them for an experiment, never
-   in a gate script: the editor does not see them.
+4. **CLI flags beat the top-level `rules`, not `overrides`.** `-A`, `-W`,
+   `-D` apply from left to right; a rule set in a matching override keeps
+   that severity. Use them for an experiment, never in a gate script: the
+   editor does not see them.
 
 ## Rules a configuration names but that never run
 
@@ -185,10 +186,11 @@ gitignore.
 ## Inspecting the effective configuration
 
 ```bash
-bunx oxlint --print-config src/server/app.ts   # the rules that apply to this file
-bunx oxlint --rules                            # every rule, enabled ones marked
-bunx oxlint --debug files                      # the files a run would lint, then exit
+bunx oxlint --print-config   # the configuration of this folder, overrides listed, not applied
+bunx oxlint --rules          # every rule, enabled ones marked
+bunx oxlint --debug files    # the files a run would lint, then exit
 ```
 
-`--print-config` answers "does this rule run on this file" without
-guessing from the configuration by eye.
+`--print-config` ignores a path behind it: it prints the same for every
+file. To see whether a rule runs on a file, write the fault into that file
+and lint it.

@@ -31,9 +31,10 @@ A test that must be rewritten because code moved was a test of the structure.
 1. Write down what is wrong today as an observation: "the last six changes to
    invitations also changed teams".
 2. Declare the new edge or slice in `architecture.json`, with the owner. The check
-   is now red, and its findings are the list of work.
-3. Work the list down in small moves. When it is longer than a few days, put the
-   findings into the `allow` list of the check, each with an owner and an end
+   is now red. A finding names an edge once, with its first import.
+3. Work the edges down in small moves. When it takes longer than a few days, keep the old
+   edge declared and write it into the debts of `docs/architecture.md`, with an owner
+   and an end. Findings of the layer check go into its `allow` list
    ([../quality-gates/exceptions-and-ratchets.md](../quality-gates/exceptions-and-ratchets.md)).
 4. Delete the old door in the same series. A door that forwards to the new place
    is used again by the next author.
@@ -81,8 +82,9 @@ owner and an end when they are written, like a flag
 Replacing a library that is imported in 80 files:
 
 1. Forbid the old import for new files on the first day: the rule
-   `eslint/no-restricted-imports` as an error, with an override that lists the
-   files that still have it.
+   `eslint/no-restricted-imports` as an error with `"paths": ["old"]` and
+   `"patterns": ["old/**"]` for its subpaths, and an override that lists the
+   files that still have it. It does not see `require()`.
 2. Convert file by file. The list only gets shorter.
 3. When it is empty, remove the override and the dependency. Keep the rule while
    agents and habits still know the old library.

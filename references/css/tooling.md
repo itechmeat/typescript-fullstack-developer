@@ -66,8 +66,9 @@ build: {
    with five values built without a message. `css-audit.ts` reports unknown
    property names (`unknown-property`, from the property list of the browser
    compatibility data).
-2. **Unbalanced braces fail the build**: "Unexpected token
-   CurlyBracketBlock" from the minifier.
+2. **An extra `}` fails the build; a missing `}` does not**: the rules after
+   it are nested in the open block without a message. `css-audit.ts` reports
+   both (`unbalanced`).
 3. **A misspelt class or token** is not an error anywhere: the typed
    modules below catch classes, the contract test catches tokens.
 
@@ -99,7 +100,7 @@ bun <skill>/scripts/css/module-types.ts src
 2. **The audit scans the whole style folder at once**: project rules
    (reduced motion, `color-scheme`, layer order) look at all files
    together.
-3. **An accepted finding gets a reason** on its line or the line above:
+3. **An accepted finding gets a reason** on its line or, alone, on the line above:
    `/* css-audit-ignore transition-layout: height animates only with interpolate-size */`.
    A marker that silences nothing is the error `ignore-unused`.
 4. **Tests are not audited**: a test may set styles to build its case.

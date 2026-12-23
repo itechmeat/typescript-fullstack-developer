@@ -112,7 +112,8 @@ assertType(on("user.renamed", () => {}));
    silences them; fix them instead.
 4. Test names inside type test files are read statically: `test.for`
    titles are shown as written.
-5. `typecheck.only` (or `--typecheck.only`) runs only the type tests.
+5. `typecheck.only` runs only the type tests. With `test.projects` the flag
+   `--typecheck.only` does nothing either; set it in the config.
 
 ## Errors and fixes
 

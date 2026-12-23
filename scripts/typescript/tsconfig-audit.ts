@@ -12,12 +12,17 @@
  * --project  the tsconfig file, or the folder that holds tsconfig.json.
  *            Default: the current folder.
  *
- * A root tsconfig with `"files": []` and `references` (the Vite and PWA
- * layout) holds no file and no checked option of its own. The audit then
- * audits every referenced configuration (a reference to a folder means its
- * tsconfig.json) and prefixes each finding with the configuration it is
- * in; a referenced file that does not exist is an input error, as it is
- * for the compiler.
+ * A tsconfig with an empty `files` or `include` and `references` (the Vite
+ * and PWA layout) holds no file and no checked option of its own. The audit
+ * then audits every referenced configuration, at any depth (a reference to
+ * a folder means its tsconfig.json), and prefixes each finding with the
+ * configuration it is in; a referenced file that does not exist is an input
+ * error, as it is for the compiler. References of a configuration with files
+ * of its own are listed as not audited.
+ *
+ * An option that the installed compiler is too old for is listed with the
+ * version it needs, and is no finding.
+ *
  * --library  also require the options advised for a published library.
  * --json     print one JSON object instead of text.
  *
@@ -25,16 +30,16 @@
  *   0  every required option has its value and no removed option is set
  *   1  at least one finding (each is listed)
  *   2  input error (no tsconfig, no compiler in the project, bad argument,
- *      or the compiler refused the configuration and no option list could
- *      be read)
+ *      or the compiler refused the configuration and gave no option list:
+ *      its errors are printed, with the removed options they name)
  *
  * Needs: Bun, and TypeScript installed in the project. It reads files and
  * changes nothing.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = `Usage: bun tsconfig-audit.ts [--project <tsconfig file or folder>] [--library] [--json]
 
@@ -53,6 +58,10 @@ interface Rule {
   readonly option: string;
   readonly value: Scalar;
   readonly defaultValue: Scalar;
+  /** The first compiler with this default. Before it the option was off. */
+  readonly defaultSince?: string;
+  /** The first compiler that knows the option. */
+  readonly since?: string;
   readonly reason: string;
 }
 
@@ -125,7 +134,7 @@ function parseRules(data: unknown, path: string): Rules {
   const rule =
     (key: string) =>
     (entry: Record<string, unknown>): Rule => {
-      const { option, value, defaultValue, reason } = entry;
+      const { option, value, defaultValue, defaultSince, since, reason } = entry;
       if (
         typeof option !== "string" ||
         !isScalar(value) ||
@@ -133,7 +142,14 @@ function parseRules(data: unknown, path: string): Rules {
         typeof reason !== "string"
       )
         throw broken(`an entry of "${key}" needs option, value, defaultValue and reason`);
-      return { option, value, defaultValue, reason };
+      return {
+        option,
+        value,
+        defaultValue,
+        reason,
+        ...(typeof defaultSince === "string" && { defaultSince }),
+        ...(typeof since === "string" && { since }),
+      };
     };
   const weakening = entries("weakening").map((entry): Weakening => {
     const { option, value } = entry;
@@ -172,39 +188,57 @@ function readRules(): Rules {
   return parseRules(data, path);
 }
 
-/**
- * The configurations a root delegates to: its references, when it lists no
- * file of its own (`"files": []` and no `include`). Otherwise just the root.
- */
-function configsToAudit(root: string): string[] {
+interface Plan {
+  /** The configurations to audit. */
+  readonly configs: string[];
+  /** References of a configuration with files of its own. */
+  readonly left: string[];
+}
+
+const isEmpty = (list: unknown): boolean => Array.isArray(list) && list.length === 0;
+
+/** Adds the configuration, or what it refers to when it holds no file. */
+function planAudit(config: string, plan: Plan, seen: Set<string>): Plan {
+  if (seen.has(config)) return plan;
+  seen.add(config);
   let raw: unknown;
   try {
-    raw = Bun.JSONC.parse(readFileSync(root, "utf8"));
+    raw = Bun.JSONC.parse(readFileSync(config, "utf8"));
   } catch (error) {
-    throw new InputError(`${root} is not valid JSON with comments: ${messageOf(error)}`);
+    throw new InputError(`${config} is not valid JSON with comments: ${messageOf(error)}`);
   }
-  if (!isRecord(raw)) return [root];
-  const config = raw;
-  const noFiles =
-    Array.isArray(config.files) && config.files.length === 0 && config.include === undefined;
-  if (!noFiles || !Array.isArray(config.references) || config.references.length === 0)
-    return [root];
-  return config.references.map((reference: unknown) => {
+  const { files, include, references } = isRecord(raw) ? raw : {};
+  const holdsNoFile =
+    (isEmpty(files) && (include === undefined || isEmpty(include))) ||
+    (files === undefined && isEmpty(include));
+  const targets = (Array.isArray(references) ? references : []).map((reference: unknown) => {
     const path = isRecord(reference) ? reference.path : undefined;
-    if (typeof path !== "string") throw new InputError(`${root}: a reference without a path`);
-    const target = resolve(dirname(root), path);
+    if (typeof path !== "string") throw new InputError(`${config}: a reference without a path`);
+    const target = resolve(dirname(config), path);
     const file =
       existsSync(target) && statSync(target).isDirectory() ? join(target, "tsconfig.json") : target;
-    if (!existsSync(file))
-      throw new InputError(`${root} references ${path}, and ${file} does not exist`);
-    return file;
+    return { path, file };
   });
+  if (!holdsNoFile || targets.length === 0) {
+    plan.configs.push(config);
+    plan.left.push(...targets.map(({ file }) => file));
+    return plan;
+  }
+  for (const { path, file } of targets) {
+    if (!existsSync(file))
+      throw new InputError(`${config} references ${path}, and ${file} does not exist`);
+    planAudit(file, plan, seen);
+  }
+  return plan;
 }
 
 function findConfig(project: string): string {
   const path = resolve(project);
   if (!existsSync(path)) throw new InputError(`${path} does not exist`);
-  const file = statSync(path).isDirectory() ? join(path, "tsconfig.json") : path;
+  const isFolder = statSync(path).isDirectory();
+  // The compiler is installed above the real folder, not above a link to it.
+  const folder = realpathSync(isFolder ? path : dirname(path));
+  const file = join(folder, isFolder ? "tsconfig.json" : basename(path));
   if (!existsSync(file)) throw new InputError(`${file} does not exist`);
   return file;
 }
@@ -230,52 +264,72 @@ interface Resolved {
   readonly diagnostics: readonly string[];
 }
 
-function resolveOptions(configFile: string): Resolved {
+/** Is the version `a` older than `b`? A pre-release counts as its release. */
+function isOlder(a: string, b: string): boolean {
+  const [major = 0, minor = 0] = a.split(".").map((part) => Number.parseInt(part, 10));
+  const [needMajor = 0, needMinor = 0] = b.split(".").map(Number);
+  return major < needMajor || (major === needMajor && minor < needMinor);
+}
+
+function resolveOptions(rules: Rules, configFile: string): Resolved {
   const tsc = findCompiler(configFile);
-  const run = (args: readonly string[]) =>
-    spawnSync(process.execPath, ["--bun", tsc, ...args], {
+  const run = (args: readonly string[]): string => {
+    const child = spawnSync(process.execPath, ["--bun", tsc, ...args], {
       cwd: dirname(configFile),
       encoding: "utf8",
+      // The output lists every file of the project.
+      maxBuffer: Number.POSITIVE_INFINITY,
     });
+    if (child.error !== undefined)
+      throw new InputError(`cannot run ${tsc}: ${child.error.message}`);
+    return `${child.stdout}\n${child.stderr}`.trim();
+  };
 
-  const version = run(["--version"])
-    .stdout.trim()
-    .replace(/^Version\s+/, "");
+  const version = /\d+\.\d+\S*/.exec(run(["--version"]))?.[0];
+  if (version === undefined) throw new InputError(`${tsc} does not print its version`);
   const shown = run(["--showConfig", "-p", configFile]);
-  const text = shown.stdout.trim();
-  const diagnostics = `${shown.stdout}\n${shown.stderr}`
+  const diagnostics = shown
     .split("\n")
     .filter((line) => /error TS\d+/.test(line))
     .map((line) => line.trim());
 
-  let options: Record<string, unknown> = {};
-  const start = text.indexOf("{");
-  if (start >= 0) {
-    try {
-      const parsed: unknown = JSON.parse(text.slice(start));
-      if (isRecord(parsed) && isRecord(parsed.compilerOptions)) options = parsed.compilerOptions;
-    } catch {
-      // The compiler printed diagnostics instead of a configuration.
-    }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(shown.slice(shown.search(/^\{/m), shown.lastIndexOf("}") + 1));
+  } catch {
+    // The compiler printed diagnostics instead of a configuration.
   }
-  if (start < 0 && diagnostics.length === 0) {
+  if (!isRecord(parsed) || !isRecord(parsed.compilerOptions)) {
+    const removed = rules.removed
+      .filter(({ option }) =>
+        diagnostics.some((line) => line.includes(`'${option}'`) || line.includes(`'--${option}'`)),
+      )
+      .map(({ option, instead }) => `\nREMOVED   ${option}: ${instead}`);
     throw new InputError(
-      `the compiler printed no configuration for ${configFile}:\n${shown.stderr || shown.stdout}`,
+      `the compiler gave no option list for ${configFile}, so nothing was audited:\n${shown.slice(0, 2000)}${removed.join("")}`,
     );
   }
-  return { options, version, diagnostics };
+  return { options: parsed.compilerOptions, version, diagnostics };
+}
+
+function wantedRules(rules: Rules, library: boolean): readonly Rule[] {
+  return library ? [...rules.required, ...rules.advised] : rules.required;
+}
+
+function isTooNew(rule: Rule, version: string): boolean {
+  return rule.since !== undefined && isOlder(version, rule.since);
 }
 
 function audit(rules: Rules, resolved: Resolved, library: boolean): Finding[] {
   const findings: Finding[] = [];
   const { options } = resolved;
-  const strictOff = options["strict"] === false;
 
-  const wanted = library ? [...rules.required, ...rules.advised] : rules.required;
-  for (const rule of wanted) {
+  for (const rule of wantedRules(rules, library)) {
     const found = options[rule.option];
-    const effective = found === undefined ? rule.defaultValue : found;
-    if (same(effective, rule.value)) continue;
+    if (found === undefined && isTooNew(rule, resolved.version)) continue;
+    const hasDefault =
+      rule.defaultSince === undefined || !isOlder(resolved.version, rule.defaultSince);
+    if (same(found ?? (hasDefault ? rule.defaultValue : false), rule.value)) continue;
     findings.push({
       kind: found === undefined ? "missing" : "weakened",
       option: rule.option,
@@ -294,9 +348,7 @@ function audit(rules: Rules, resolved: Resolved, library: boolean): Finding[] {
       option: weak.option,
       found: show(found),
       expected: "not set",
-      why: strictOff
-        ? "A check is turned off, and strict is off as well."
-        : "This turns off a check that strict would otherwise run.",
+      why: "This turns off a check.",
     });
   }
 
@@ -351,13 +403,20 @@ function main(): number {
 
   const rules = readRules();
   const configFile = findConfig(project);
-  const configs = configsToAudit(configFile);
+  const { configs, left } = planAudit(configFile, { configs: [], left: [] }, new Set());
+  const notAudited = left.filter((file) => !configs.includes(file));
+  if (configs.length === 0)
+    throw new InputError(`${configFile} and its references hold no configuration with files`);
   const delegated = configs.length > 1 || configs[0] !== configFile;
   let version = "";
   const findings: Finding[] = [];
+  const tooNew = new Set<string>();
   for (const config of configs) {
-    const resolved = resolveOptions(config);
+    const resolved = resolveOptions(rules, config);
     version = resolved.version;
+    for (const rule of wantedRules(rules, library))
+      if (resolved.options[rule.option] === undefined && isTooNew(rule, version))
+        tooNew.add(`${rule.option} needs TypeScript ${rule.since}`);
     for (const finding of audit(rules, resolved, library)) {
       if (delegated) finding.config = config;
       findings.push(finding);
@@ -370,6 +429,8 @@ function main(): number {
         {
           config: configFile,
           audited: configs,
+          notAudited,
+          tooNew: [...tooNew],
           compiler: version,
           rulesCheckedAgainst: rules.checkedAgainst,
           findings,
@@ -382,7 +443,13 @@ function main(): number {
     console.log(`config:   ${configFile}`);
     if (delegated) console.log(`audited:  ${configs.join(", ")} (the root has no file of its own)`);
     console.log(`compiler: TypeScript ${version} (rules checked against ${rules.checkedAgainst})`);
-    if (findings.length === 0) console.log("ok: every required option has its value");
+    if (notAudited.length > 0)
+      console.log(`not audited: ${notAudited.join(", ")} (referenced; run --project on each)`);
+    for (const option of tooNew) console.log(`too new:  ${option}`);
+    if (findings.length === 0)
+      console.log(
+        `ok: every required option${tooNew.size > 0 ? " this compiler knows" : ""} has its value`,
+      );
     for (const finding of findings) {
       const where = finding.config === undefined ? "" : `${finding.config}: `;
       if (finding.kind === "compiler") console.log(`COMPILER  ${where}${finding.why}`);

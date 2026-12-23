@@ -101,12 +101,19 @@ export const test = base.extend("db", { scope: "file" }, async ({}, { onCleanup 
 });
 
 test.aroundEach(async (runTest, { db }) => {
-  await db.transaction(runTest); // rolled back when the test ends
+  await db.query("BEGIN");
+  try {
+    await runTest();
+  } finally {
+    await db.query("ROLLBACK");
+  }
 });
 ```
 
-The hook must call `runTest()`. It needs a driver with nested
-transactions or savepoints when the code under test opens its own.
+The hook must call `runTest()`. `db` is one connection, not a pool. Do not
+pass `runTest` to a `transaction(callback)` helper: it commits when the
+callback resolves, and `runTest` resolves even when the test fails. Code
+under test that opens its own transactions needs savepoints here.
 `aroundAll` does the same around a suite.
 
 ## Hooks and their order

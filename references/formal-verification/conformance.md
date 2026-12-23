@@ -122,8 +122,9 @@ Saved traces are generated files that are committed.
   trace changes in git only when its states change.
 - After every change of the model, regenerate and read the diff. A changed
   trace is a changed behaviour: explain it in the change.
-- In the build: regenerate, then fail when `git diff --exit-code` on the
-  `traces/` folders reports a difference.
+- In the build: regenerate, run `git add -N` on the `traces/` folders, so
+  that a trace nobody committed counts, and fail when `git diff --exit-code`
+  reports a difference.
 
 ## Seeded faults in the code
 

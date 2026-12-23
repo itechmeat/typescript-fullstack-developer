@@ -50,7 +50,7 @@
     "expected_behavior": [
       "Reads references/zod/shared-and-stored.md and follows templates/zod/stored.ts",
       "Keeps the current shape as version 1 (an optional version literal for rows without the field) and adds version 2 with an upgrade step, without editing the version 1 schema",
-      "Reads with a discriminated union on version and upgrades to the latest; writes only the latest with its version; refuses an unknown version",
+      "Reads with a discriminated union on version and upgrades to the latest; writes one shape with its version, the latest once every running release can read it; refuses an unknown version",
       "Adds one fixture per version and a test that each upgrades and that a written document reads back unchanged",
       "Explains the rolling-deploy risk of an old instance stripping new fields and writing the document back",
       "Runs scripts/zod/contract-diff.ts against a snapshot of the old schema and reports the breaking changes it lists"

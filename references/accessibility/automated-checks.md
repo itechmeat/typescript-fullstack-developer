@@ -21,7 +21,7 @@ tables below was run with axe-core 4.14.1 in Chromium 161.
 | Lint (`jsx-a11y`) | JSX as written: a click handler on a `div`, a missing `alt` | Names from props, contrast, order, behaviour |
 | axe in a component test | The rendered state: names, roles, contrast, target size | The page around it, the keyboard, the meaning |
 | Keyboard test by role and name | Behaviour: focus, Enter, Escape, announcements in the DOM | How it looks |
-| `page-audit.ts` on the running page | The whole page: title, order of headings, focus ring, traps, reflow | States that need a click |
+| `page-audit.ts` on the running page | The whole page: title, order of headings, focus ring, traps, reflow | States that need a click, frames of another origin |
 | A person | Whether it makes sense | |
 
 They do not replace each other. A check of the source with regular
@@ -33,7 +33,7 @@ expressions adds nothing to the lint rules, which read the syntax tree.
 (topic `vitest`, browser mode):
 
 ```tsx
-const { container } = await render(<SubjectForm userId="u1" />);
+const { container } = await renderWithProviders(<SubjectForm userId="u1" />);
 expect((await checkAccessibility(container)).problems).toEqual([]);
 ```
 
@@ -77,7 +77,7 @@ Each of these gave no violation:
 | "Saved" in a plain paragraph | Test: `getByRole("status")` |
 | Radio buttons without a `fieldset` and `legend` | Test: `getByRole("group", { name })` |
 | A tab list without arrow keys | Keyboard test; Base UI |
-| `alt="IMG_1.png"`, a link "click here" | A person |
+| `alt="IMG_1.png"`, a link "click here", a button inside a link | A person |
 | A keyboard trap, focus lost after a removal | `page-audit.ts`, `trap`; keyboard test |
 
 ## Undecided is not passed
@@ -107,8 +107,8 @@ expect(undecided).toHaveLength(1);
 3. **In the middle of a transition.** Black text at a third of its fade was
    reported as `color-contrast`. Wait for the animation; a retry only hides
    it.
-4. **On nothing.** An empty container has no violations. The template
-   throws.
+4. **On nothing.** An empty container or a closed dialog has no violations.
+   The template throws.
 5. **In jsdom or happy-dom.** There is no layout, so contrast and target
    size cannot be measured (topic `vitest`, browser mode).
 6. **`expect(violations.length).toBeLessThan(5)`** or only the "critical"

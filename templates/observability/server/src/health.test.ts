@@ -29,6 +29,17 @@ test("a check that hangs fails after its time", async () => {
   expect((await app.request("/ready")).status).toBe(503);
 });
 
+test("a check that throws before it returns a promise fails /ready, and nothing is left behind", async () => {
+  const { log } = memoryLog();
+  const throws: ReadinessCheck = () => {
+    throw new Error("no pool");
+  };
+  const app = healthRoutes({ log, checks: { database: throws }, timeoutMs: 20 });
+  expect((await app.request("/ready")).status).toBe(503);
+  // The time limit fires now. A rejection that nobody handles would end the process.
+  await Bun.sleep(40);
+});
+
 test("a process that stops is alive and not ready", async () => {
   const { log } = memoryLog();
   const app = healthRoutes({ log, checks: { database: up }, shutdown: AbortSignal.abort() });

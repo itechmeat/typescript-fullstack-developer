@@ -38,7 +38,7 @@ Server data is case 3 in theory and a query in practice: see
 | `useEffect(() => setFull(first + " " + last), [first, last])` | A second render with a stale value first | `const full = first + " " + last` |
 | `useEffect(() => setVisible(filter(items, q)), [items, q])` | Same, plus a copy to keep in sync | Compute in render; the compiler memoizes it |
 | `useEffect(() => setDraft(""), [userId])` to reset on prop change | Stale draft for one render, missed when parent reuses the component | `<Editor key={userId} />` |
-| `useEffect(() => { if (saved) toast() }, [saved])` | Runs again on remount, on StrictMode, on unrelated renders | Call `toast()` in the handler that saved |
+| `useEffect(() => { if (saved) toast() }, [saved])` | Runs again on remount and in StrictMode; a second save while `saved` is true shows nothing | Call `toast()` in the handler that saved |
 | `useEffect(() => { post(form) }, [submitted])` | Request driven by a flag instead of the event | Send in the submit handler or form action |
 | `useEffect(() => onChange(value), [value])` to notify the parent | The parent renders a frame late; loops if it sets state back | Call `onChange` in the same handler that changes `value`, or lift the state |
 | `useEffect(() => setA(...)); useEffect(() => setB(...), [a])` chain | One render per link; hard to follow | Compute all next values in one handler or reducer |
@@ -66,15 +66,17 @@ useEffect(() => {
 2. **One effect per concern.** A connection and an analytics event are
    two effects with their own dependencies.
 3. **Ignore stale async results.** An async step inside an effect checks
-   a flag set by the cleanup, or passes an `AbortSignal` the cleanup
-   aborts. Without it, a slow first answer overwrites a fast second one.
+   a flag set by the cleanup before it sets state; `signal.aborted` serves.
+   Passing the signal alone is not enough: work after the last step that
+   listens to it goes on, and a slow first answer overwrites a fast second one.
 
    ```tsx
    useEffect(() => {
      const controller = new AbortController();
-     loadPreview(url, controller.signal).then(setPreview, (error: unknown) => {
-       if (!controller.signal.aborted) setFailure(error);
-     });
+     const ifCurrent = <T,>(set: (value: T) => void) => (value: T) => {
+       if (!controller.signal.aborted) set(value);
+     };
+     loadPreview(url, controller.signal).then(ifCurrent(setPreview), ifCurrent(setFailure));
      return () => controller.abort();
    }, [url]);
    ```

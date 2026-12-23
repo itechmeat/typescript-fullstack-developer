@@ -95,10 +95,11 @@ A budget has two jobs: answer the client in time, and stop the work.
    a database query, a store method).
 3. **`c.req.raw.signal` fires when the client disconnects** from a real
    server (checked on Bun 1.5.0), also for a non-streaming handler. Under
-   `app.request()` it never fires; tests drive the budget instead.
-4. **An abort is not a bug.** It arrives as a `DOMException` named
+   `app.request(path, { signal })` it fires with the signal of the test.
+4. **An abort by this signal is not a bug.** It arrives as an error named
    `TimeoutError` or `AbortError`; `onError` answers 504 without logging a
-   stack (`templates/hono/errors.ts`).
+   stack, and logs an abort that the signal did not cause
+   (`templates/hono/errors.ts`).
 5. **Not on streams.** A stream ends when the client leaves or the server
    stops; give it its own limit inside the callback
    ([streaming-and-websockets.md](streaming-and-websockets.md)). The
@@ -120,7 +121,8 @@ error shape, so the app's own limit must act first.
    budget.
 2. For one long request, `getBunServer(c)?.timeout(c.req.raw, seconds)`
    changes the idle timeout of that request only; `0` turns it off
-   (checked). Prefer it to a large global value.
+   (checked). Prefer it to a large global value. Under `app.request()` there is
+   no `c.env` and `getBunServer(c)` throws: guard with `c.env !== undefined`.
 3. A server-sent event stream that writes nothing for longer than
    `idleTimeout` is cut (checked). It sends a comment line as a heartbeat.
 
@@ -128,23 +130,25 @@ error shape, so the app's own limit must act first.
 
 Bun stops nothing gracefully by itself (checked on Bun 1.5.0):
 
-1. **`server.stop()` waits for every open request,** an open event stream
-   included: with one open stream it was still waiting after 3 s.
-2. **`server.stop()` leaves WebSockets open;** `server.stop(true)` closes
-   them with code 1001 and cuts every open request.
+1. **`server.stop()` waits for every open request, event stream and
+   WebSocket,** and ends none of them: with one open stream or socket it was
+   still waiting after 3 s.
+2. `server.stop(true)` closes sockets with code 1001 and cuts every open
+   request.
 
 So the shutdown of `templates/hono/server.ts` has three steps:
 
 ```ts
-stopping.abort();                                       // streams see it and end
+stopping.abort();                                       // streams and sockets see it and end
 await Promise.race([server.stop(), Bun.sleep(graceMs)]); // drain in-flight requests
 await server.stop(true);                                // cut what is left
 ```
 
 The `stopping` signal is passed into `createApp()` and from there to the
-stream routes, so an event loop ends on its own. Register the handlers
-with `process.once("SIGTERM", ...)` and `process.once("SIGINT", ...)`,
-exit with 0 after the drain. Work that goes on after an answer (a mail that was
+realtime routes, so an event loop ends on its own and a socket is closed. Register the handlers
+with `process.on("SIGTERM", ...)` and `process.on("SIGINT", ...)` and
+ignore every signal after the first: after `once` a second one ends the
+process at once and cuts the open requests. Exit with 0 after the drain. Work that goes on after an answer (a mail that was
 handed over) is not an open request: wait for it too, within the same
 deadline, before the database is closed (`main.ts` of the topic
 `observability`). Keep the grace period below the time
@@ -153,7 +157,8 @@ the process manager waits before it kills (often 10 to 30 s).
 ## Client address
 
 `getConnInfo(c)` from `@hono/bun` returns `{ remote: { address,
-addressType, port } }` (checked). Behind a reverse proxy it is the
+addressType, port } }` (checked). Read it above `bodyLimit()`, which replaces
+the request of a chunked body: `remote` is then empty (checked). Behind a reverse proxy it is the
 proxy's address; read a forwarded header only from a proxy that is known
 to set it ([security.md](security.md)).
 
@@ -185,6 +190,6 @@ under the Hono CLI, which loads the app on Node
 | `c.env.DATABASE_URL` is `undefined` on Bun | `c.env` is the Bun server | Parse settings once in `config.ts` |
 | Two servers, "port in use" | The entry file default-exports the app and calls `Bun.serve` | Keep only `Bun.serve` |
 | `getConnInfo` throws | `fetch` wrapped in a function that drops the server | `fetch: app.fetch` |
-| Shutdown hangs while a client watches events | `server.stop()` waits for the open stream | End streams on the shutdown signal; `stop(true)` after the grace period |
+| Shutdown hangs while a client is connected | `server.stop()` waits for the open stream or socket | End both on the shutdown signal; `stop(true)` after the grace period |
 | Static files are 404 in production only | `root` is relative to the working directory | Start from the project folder, or an absolute root |
 | A 413 without the error shape | Bun's `maxRequestBodySize` is below the app's `bodyLimit` | Keep Bun's limit above the app's |

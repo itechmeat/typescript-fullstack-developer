@@ -73,14 +73,16 @@ export function createApp(deps: AppDeps) {
       cors({
         origin: [...config.CORS_ORIGINS],
         credentials: true,
+        // With the outbox of the topic pwa also "X-Expected-User" and "Idempotency-Key".
         allowHeaders: ["Content-Type", "Authorization"],
         exposeHeaders: ["Location", "X-Request-Id"],
         maxAge: 600,
       }),
     )
-    .use("/api/*", bodyLimit({ maxSize: config.BODY_LIMIT }))
     // A time budget that also cancels the work. Not on /live: streams end on their own.
+    // Above bodyLimit(), which reads a chunked body to its end before it goes on.
     .use("/api/*", deadline(config.REQUEST_TIMEOUT_MS))
+    .use("/api/*", bodyLimit({ maxSize: config.BODY_LIMIT }))
     .get("/health", (c) => c.json({ ok: true }, 200))
     // SUBJECT: the route modules ---------------------------------------------
     .route("/api/notes", noteRoutes(deps.notes ?? createMemoryNoteStore(), auth))

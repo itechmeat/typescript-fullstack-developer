@@ -83,8 +83,10 @@ Each value is written as text when it is a plain string, else as JSON:
 Reading goes the other way, and **a value typed by hand or linked from
 outside has no quotes**: `?q=2024` arrives as the number 2024, `?q=true` as
 a boolean. A plain `z.string()` refuses it, and with `catch` the filter is
-silently empty. Coercion fixes it. One loss remains: `?q=1.0` typed by hand
-is read as 1.
+silently empty. Coercion fixes it, but what JSON changed stays changed (run):
+`?q=1.0` is read as 1, `1e3` as 1000, and a number of more than 16 digits
+loses its last ones. When links from outside carry such text, write your own
+`parseSearch`.
 
 Repeated keys are read as a list (`?t=a&t=b`), but written as JSON. When
 another system reads the address, or its form is fixed, give the router

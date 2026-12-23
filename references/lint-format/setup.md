@@ -31,7 +31,9 @@ bun add -d --exact oxlint@1.99.0 oxfmt@0.84.0 oxlint-tsgolint@7.1.2000 lefthook@
 3. **One type-aware backend.** Install `oxlint-tsgolint` or `tsrs`, never
    both: when both are present Oxlint 1.99.0 uses `tsrs`, and the version
    that runs is not the one the reader expects. The choice is in
-   [type-aware.md](type-aware.md).
+   [type-aware.md](type-aware.md). It needs the types that `tsconfig.json`
+   lists: with `"types": ["bun"]` install those of Bun too
+   ([../bun/types-and-modules.md](../bun/types-and-modules.md)).
 4. **Run them through the scripts.** `bunx oxlint` and `bunx oxfmt` use
    the versions in `node_modules`. A globally installed copy is another
    version.
@@ -67,11 +69,12 @@ Sharp edges:
 2. **One configuration file per folder.** A folder with both a JSON and a
    TypeScript configuration is an error.
 3. **`.editorconfig` changes the formatter.** Oxfmt reads `indent_style`,
-   `indent_size`, `max_line_length`, `end_of_line` and
-   `insert_final_newline` from the nearest `.editorconfig` for every
-   option its own file does not set. An `.editorconfig` with
-   `indent_size = 4` turns the default two spaces into four. Keep the two
-   files in agreement, or set the option in `.oxfmtrc.json`.
+   `indent_size`, `max_line_length`, `end_of_line`, `quote_type` and
+   `insert_final_newline` for every option its own file does not set:
+   `indent_size = 4` turns the default two spaces into four. It takes the
+   `.editorconfig` nearest to the folder it is started in, not to the
+   file, so one in a package is ignored by a run from the root. Set the
+   option in `.oxfmtrc.json`, for a package in its `overrides`.
 
 ## The scripts of package.json
 
@@ -88,7 +91,7 @@ Copy `templates/lint-format/package-scripts.json` into the `scripts` of
 | `test` | `bun test` | no |
 | `verify:fast` | `format:check`, `lint:check`, `typecheck` in the order of [gate.md](gate.md) | no |
 | `verify` | `verify:fast`, then `test` | no |
-| `prepare` | `lefthook install` | installs the Git hooks |
+| `prepare` | `lefthook install`, or a message when it fails | installs the Git hooks |
 
 1. **No script is named `check`, `lint` or `fmt`.** Bun 1.5 runs a script
    of that name in place of its built-in `bun check`, `bun lint` or
@@ -106,7 +109,9 @@ Copy `templates/lint-format/package-scripts.json` into the `scripts` of
    script is missing in the editor.
 3. Bun runs the `prepare` script of the root package on `bun install`
    (checked in Bun 1.5.0), so the hooks are installed with the
-   dependencies.
+   dependencies. Keep the `|| echo` behind `lefthook install`: without it
+   the install itself fails where lefthook or the Git repository is
+   missing, as in `bun install --production` and in a container build.
 
 ## The default for an application
 
@@ -169,10 +174,12 @@ Then these facts hold (checked in 1.99.0):
    root that the package file does not repeat does not run there.
 2. **Inherit with `extends`.** `"extends": ["../../.oxlintrc.json"]`,
    resolved from the file that declares it. Rules, plugins, overrides and
-   categories come through.
-3. **`ignorePatterns` do not come through.** A pattern of the root does
-   not ignore files that a nested file governs. Repeat it in the package
-   file.
+   categories come through. The globs of the overrides are then matched
+   from the folder of the package file: repeat a root override for
+   `packages/cli/**` there as `**`.
+3. **`ignorePatterns`, `env` and `globals` do not come through.** A
+   pattern of the root does not ignore files that a nested file governs.
+   Repeat them in the package file.
 4. **`options.typeAware` and `options.typeCheck` are root only.** Setting
    them in a nested file is a configuration error.
 5. **`-c` turns nested lookup off.** A script that passes `-c` lints the
@@ -206,4 +213,5 @@ bun <skill>/scripts/lint-format/lint-setup-audit.ts
 
 It reads the configuration files, `package.json` and the installed
 packages, and lists every place where the setup breaks a rule of this
-topic. Exit 0 means none.
+topic. Exit 0 means none. What it could not read is named on stderr as
+"not checked".

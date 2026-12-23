@@ -152,8 +152,9 @@ Bun.serve({ fetch: app.fetch, websocket: { ...websocket, maxPayloadLength: 64 * 
    `onError`, and close the socket when the state is no longer sound.
 5. A plain GET without an upgrade header on a WebSocket route falls
    through to `notFound` (checked: 404).
-6. **Shutdown:** `server.stop()` leaves sockets open; `server.stop(true)`
-   closes them with code 1001 (checked). Clients must reconnect.
+6. **Shutdown:** `server.stop()` waits for open sockets and does not close
+   them (checked). Close each with 1001 on the shutdown signal, as the template
+   does, also one that opens after the signal: an aborted signal fires no event. Clients must reconnect.
 7. The RPC client opens a socket with `client.live.echo.$ws()` (checked);
    the route types come from the chained app as for HTTP routes.
 8. The documentation warns that middleware which changes headers (CORS,
@@ -192,7 +193,7 @@ shutdown ends an open stream in time. See [testing.md](testing.md).
 | --- | --- | --- |
 | The event stream breaks after about 10 s of silence | Bun's `idleTimeout` | Heartbeat comment below the idle limit |
 | Shutdown hangs while a client watches events | The loop ignores shutdown | Loop on a shutdown signal; `stop(true)` after the grace period |
-| A stream error never reaches `onError` | Headers already sent | Third argument of the helper |
+| A stream error never reaches `onError` | Headers already sent | `streamSSE`: catch inside the callback. `stream`, `streamText`: the third argument |
 | The browser downloads a stream instead of showing it | `stream()` without `Content-Type` | Set the header first |
 | "To enable websocket support, set the "websocket" object" | `websocket` missing in `Bun.serve` | Pass `websocket` from `@hono/bun` |
 | A socket stays open after its handler threw | No `onError` | Catch, then close with a code |

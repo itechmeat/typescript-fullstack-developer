@@ -47,7 +47,7 @@ settings, so they are allowed everywhere.
 | Configuration file | `z.strictObject` | `safeParse`, then throw | A misspelled key must fail, not silently fall back to the default |
 | Database row from raw SQL, JSON column | `z.object` | `parse` | The program wrote it; a failure is a bug or a missed migration |
 | Stored document (file, cache, local storage) | versioned union | `parse` | See [shared-and-stored.md](shared-and-stored.md) |
-| Queue or socket message | `z.object`, versioned | `safeParse` | Producers deploy before consumers; a bad message goes to a dead letter, it does not crash the consumer |
+| Queue or socket message | `z.object`, versioned | `safeParse` | Producers and consumers are deployed separately; a bad message goes to a dead letter, it does not crash the consumer |
 | Language model output | `z.strictObject` | `safeParse` | Output is untrusted; a failure feeds one retry. See [json-schema-and-metadata.md](json-schema-and-metadata.md) |
 
 **A border that is in use already** has senders and files that pass today.
@@ -71,7 +71,7 @@ border. JSON columns and raw SQL are not covered by it and are parsed.
 | --- | --- | --- |
 | `schema.safeParse(x)` | `{ success: true, data }` or `{ success: false, error }` | A refusal is an expected outcome: every input from a user or another system |
 | `schema.parse(x)` | the output, or throws `ZodError` | A failure is a bug: data the program wrote, startup configuration, tests |
-| `schema.validate(x)` / `z.validate(schema, x)` | `boolean`, a type guard on the input type | Only a yes or no is needed and the value is used as it is (Zod 4.6 and newer) |
+| `schema.validate(x)` / `z.validate(schema, x)` | `boolean`, a type guard on the input type | Only a yes or no is needed and the value is used as it is (Zod 4.6; the function since 4.5) |
 
 Facts that matter, checked on Zod 4.6.7:
 
@@ -83,7 +83,8 @@ Facts that matter, checked on Zod 4.6.7:
    moment decide the messages, not those at parse time.
 3. On invalid input, `safeParse` without reading the error is several
    times cheaper than `parse` inside `try`, and `validate` is cheaper still
-   because it stops at the first problem. Measured on one machine with a
+   because it builds no error and stops at the first wrong type (a failed
+   check or refinement does not stop it). Measured on one machine with a
    four-field object: about 0.9 microseconds, 2.3 and 0.6.
 4. `validate` returns no data. A default, a transform, a trim or a codec is
    not applied, and unknown keys are not stripped. When the value is used
@@ -99,8 +100,8 @@ parsed with `parseAsync` or `safeParseAsync`. A synchronous call on it
 throws an error (not a `ZodError`) even from `safeParse`. Prefer to keep
 I/O out of schemas: check that a user exists in the handler, after the
 parse, where the error can be a 404 or a 409 instead of a validation
-issue. Use `safeParseAsync` in generic border code, as the template does,
-so a schema that later becomes async does not break the border.
+issue. Use `safeParseAsync` in generic border code, as `readJson` of the
+template does, so a schema that later becomes async does not break the border.
 
 ## Inside the border
 
@@ -117,7 +118,7 @@ so a schema that later becomes async does not break the border.
 
 | Mistake | What happens | Instead |
 | --- | --- | --- |
-| `const body = (await req.json()) as Input` | Wrong data travels deep with a correct-looking type | `safeParseAsync(await req.json())` at the route |
+| `const body = (await req.json()) as Input` | Wrong data travels deep with a correct-looking type | `readJson` of `templates/zod/http-border.ts`, or `validate()` in Hono: a body that is no JSON makes `req.json()` throw before Zod runs, and needs its own 400 |
 | `process.env.PORT` read in a handler | A missing setting fails on the first request, not at startup | One env schema read once (`templates/zod/env.ts`) |
 | `try { schema.parse(input) } catch` for user input | Slower failures, and other exceptions are caught by the same block | `safeParse` and a branch on `success` |
 | Parsing the same value in every layer | Checks drift apart; extra cost | Parse once at the border, pass the typed value |

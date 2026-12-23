@@ -42,9 +42,9 @@ together.
 5. **An exception is written down, owned and dated.** It lives in a list
    next to the check with a reason a reviewer can test. The list only
    gets shorter, and an entry that no longer applies is itself a finding.
-6. **The same commands run everywhere.** The hook, the developer, the
-   agent and the build pipeline call the same scripts with the same
-   options.
+6. **The same commands run everywhere.** The developer, the agent and the
+   build pipeline call the same scripts with the same options. Only a hook
+   narrows them to the staged files.
 7. **A green pipeline proves what it checks.** A boundary nobody checks
    is not proven by silence. Before relying on a gate, read what it does.
 8. **A gate is never weakened to get a pass.** Loosening a check,
@@ -59,7 +59,7 @@ together.
 | The rule is about | Put it in | Reference |
 | --- | --- | --- |
 | Shapes, states, units, exhaustive handling | Types | The topic typescript |
-| A pattern in one file: a forbidden call, a floating promise | A lint rule | The topic lint-format |
+| A pattern in one file: a forbidden call, a package forbidden in a folder, a floating promise | A lint rule | The topic lint-format |
 | Behaviour | Types, a law, a model, an example test | The topics methodology and formal-verification |
 | Which module may import which, cycles, the entry of a module | `scripts/quality-gates/layer-check.ts` | [boundary-check.md](boundary-check.md) |
 | Anything across files that the tools above cannot see: the manifest and the tree agree, every package has its scripts, generated files are current, versions are pinned | A check script of the project | [writing-checks.md](writing-checks.md) |

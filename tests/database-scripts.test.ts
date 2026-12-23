@@ -186,7 +186,7 @@ describe("migration-audit", () => {
           "destructive-statement",
         );
       }),
-      { numRuns: 15 },
+      { numRuns: 15, examples: [[DANGEROUS[0], "\u00a0"]] },
     );
   }, 60_000);
 

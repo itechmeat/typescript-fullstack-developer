@@ -87,8 +87,8 @@ where the default cannot be used.
 | Decision | Default | Instead only when |
 | --- | --- | --- |
 | Query layer | Drizzle ORM, its SQL builder first, relational queries for loading a graph | A statement the builder cannot express: the `sql` template, never a string |
-| Database | SQLite in WAL mode through `bun:sqlite`, one application process | Several machines write, or writes queue behind one writer: Postgres ([sqlite.md](sqlite.md), "When to move") |
-| Postgres driver | `drizzle-orm/bun-sql` over `Bun.SQL` | A library that demands `pg` or `postgres` |
+| Database | SQLite in WAL mode through `bun:sqlite`, one application process | Several machines write, writes queue behind one writer, or the host keeps no disk between deploys: Postgres ([sqlite.md](sqlite.md), "When to move"). The server does not run on Bun: a SQLite driver of its runtime |
+| Postgres driver | `drizzle-orm/bun-sql` over `Bun.SQL` | The server does not run on Bun, or a library demands `pg` or `postgres` |
 | Migrations | `drizzle-kit generate`, reviewed, applied by a deploy step | Never `push` against a database that matters |
 | Identifiers | UUIDv7 made by the application | A table no outside party ever sees: an integer key is fine |
 | Tests | A real database per test file: a temporary SQLite file, PGlite for Postgres | Never a mocked query builder |
@@ -102,7 +102,7 @@ pass `bun run typecheck` (`bun check`) under the strict application
 tsconfig of the topic `typescript`, `bun test`, and the Oxlint and Oxfmt
 gate of the topic `lint-format` (with `drizzle/**` in `ignorePatterns` of
 `.oxfmtrc.json`), with `drizzle-orm`, `drizzle-kit`, `drizzle-seed`,
-`zod` and `fast-check` installed.
+`zod` and `fast-check` 5 installed.
 
 | Template | For |
 | --- | --- |
@@ -140,7 +140,7 @@ Asset: `assets/database/scan-rules.json` is the rule list that
 
 ## Limits to state honestly
 
-1. The Postgres facts were run on PGlite, a single-connection Postgres 19
+1. Most Postgres facts were run on PGlite, a single-connection Postgres 19
    in WebAssembly. Lock behaviour between sessions, pool behaviour under
    load and replication were read in the documentation, not run.
 2. MySQL, SingleStore, MSSQL, CockroachDB, Cloudflare D1 and Durable

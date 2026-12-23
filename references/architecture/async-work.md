@@ -144,6 +144,10 @@ transaction of the effect:
 | Same key, still running | 409 `idempotency_key_in_progress`: try later with the same key |
 | Key required and missing | 400 |
 
+The 409 needs a claim of the key that others can see: commit it first, with a lease as
+in the job table. Without it the second request waits for the first at the unique key,
+and then gets the stored answer.
+
 A 409 is also the answer to a conflict of versions, and the client must not
 repeat that one. So the code in the body decides, not the status; the codes
 belong to the topic `hono` ([../hono/errors.md](../hono/errors.md)). These

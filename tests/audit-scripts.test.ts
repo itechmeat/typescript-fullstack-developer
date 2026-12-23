@@ -14,6 +14,15 @@
  *   A5  hono-audit: `streamSSE` without a catch is reported, with one it is not.
  *   A6  test-smells: `fit("name", ...)` is a focused test, a function of the
  *       project named `fit` is not.
+ *   A7  escape-hatch-scan: a cast and a postfix `!` count wherever they stand;
+ *       the `as` of imports, exports and mapped types does not.
+ *   A8  layer-check: a `#` import that no alias covers is a finding, and one
+ *       that an alias covers is an edge like a relative import.
+ *   A9  bundle-leak-scan: a named variable that is not set is an input error, and
+ *       a run that knew no secret says so.
+ *   A10 auth-audit: options behind a spread or a variable give a warning, the
+ *       same options written out without the flag an error.
+ *   A11 hono-audit: exporting the running server is no second server.
  *
  * Run from a scratch project that has fast-check installed:
  *   cp -r <skill>/tests . && SKILL_ROOT=<skill> bun test tests/audit-scripts.test.ts
@@ -151,4 +160,130 @@ test("A6: a function named fit is no focused test", () => {
     'const fit = (x: number) => x * 2;\ntest("doubles", () => {\n  expect(fit(2)).toBe(4);\n  fit(3);\n});';
   expect(smells(own)).not.toContain("focused");
   expect(smells('fit("doubles", () => {\n  expect(1).toBe(1);\n});')).toContain("focused");
+});
+
+const escapes = (code: string) =>
+  run("typescript/escape-hatch-scan.ts", { "src/a.ts": `${code}\n` }, ["src", "--json"]);
+const count = (code: string, kind: string) =>
+  Number(new RegExp(`"${kind}": (\\d+)`).exec(escapes(code))?.[1]);
+
+test("A7: casts and postfix marks count wherever they stand", async () => {
+  for (const line of [
+    "return { id: raw as UserId };",
+    "export function pick(raw: string, make = raw as UserId): UserId {",
+    "export const a = b as C;",
+    "  value as Name",
+  ])
+    expect([line, count(line, "cast")]).toEqual([line, 1]);
+  for (const line of [
+    "import { a as b } from './x';",
+    "import {\n  a as b,\n  c as d,\n} from './x';",
+    "import * as z from 'zod';",
+    "import d, { type a as b } from './x';",
+    "export { a as b };",
+    "export * as ns from './x';",
+    "type M = { [K in keyof T as Exclude<K, 'a'>]: T[K] };",
+    "type M = { [K in T['a'] as `x${K}`]: 1 };",
+  ])
+    expect([line, count(line, "cast")]).toEqual([line, 0]);
+  await fc.assert(
+    fc.property(
+      fc.constantFrom(
+        "+ 1",
+        "- 1",
+        "* 2",
+        "/ 2",
+        "> 1",
+        "< 1",
+        "&& b",
+        "|| b",
+        "?? b",
+        "as B",
+        "in b",
+        ";",
+        ")",
+        ".c",
+      ),
+      (after) => expect(count(`f(map.get("a")! ${after}`, "non-null")).toBe(1),
+    ),
+  );
+  for (const line of ["if (a != b) {}", "if (a !== b) {}", "if (a) !b;", "const x = !a && !b;"])
+    expect([line, count(line, "non-null")]).toEqual([line, 0]);
+});
+
+test("A8: a # import is an edge or a finding, never skipped", () => {
+  const layers = (aliases: string, specifier: string) =>
+    run(
+      "quality-gates/layer-check.ts",
+      {
+        "layers.json": `{"include":["src"],"layers":[{"name":"low","paths":["src/low"]},{"name":"high","paths":["src/high"]}],"aliases":${aliases}}`,
+        "src/low/a.ts": `import { b } from "${specifier}";\nexport const a = b;\n`,
+        "src/high/b.ts": "export const b = 1;\n",
+      },
+      ["--json"],
+    );
+  expect(layers("{}", "#app/high/b.ts")).toContain("covered by no alias");
+  expect(layers('{"#app/":"src/"}', "#app/high/b.ts")).toContain('"upward"');
+  expect(layers("{}", "some-package")).not.toContain('"kind"');
+});
+
+test("A9: no secret to look for is said, a missing named one is an error", () => {
+  const root = mkdtempSync(join(scratch, "leak-"));
+  mkdirSync(join(root, "dist"));
+  writeFileSync(join(root, "dist/a.js"), 'const k = "sk_live_abcdefgh123456";\n');
+  const scan = (args: readonly string[], env: Record<string, string>) =>
+    spawnSync(process.execPath, [join(SKILL, "scripts/vite/bundle-leak-scan.ts"), ...args], {
+      cwd: root,
+      encoding: "utf8",
+      env: { PATH: process.env["PATH"] ?? "", ...env },
+    });
+  expect(scan(["--secret-name", "PAY_KEY"], {}).status).toBe(2);
+  const found = scan(["--secret-name", "PAY_KEY"], { PAY_KEY: "sk_live_abcdefgh123456" });
+  expect(found.status).toBe(1);
+  expect(found.stdout).not.toContain("no-secret-checked");
+  const none = scan([], {});
+  expect([none.status, none.stdout.includes("no-secret-checked")]).toEqual([0, true]);
+});
+
+test("A10: what stands behind a spread or a variable is a warning", () => {
+  /** The severities of one rule in the JSON that the audit printed. */
+  const severity = (out: string, id: string) =>
+    [...out.matchAll(/"rule": "([^"]+)",\s*"severity": "([^"]+)"/g)]
+      .filter((match) => match[1] === id)
+      .map((match) => match[2]);
+  const cookie = (args: string) =>
+    severity(
+      run(
+        "auth/auth-audit.ts",
+        {
+          "package.json": "{}",
+          "a.ts": `import { setCookie } from "hono/cookie";\nsetCookie(${args});\n`,
+        },
+        ["--root", ".", "--json"],
+      ),
+      "session-cookie-flags",
+    );
+  expect(cookie('c, "session", token')).toEqual(["error"]);
+  expect(cookie('c, "session", token, { maxAge: 60 }')).toEqual(["error"]);
+  expect(cookie('c, "session", token, { ...flags, httpOnly: false }')).toEqual(["error"]);
+  expect(cookie('c, "session", token, { ...flags, maxAge: 60 }')).toEqual(["warning"]);
+  expect(cookie('c, "session", token, flags')).toEqual(["warning"]);
+  const signUp = (options: string) => severity(auth(options), "sign-up-reveals-accounts");
+  expect(signUp("emailAndPassword: { enabled: true }")).toEqual(["error"]);
+  expect(signUp("...base, emailAndPassword: { ...base.emailAndPassword }")).toEqual(["warning"]);
+  expect(signUp("emailAndPassword: passwords")).toEqual(["warning"]);
+  expect(signUp("...base, emailAndPassword: { requireEmailVerification: false }")).toEqual([
+    "error",
+  ]);
+});
+
+test("A11: the running server may be exported, an app beside it may not", () => {
+  const entry = (name: string) =>
+    hono(
+      "5.0.5",
+      `import { Hono } from "hono";\nconst app = new Hono();\nconst server = Bun.serve({ fetch: app.fetch });\nexport default ${name};\n`,
+    );
+  expect(entry("server")).not.toContain("serve-and-default-export");
+  expect(entry("app")).toContain("serve-and-default-export");
+  expect(entry("{ fetch: app.fetch }")).toContain("serve-and-default-export");
 });

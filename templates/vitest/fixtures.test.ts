@@ -8,16 +8,25 @@
  *
  * Reading: references/vitest/fixtures-and-hooks.md
  */
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
-import { describe, expect } from "vitest";
+import { afterAll, describe, expect, vi } from "vitest";
 
 import { openCounterFile, test } from "./fixtures.ts";
 
 // SUBJECT -------------------------------------------------------------------
 
 describe("counter file", () => {
+  const usedDirs: string[] = [];
+
+  // The cleanup of a fixture has run when `afterAll` runs, and not yet at the end of its test.
+  afterAll(() => {
+    expect(usedDirs.filter((dir) => existsSync(dir))).toEqual([]);
+  });
+
   test("continues from the stored value after a reopen", async ({ counter, tempDir }) => {
+    usedDirs.push(tempDir);
     await counter.next();
     await counter.next();
 
@@ -42,5 +51,9 @@ describe("fake clock fixture", () => {
 
     await clock.advance(1);
     expect(fired).toEqual([Date.parse("2026-01-01T00:00:01.000Z")]);
+  });
+
+  test("the time is real again after it", () => {
+    expect(vi.isFakeTimers()).toBe(false);
   });
 });

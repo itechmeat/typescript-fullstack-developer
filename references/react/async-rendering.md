@@ -78,12 +78,11 @@ during the urgent render and the new value in a background render.
 3. **A boundary wraps what was revealed together; a fallback is shaped
    like the content** (a skeleton of the same size), so the layout does
    not jump.
-4. **Sibling requests inside one boundary run one after another** when
-   each component starts its own. Since React 19, when a component
-   suspends React commits the fallback first and only then renders the
-   siblings to start their requests. Start the requests of a region
-   together: `useSuspenseQueries`, or `usePrefetchQuery` in the parent
-   before the children render. See [data-fetching.md](data-fetching.md).
+4. **Two suspending reads in one component run one after another:** the
+   second starts when the first has its data. Start them together with
+   `useSuspenseQueries`, or `usePrefetchQuery` in the parent. Siblings in one
+   boundary do not wait for each other: React shows the fallback and then renders
+   the rest, so their requests start within milliseconds (run with 19.3.1). See [data-fetching.md](data-fetching.md).
 5. React does not keep state of a tree that suspended before it mounted;
    every retry renders it from scratch. Promises created in that render
    are created again (see `use` below).
@@ -115,9 +114,11 @@ during the urgent render and the new value in a background render.
 ## Error boundaries
 
 An error boundary catches errors thrown while rendering its children, in
-their effects, in transitions and form actions, and rejections read with
-`use` or a suspense query. It does not catch errors in event handlers,
-in timers, in promise callbacks outside React, or in itself.
+their effects, in form actions and the `startTransition` of
+`useTransition`, and rejections read with `use` or a suspense query. It does
+not catch errors in event handlers, in timers, in promise callbacks outside
+React, in the `startTransition` imported from `react` (they go to the `error`
+event of `window`), or in itself.
 
 1. **React 19.3 has no hook for it.** The docs say there is no function
    equivalent of `componentDidCatch` yet. `templates/react/ErrorBoundary.tsx`
@@ -127,7 +128,8 @@ in timers, in promise callbacks outside React, or in itself.
    region while the rest of the page works.
 3. **A fallback offers a way out:** a retry button that calls `reset`,
    and the boundary resets on its own when a reset key (the region's id
-   or filter) changes.
+   or filter) changes. A failed `lazy` import is kept, so `reset` shows the
+   same error again: its way out is a reload of the page.
 4. **With TanStack Query**, pass `reset` from
    `useQueryErrorResetBoundary` as `onReset`; otherwise the retry renders
    the cached error again.

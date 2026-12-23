@@ -1,7 +1,7 @@
 /**
  * Template: the statements about the body of a refusal. A client marks a
  * field by its pointer, so two fields never share one, and a hostile input
- * neither grows the answer nor comes back in it.
+ * neither grows the answer nor brings a value back in it.
  *
  * How to adapt: nothing to edit.
  * Reading: references/hono/errors.md
@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as z from "zod";
 
-import { MAX_DETAILS, detailsOf, invalidInput, toPointer } from "./error-body.ts";
+import { MAX_DETAILS, MAX_POINTER, detailsOf, invalidInput, toPointer } from "./error-body.ts";
 
 const Order = z.strictObject({
   email: z.email(),
@@ -55,7 +55,12 @@ describe("detailsOf", () => {
     ]);
   });
 
-  test("the input is not in the details", () => {
+  test("the name of an unknown key is cut", () => {
+    const input = { ["k".repeat(100_000)]: 1 };
+    expect(detailsFor(z.strictObject({}), input)[0]?.path).toHaveLength(MAX_POINTER);
+  });
+
+  test("no value of the input is in the details", () => {
     const secret = "hunter2-very-secret";
     const details = detailsFor(z.object({ password: z.string().min(64) }), { password: secret });
     expect(JSON.stringify(details)).not.toContain(secret);

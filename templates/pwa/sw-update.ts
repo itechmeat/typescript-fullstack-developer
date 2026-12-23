@@ -9,7 +9,10 @@
  *    update prompt shows. Nothing reloads by itself, so no form input or
  *    unsent write in an open tab is lost.
  * 2. The user accepts: `applyUpdate()` asks the waiting worker to skip
- *    waiting; the plugin reloads the page once the new worker controls it.
+ *    waiting; this page reloads once the new worker controls it. The new
+ *    worker controls the other open tabs too. They keep their page and show
+ *    the prompt again; until their reload a lazy chunk of the old version can
+ *    be missing there.
  * 3. A long-lived tab checks for updates every hour and when it becomes
  *    visible again, but not while offline or while a worker installs.
  *
@@ -38,6 +41,7 @@ export interface UpdateEnvironment {
   /** Calls back when the page becomes visible; returns an unsubscribe. */
   readonly onVisible: (callback: () => void) => () => void;
   readonly setInterval: (callback: () => void, ms: number) => unknown;
+  readonly reload: () => void;
 }
 
 export interface UpdateController {
@@ -71,6 +75,7 @@ export function browserEnvironment(): UpdateEnvironment {
       return () => document.removeEventListener("visibilitychange", handler);
     },
     setInterval: (callback, ms) => window.setInterval(callback, ms),
+    reload: () => window.location.reload(),
   };
 }
 
@@ -79,6 +84,8 @@ export function createUpdateController(
   env: UpdateEnvironment,
 ): UpdateController {
   let state = INITIAL;
+  /** The new worker controls this page already: the user accepted in another tab. */
+  let takenOver = false;
   const listeners = new Set<() => void>();
   const set = (change: Partial<UpdateState>) => {
     state = { ...state, ...change };
@@ -95,6 +102,14 @@ export function createUpdateController(
   const updateServiceWorker = registerSW({
     immediate: true,
     onNeedRefresh: () => set({ needRefresh: true }),
+    // Without this the plugin reloads every open tab, with whatever is typed there.
+    onNeedReload: () => {
+      if (state.updating) env.reload();
+      else {
+        takenOver = true;
+        set({ needRefresh: true });
+      }
+    },
     onOfflineReady: () => set({ offlineReady: true }),
     onRegisteredSW: (_url, registration) => {
       if (registration === undefined) return;
@@ -113,7 +128,8 @@ export function createUpdateController(
     applyUpdate: async () => {
       if (!state.needRefresh || state.updating) return;
       set({ updating: true });
-      await updateServiceWorker();
+      if (takenOver) env.reload();
+      else await updateServiceWorker();
     },
     dismiss: () => set({ offlineReady: false, needRefresh: false }),
   };

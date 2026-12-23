@@ -44,8 +44,8 @@ the migration guide of that major.
 1. **`bun run test`, never `bun test`.** `bun test` always starts Bun's
    runner. It maps `vitest` imports onto itself, so most Vitest files run
    and pass there under other rules, and the browser files fail. Preload
-   `templates/vitest/bun-test-guard.ts` so that `bun test` stops with a
-   message. See [setup-and-config.md](setup-and-config.md).
+   `templates/vitest/bun-test-guard.ts` so that `bun test` in the folder
+   of the `bunfig.toml` stops with a message. See [setup-and-config.md](setup-and-config.md).
 2. **Vitest runs on Node.** Bun installs the packages; the `vitest`
    program runs on Node 22.12 or newer, which is what `bun run test`
    starts. `bunx --bun vitest` forces Bun as the runtime; Vitest's
@@ -54,7 +54,8 @@ the migration guide of that major.
 3. **Each test leaves nothing behind.** Set `restoreMocks`, `unstubEnvs`
    and `unstubGlobals` to `true`; turn fake timers off in `afterEach`. In
    5.1 a spy, a stubbed variable, a stubbed global and fake timers all
-   survive into the next test of the file unless undone. See
+   survive into the next test of the file unless undone. The settings keep
+   behaviour set on a `vi.fn` or a mocked module: set it in each test. See
    [test-doubles.md](test-doubles.md).
 4. **Every asynchronous assertion is awaited.** Since 5.0 an un-awaited
    `resolves`, `rejects` or `toMatchFileSnapshot` fails the test. Await
@@ -106,7 +107,7 @@ Templates (copy, then edit the block marked `SUBJECT`). The code
 templates are one working project: copied into the Vite project of the
 topic `vite` (tests in `src/`, `fixtures.ts` and its test in `src/test/`),
 they pass `bun run typecheck` with the three tsconfig programs of
-`templates/vite/` and `bun run test` (21 tests with the Vite templates,
+`templates/vite/` and `bun run test` (25 tests with the Vite templates,
 2 of them in Chromium) with the packages named in the config template.
 
 | Template | For |

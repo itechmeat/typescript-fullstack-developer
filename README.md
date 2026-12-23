@@ -101,11 +101,14 @@ project win over the rules of the skill when they disagree.
 ## State
 
 This is an early version. The scripts and templates are checked by running
-them. Whether agents do better work with the skill than without it is measured
+them, and the scanners also by running them over open projects of other people:
+a scanner that calls correct code a fault is broken too. Whether agents do better work with the skill than without it is measured
 separately: [How the skill is evaluated](maintenance/evaluation.md) has the
 method, the criteria, the models and the latest result. Browser checks ran in Chromium, and some of the topic `css` in Firefox
 too. Safari, phones, screen readers, real push services and external login
-providers were not part of the checks.
+providers were not part of the checks. Server-rendered React frameworks are not
+covered: the topics `react` and `routing` are about applications that render in the
+browser.
 
 ## Project
 

@@ -132,7 +132,7 @@ expect(behaviour).toHaveBeenExhausted();
 1. **Switch them on in `beforeEach` and off in `afterEach`.** Vitest does
    not undo `vi.useFakeTimers()` between tests: measured, the next test of
    the file still had fake timers and the fake date. (A new file starts
-   with real timers.)
+   with real timers, unless `isolate: false` reuses the worker.)
 2. **Move time with the `Async` functions**: `advanceTimersByTimeAsync`,
    `runAllTimersAsync`, `runOnlyPendingTimersAsync`. A timer set after an
    `await` inside the code is not yet scheduled when the synchronous
@@ -200,7 +200,7 @@ expect(behaviour).toHaveBeenExhausted();
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | A stub answers in the next test | `restoreMocks` off | `restoreMocks: true` |
-| `expected "spy" to be called 1 times, but got 0` for a call made in `beforeAll` | `clearMocks` on since 5.0 | Make the call in the test |
+| `expected "vi.fn()" to be called 1 times, but got 0 times` for a call made in `beforeAll` | `clearMocks` on since 5.0 | Make the call in the test |
 | Stub of an export has no effect on a call inside the same module | Internal reference | Pass the collaborator as a parameter |
 | `is not a vi.when instance` | Spy passed to `toHaveBeenExhausted` | Pass the object `vi.when` returned |
 | Timer never fires after advancing time | Scheduled after an `await` | `advanceTimersByTimeAsync` |

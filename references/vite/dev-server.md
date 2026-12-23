@@ -63,14 +63,15 @@ server: {
   port: 5173,
   strictPort: true,
   proxy: {
-    "/api": { target: "http://127.0.0.1:3000", changeOrigin: true },
+    "^/api(?:[/?]|$)": { target: "http://127.0.0.1:3000", changeOrigin: true },
   },
 },
-preview: { proxy: { "/api": { target: "http://127.0.0.1:3000", changeOrigin: true } } },
+preview: { proxy: { "^/api(?:[/?]|$)": { target: "http://127.0.0.1:3000", changeOrigin: true } } },
 ```
 
-1. **The key is a path prefix.** `/api` matches `/api` and
-   `/api/users`. A key starting with `^` is a regular expression.
+1. **A plain key is a string prefix.** `/api` also takes the page
+   `/api-docs`, whose reload then goes to the backend. A key starting with `^`
+   is a regular expression, and this one ends at the segment.
 2. **The path is passed unchanged.** `/api/users` reaches the backend as
    `/api/users`. Keep the `/api` prefix in the backend routes; use
    `rewrite: (path) => path.replace(/^\/api/, "")` only when the backend
@@ -87,7 +88,8 @@ preview: { proxy: { "/api": { target: "http://127.0.0.1:3000", changeOrigin: tru
 6. **WebSockets need `ws: true`.** Vite does not check the `Origin` of a
    proxied WebSocket. `rewriteWsOrigin: true` hides the browser origin
    from the backend and disables its origin check: leave it off.
-7. With a non-relative `base`, every proxy key starts with that base.
+7. The key matches the URL that the browser requests. With `base: "/app/"` it
+   starts with the base only when the front end calls `/app/api/...`.
 8. A proxied request is not transformed by Vite.
 
 The backend itself (routes, CORS for production) is the topic `hono`.
@@ -103,7 +105,7 @@ loosening below has been the cause of published advisories.
 | `server.allowedHosts` | `localhost`, `*.localhost`, IP addresses | List the exact names of a tunnel or proxy (`[".example.dev"]`). Never `true`: any web page can then read the source through DNS rebinding |
 | `server.cors` | localhost origins only | List origins. Never `true` |
 | `server.fs.strict` and `allow` | the workspace root | Add one folder at a time with `searchForWorkspaceRoot(process.cwd())` kept in the list |
-| `server.fs.deny` | `.env`, `.env.*`, key and certificate files, `.npmrc`, `.git` | Setting it replaces the list: copy the defaults in |
+| `server.fs.deny` | `.env`, `.env.*`, `*.{crt,pem,key,p12,pfx,cer,der}`, `.npmrc`, `.yarnrc.yml`, `**/.git/**` | Setting it replaces the list: copy the defaults in |
 
 Checked with Vite 8.4.5: `/.env` and `/.env.production` answer 403, and a
 request with `Host: evil.example.com` answers 403. The deny list does not
@@ -113,9 +115,9 @@ cover `public/`: everything there is served and copied as it is
 ## Hot module replacement
 
 1. React components get Fast Refresh from `@vitejs/plugin-react`. A file
-   that exports a component and something else (a constant, a hook)
-   cannot be refreshed alone; Vite reloads the page.
-2. A change inside an import cycle triggers a full reload.
+   that exports a component and something else (a hook, a function, an
+   object, a constant whose value changes) makes Vite reload the page.
+2. A change inside an import cycle can trigger a full reload.
    `vite --debug hmr` prints the cycle.
 3. Hand-written HMR code is for tools, not apps. Guard it with
    `if (import.meta.hot) { ... }` so production drops it.

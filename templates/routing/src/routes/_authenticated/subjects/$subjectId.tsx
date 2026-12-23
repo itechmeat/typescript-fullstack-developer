@@ -34,6 +34,9 @@ export const Route = createFileRoute("/_authenticated/subjects/$subjectId")({
   head: ({ loaderData }) => ({
     meta: [{ title: `${loaderData?.title ?? "Subject"} - Subjects app` }],
   }),
+  // The title belongs to the user: the router must not keep it after the page is left.
+  gcTime: 0,
+  preloadGcTime: 0,
   notFoundComponent: SubjectNotFound,
   component: SubjectPage,
 });

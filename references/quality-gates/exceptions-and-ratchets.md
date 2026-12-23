@@ -50,8 +50,9 @@ And the check itself keeps the list honest:
 - an entry without a reason is a configuration error;
 - a check refuses additions unless they come with all fields.
 
-`scripts/quality-gates/layer-check.ts` implements exactly this for its
-`allow` list. Build the same into any check that has exceptions.
+`scripts/quality-gates/layer-check.ts` does this for its `allow` list, but
+does not demand `owner` and `until`, nor a narrow pattern: write them.
+Build the same into any check that has exceptions.
 
 Adding an exception is a decision of the owner of the rule. An author
 whose change trips a gate does not add an entry to get past it; the
@@ -71,7 +72,7 @@ it becomes one of the dishonest ways above.
 | --- | --- | --- | --- |
 | A list of exceptions in a file next to the check | The default: known violations of a rule that is on, item by item | The fields of the table above; the check reports stale, expired and reasonless entries | Excusing a new violation to get a change through |
 | A folder-level lint override that turns one rule off | Only while that rule is being adopted: it is on as `error` at the top level, and the override names only the folders that had findings when it was measured | One rule per override; a comment above the rule naming the rule, the count of findings left, the date, the owner and the end condition ("remove a folder when it is clean"); the list of folders only shrinks | A rule that is not being adopted, a new folder, a whole tree, a second rule in the same block |
-| An inline ignore of an audit of this skill (`css-audit-ignore`, `component-audit-ignore`) | The audit cannot see a fact that makes this line right, and the fact holds as long as the line does | The rule id and a reason that states the fact, on the line or the line above; it covers that one line | A real violation, a backlog, a deadline |
+| An inline ignore of an audit of this skill (`css-audit-ignore`, `component-audit-ignore`) | The audit cannot see a fact that makes this line right, and the fact holds as long as the line does | The rule id and a reason that states the fact, on the line itself or alone on the line above; it covers that one line | A real violation, a backlog, a deadline |
 
 1. **The folder override is printed by a script.**
    `scripts/lint-format/rule-adoption.ts --rule <rule> --owner <name>`
@@ -106,7 +107,9 @@ A ratchet stores the current number and fails when a run measures more.
 - The stored value is a file in the repository, reviewed like code.
 
 `scripts/typescript/escape-hatch-scan.ts` with `--baseline` is a ratchet
-over the escapes. The same shape fits any count.
+over the escapes. Run it with `--update` after a count went down and commit the
+file, or the old allowance stays. `--update` never raises a number: that is an
+edit by hand. The same shape fits any count.
 
 A ratchet is the right tool when fixing everything at once is not
 possible and listing every instance is not practical. Where instances can
@@ -154,8 +157,8 @@ made.
 Some properties of the gates themselves are worth a test, because their
 failure is silent:
 
-- **Parity.** The script the hook runs and the script the pipeline runs
-  are the same commands. A test reads both definitions and compares.
+- **Parity.** Every tool the hook runs is also in the script the pipeline
+  runs, with the same configuration. A test reads both and compares.
 - **Nesting of tiers.** When there is a fast and a full set of checks,
   the full set contains the fast one. A test asserts it.
 - **Pinned patterns.** An exclude pattern that once fixed an incident is

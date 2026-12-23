@@ -1,6 +1,8 @@
 // Template: editor settings for VS Code and editors built on it.
 // Copy to `.vscode/settings.json`. Needs the extension `oxc.oxc-vscode`;
 // recommend it in `.vscode/extensions.json`: { "recommendations": ["oxc.oxc-vscode"] }
+// A "[typescript]" block in somebody's user settings wins over "editor.defaultFormatter" here:
+// then repeat the formatter in such a block in this file.
 // Reading: references/lint-format/formatter.md
 {
   "editor.defaultFormatter": "oxc.oxc-vscode",

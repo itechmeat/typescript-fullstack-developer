@@ -12,6 +12,6 @@
     }
   ],
   "doors": ["src/features/*"],
-  "aliases": {},
+  "aliases": { "#app/": "src/" },
   "allow": []
 }

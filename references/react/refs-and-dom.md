@@ -95,9 +95,9 @@ A function as `ref` runs with the node when it is attached. Since React
 
 ## Focus and scrolling
 
-1. Move focus in the event handler that caused the change, or in an
-   effect that runs when the element appears. Moving focus during render
-   is a side effect.
+1. Move focus in the event handler when the element is already there, and
+   in an effect when it is new: in the handler its ref is still `null`.
+   Moving focus during render is a side effect.
 2. When new content replaces the current one (a dialog opens, a step of
    a wizard changes, a route changes), focus its heading or first field.
    See [accessibility.md](accessibility.md).

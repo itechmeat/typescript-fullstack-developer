@@ -19,6 +19,14 @@ export function describe(state: ConnectivityState): {
   readonly kind: string;
   readonly text: string;
 } {
+  if (state.storage === "failed")
+    return { kind: "no-storage", text: "Changes cannot be saved on this device." };
+  if (state.storage === "blocked")
+    return { kind: "no-storage", text: "Close the other tabs of this app to save changes." };
+  if (state.storage === "closed")
+    return { kind: "no-storage", text: "Reload this page to save changes." };
+  if (!state.known)
+    return state.online ? { kind: "unknown", text: "" } : { kind: "offline", text: "Offline." };
   if (state.rejected > 0)
     return {
       kind: "rejected",

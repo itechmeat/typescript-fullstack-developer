@@ -30,6 +30,8 @@ export interface DatabaseHandle {
 
 // SUBJECT: the values a project may tune. Every one has its reason.
 const BUSY_TIMEOUT_MS = 5000;
+// The same number: SQL text is constant, never built.
+const BUSY_TIMEOUT = "PRAGMA busy_timeout = 5000";
 const PRAGMAS = [
   // Safe from corruption in WAL mode; a power loss may drop the last commits.
   "PRAGMA synchronous = NORMAL",
@@ -39,6 +41,9 @@ const PRAGMAS = [
   "PRAGMA optimize = 0x10002",
 ] as const;
 
+const isBusy = (error: unknown): boolean =>
+  error instanceof SQLiteError && error.code === "SQLITE_BUSY";
+
 /**
  * Sets the wait for a lock, then WAL: readers do not block the writer and the
  * writer does not block readers. The first change of a file to WAL ignores
@@ -47,15 +52,14 @@ const PRAGMAS = [
  * the same time is over. Later starts find the mode in the file.
  */
 export function enterWal(client: Database): void {
-  client.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  client.run(BUSY_TIMEOUT);
   const end = performance.now() + BUSY_TIMEOUT_MS;
   for (;;) {
     try {
       client.run("PRAGMA journal_mode = WAL");
       return;
     } catch (error) {
-      const busy = error instanceof SQLiteError && error.code === "SQLITE_BUSY";
-      if (!busy || performance.now() > end) throw error;
+      if (!isBusy(error) || performance.now() > end) throw error;
       Bun.sleepSync(20);
     }
   }
@@ -80,8 +84,14 @@ export function openDatabase(path: string): DatabaseHandle {
     db,
     client,
     close: () => {
-      client.run("PRAGMA optimize");
-      client.close();
+      try {
+        client.run("PRAGMA optimize");
+      } catch (error) {
+        // Only advice for the planner: another writer is no reason to stay open.
+        if (!isBusy(error)) throw error;
+      } finally {
+        client.close();
+      }
     },
   };
 }

@@ -29,13 +29,17 @@ export interface CounterFile {
   readonly path: string;
 }
 
-/** A counter kept in a file, so that it survives a restart of the process. */
+/** A counter kept in a file, so that it survives a restart of the process. One caller at a time. */
 export function openCounterFile(dir: string): CounterFile {
   const path = join(dir, "counter.txt");
   return {
     path,
     async next() {
-      const text = await readFile(path, "utf8").catch(() => "0");
+      const text = await readFile(path, "utf8").catch((error: unknown) => {
+        // Only a missing file is an empty counter; another error must not reset it.
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") return "0";
+        throw error;
+      });
       const value = Number(text) + 1;
       await writeFile(path, String(value));
       return value;

@@ -94,7 +94,9 @@ The writer. The use case that changes the fact knows it changed.
   (`useCreateSubject` in the template). A component that shows the list does
   nothing.
 - On the server the same module that writes the row removes the entry, after
-  the commit. Before the commit another request can put the old value back.
+  the commit. Before the commit another request can put the old value back. A
+  request that read before the commit can still do so after it, so the entry also
+  gets a time limit.
 - Another slice that caches facts it does not own cannot be told by everybody.
   It takes a time limit that the product accepts, or listens to an event of the
   owner.

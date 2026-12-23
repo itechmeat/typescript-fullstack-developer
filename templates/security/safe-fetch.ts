@@ -1,6 +1,6 @@
 /**
- * Template: a request to an address that came from outside (a webhook, a
- * link preview, an import by URL). Place it at `src/safe-fetch.ts`.
+ * Template: a GET request to an address that came from outside (a link
+ * preview, an avatar, an import by URL). Place it at `src/safe-fetch.ts`.
  *
  * A server stands inside the network. An address chosen by a stranger can
  * name the server itself, a database next to it or the metadata service of
@@ -10,8 +10,8 @@
  *   2. resolves the name once and refuses it when any address is not public;
  *   3. connects to an address it has checked, so that a second answer of the
  *      name server cannot lead elsewhere, and takes the next one when it
- *      cannot be reached. That is safe for a GET; a request that changes
- *      something can have arrived before the failure;
+ *      cannot be reached in its share of the time. That is safe for a GET; a
+ *      request that changes something can have arrived before the failure;
  *   4. does the same for every redirect, the list of allowed hosts included;
  *   5. stops after a time, the lookup of the name included, and after a number of bytes.
  *
@@ -71,7 +71,7 @@ export interface Network {
   readonly connect: (url: URL, address: string, signal: AbortSignal) => Promise<Response>;
 }
 
-const network: Network = {
+export const network: Network = {
   resolve: async (host) => (await lookup(host, { all: true })).map(({ address }) => address),
   connect: (url, address, signal) => {
     const pinned = new URL(url);
@@ -129,27 +129,40 @@ async function checkedAddresses(
 ): Promise<readonly string[]> {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = isIP(host) === 0 ? await inTime(resolve(host), signal) : [host];
-  // One private address among public ones is enough to refuse the name.
+  // One private address among public ones is enough to refuse the name. On a network with DNS64
+  // that refuses every name with only IPv4 (64:ff9b::/96): use a resolver without DNS64 there.
   if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
     throw new RefusedAddress("not a public address");
   }
   return addresses;
 }
 
-/** The next address when one cannot be reached: a server without IPv6 gets IPv6 addresses too. */
+/**
+ * The next address when one cannot be reached: a server without IPv6 gets IPv6 addresses too.
+ * One that stays silent has only its share of the time left until `end`, so the next is still asked.
+ */
 async function connectToOne(
   url: URL,
   addresses: readonly string[],
   connect: Network["connect"],
   signal: AbortSignal,
+  end: number,
 ): Promise<Response> {
   let failure: unknown;
-  for (const address of addresses) {
+  for (const [index, address] of addresses.entries()) {
+    const share = new AbortController();
+    const wait = (end - performance.now()) / (addresses.length - index);
+    // Cleared when the headers are there: the body has the rest of the time.
+    const timer = setTimeout(() => {
+      share.abort(new DOMException("the address did not answer", "TimeoutError"));
+    }, wait);
     try {
-      return await connect(url, address, signal);
+      return await connect(url, address, AbortSignal.any([signal, share.signal]));
     } catch (error) {
       failure = error;
       if (signal.aborted) break;
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw failure;
@@ -163,7 +176,8 @@ async function readUpTo(response: Response, limit: number): Promise<Uint8Array> 
     for await (const chunk of body) {
       size += chunk.byteLength;
       // Leaving the loop cancels the rest of the body.
-      if (size > limit) throw new RefusedAddress("the answer is too large");
+      // Written so that a limit that is no number refuses.
+      if (!(size <= limit)) throw new RefusedAddress("the answer is too large");
       chunks.push(chunk);
     }
   }
@@ -184,11 +198,12 @@ export async function safeFetch(
   { resolve, connect }: Network = network,
 ): Promise<Answer> {
   const signal = AbortSignal.timeout(limits.milliseconds);
+  const end = performance.now() + limits.milliseconds;
   let url = parse(text);
   for (let hop = 0; hop <= limits.redirects; hop += 1) {
     if (limits.hosts?.includes(url.hostname) === false) throw new RefusedAddress("not a partner");
     const addresses = await checkedAddresses(url, resolve, signal);
-    const response = await connectToOne(url, addresses, connect, signal);
+    const response = await connectToOne(url, addresses, connect, signal, end);
     const target = response.headers.get("location");
     if (response.status < 300 || response.status > 399 || target === null) {
       return {

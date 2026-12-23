@@ -7,7 +7,8 @@
  * - The first argument is the name of the event, a constant. What varies goes
  *   into the fields. A sentence with values in it cannot be counted.
  * - The thrown value is the last argument, so `catch (error)` needs no cast.
- * - Every line passes `toLogFields`: secrets are removed for every caller.
+ * - Every line passes the redaction, the name of the event too: secrets are
+ *   removed for every caller.
  * - `child()` binds fields such as the request id. A bound field wins over a
  *   field of the call, so no caller can change the id of its line.
  *
@@ -21,7 +22,7 @@
  */
 import pino from "pino";
 
-import { type LogRecord, toLogFields, toLogValue } from "./redact.ts";
+import { type LogRecord, redactText, toLogFields, toLogValue } from "./redact.ts";
 
 export const LOG_LEVELS = ["debug", "info", "warn", "error", "fatal"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -74,7 +75,7 @@ function logOver(sink: Sink, bound: LogRecord): Log {
   const write =
     (level: LogLevel): WriteFailure =>
     (event, fields = {}, thrown) =>
-      sink(level, event, {
+      sink(level, redactText(event), {
         ...aside(toLogFields(fields)),
         ...bound,
         ...(thrown === undefined ? {} : { err: toLogValue(thrown) }),
@@ -101,6 +102,13 @@ export interface LoggerOptions {
   readonly destination?: { readonly write: (line: string) => void };
 }
 
+function standardOutput() {
+  const stream = pino.destination({ dest: 1, sync: true });
+  // A full disk or a reader that is gone costs lines. Without a handler it would end the process.
+  stream.on("error", () => {});
+  return stream;
+}
+
 export function createLogger(options: LoggerOptions): Log {
   const { service, release, environment, level = "info", correlation, destination } = options;
   const settings: pino.LoggerOptions = {
@@ -112,7 +120,7 @@ export function createLogger(options: LoggerOptions): Log {
     // The error is plain data already. The default of Pino would rename its type to "Object".
     serializers: { err: (error: unknown) => error },
   };
-  const output = destination === undefined ? pino(settings) : pino(settings, destination);
+  const output = pino(settings, destination ?? standardOutput());
   const same = { service, release, environment };
   return logOver((lineLevel, event, line) => {
     if (!output.isLevelEnabled(lineLevel)) return;

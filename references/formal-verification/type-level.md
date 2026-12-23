@@ -101,7 +101,7 @@ member is added:
 
 ```ts
 function assertNever(value: never): never {
-  throw new Error(`unexpected value: ${JSON.stringify(value)}`);
+  throw new Error(`unexpected value: ${typeof value === "object" ? "an object" : String(value)}`);
 }
 
 switch (request.state) {
@@ -157,7 +157,9 @@ loadUser(orderId);
 
 When the guarantee is lost, the line compiles, and the unused
 `@ts-expect-error` becomes the compile error. Give every marker a reason
-after it. Never use `@ts-ignore`: it stays silent when the error goes away.
+after it. Any error satisfies the marker, a misspelt name too: remove it once
+and read the message. Never use `@ts-ignore`: it stays silent when the error
+goes away.
 
 ## What the types do not prove
 
@@ -177,4 +179,5 @@ Each of these in a change needs a recorded decision:
 - a union widened to `string`, or a brand removed from a signature;
 - a parser replaced by a cast.
 
-`scripts/formal-verification/weakening-scan.ts` lists the first three.
+`scripts/formal-verification/weakening-scan.ts` lists the first three,
+in new files and tests too.

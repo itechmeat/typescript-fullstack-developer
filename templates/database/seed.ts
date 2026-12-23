@@ -5,6 +5,8 @@
  *
  * - Runs on a migrated, empty database and refuses any other: it never
  *   deletes data, so it cannot wipe a database that was named by mistake.
+ * - It is one transaction: a generator that breaks a constraint leaves the
+ *   database empty for the next try.
  * - The same seed number gives the same rows on every machine, so a bug
  *   seen on seeded data can be reproduced.
  * - drizzle-seed 0.3.1 knows the column types, the foreign keys and the
@@ -41,43 +43,51 @@ export async function seedDevelopmentData(handle: DatabaseHandle): Promise<void>
   // drizzle-seed 0.3.1 does not accept a database typed with a schema; this
   // instance without one shares the connection of the handle.
   const db = drizzle({ client: handle.client });
-  await seed(db, { accounts, invoices, invoiceLines }, { seed: SEED }).refine((f) => ({
-    accounts: {
-      count: 5,
-      columns: {
-        id: f.uuid(),
-        email: f.email(),
-        createdAt: f.date({ minDate: "2025-01-01", maxDate: "2025-12-31" }),
+  handle.client.run("BEGIN IMMEDIATE");
+  try {
+    await seed(db, { accounts, invoices, invoiceLines }, { seed: SEED }).refine((f) => ({
+      accounts: {
+        count: 5,
+        columns: {
+          id: f.uuid(),
+          email: f.email(),
+          createdAt: f.date({ minDate: "2025-01-01", maxDate: "2025-12-31" }),
+        },
+        with: { invoices: 4 },
       },
-      with: { invoices: 4 },
-    },
-    invoices: {
-      columns: {
-        id: f.uuid(),
-        number: f.valuesFromArray({
-          values: Array.from({ length: 20 }, (_, i) => `INV-${String(i + 1).padStart(4, "0")}`),
-          isUnique: true,
-        }),
-        status: f.valuesFromArray({ values: [...INVOICE_STATUSES] }),
-        amountMinor: f.int({ minValue: 0, maxValue: 500_000 }),
-        currency: f.valuesFromArray({ values: ["EUR", "USD"] }),
-        dueOn: f.date({ minDate: "2026-01-01", maxDate: "2026-12-31" }),
-        version: f.default({ defaultValue: 1 }),
-        createdAt: f.date({ minDate: "2026-01-01", maxDate: "2026-06-30" }),
-        updatedAt: f.date({ minDate: "2026-07-01", maxDate: "2026-07-31" }),
+      invoices: {
+        columns: {
+          id: f.uuid(),
+          number: f.valuesFromArray({
+            values: Array.from({ length: 20 }, (_, i) => `INV-${String(i + 1).padStart(4, "0")}`),
+            isUnique: true,
+          }),
+          status: f.valuesFromArray({ values: [...INVOICE_STATUSES] }),
+          amountMinor: f.int({ minValue: 0, maxValue: 500_000 }),
+          currency: f.valuesFromArray({ values: ["EUR", "USD"] }),
+          dueOn: f.date({ minDate: "2026-01-01", maxDate: "2026-12-31" }),
+          version: f.default({ defaultValue: 1 }),
+          createdAt: f.date({ minDate: "2026-01-01", maxDate: "2026-06-30" }),
+          updatedAt: f.date({ minDate: "2026-07-01", maxDate: "2026-07-31" }),
+        },
+        with: { invoiceLines: 3 },
       },
-      with: { invoiceLines: 3 },
-    },
-    invoiceLines: {
-      columns: {
-        id: f.uuid(),
-        position: f.int({ minValue: 1, maxValue: 1_000_000, isUnique: true }),
-        description: f.loremIpsum({ sentencesCount: 1 }),
-        quantity: f.int({ minValue: 1, maxValue: 20 }),
-        unitPriceMinor: f.int({ minValue: 0, maxValue: 50_000 }),
+      invoiceLines: {
+        columns: {
+          id: f.uuid(),
+          position: f.int({ minValue: 1, maxValue: 1_000_000, isUnique: true }),
+          description: f.loremIpsum({ sentencesCount: 1 }),
+          quantity: f.int({ minValue: 1, maxValue: 20 }),
+          unitPriceMinor: f.int({ minValue: 0, maxValue: 50_000 }),
+        },
       },
-    },
-  }));
+    }));
+    handle.client.run("COMMIT");
+  } catch (error) {
+    // SQLite ends the transaction by itself on some errors. A second ROLLBACK would hide the first error.
+    if (handle.client.inTransaction) handle.client.run("ROLLBACK");
+    throw error;
+  }
 }
 
 if (import.meta.main) {

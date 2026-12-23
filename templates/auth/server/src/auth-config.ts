@@ -12,7 +12,7 @@
  * SUBJECT: `PASSKEY_RP_ID` and the extra origins, when the front end is not
  * on the origin of the API.
  * Reading: references/auth/secrets-and-logging.md
- * Checked against better-auth 1.7.31 and Zod 4.6.7.
+ * Checked against better-auth 1.7.32 and Zod 4.6.7.
  */
 import * as z from "zod";
 
@@ -29,6 +29,8 @@ const Origin = z
   .refine((url) => url.pathname === "/" && url.search === "" && url.hash === "", {
     error: "must be an origin, without a path",
   })
+  // The library reads `https://*` as a pattern: every site would be trusted.
+  .refine((url) => !url.hostname.includes("*"), { error: "must be one origin, without a wildcard" })
   .transform((url) => url.origin);
 
 const Origins = z
@@ -62,13 +64,16 @@ const Schema = z
     /** Other origins whose pages may call the API with the cookie. Usually empty. */
     AUTH_TRUSTED_ORIGINS: Origins,
     /** The domain passkeys are bound to. Changing it later makes every passkey useless. */
-    PASSKEY_RP_ID: z.string().min(1).optional(),
+    PASSKEY_RP_ID: z
+      .string()
+      .regex(/^[a-z0-9.-]*$/, { error: "must be a domain, without scheme and port" })
+      .default(""),
   })
   .transform((env) => ({
     origin: env.AUTH_URL,
     secrets: env.AUTH_SECRETS,
     trustedOrigins: env.AUTH_TRUSTED_ORIGINS,
-    passkeyRpId: env.PASSKEY_RP_ID ?? new URL(env.AUTH_URL).hostname,
+    passkeyRpId: env.PASSKEY_RP_ID || new URL(env.AUTH_URL).hostname,
     secureCookies: env.AUTH_URL.startsWith("https:"),
   }));
 

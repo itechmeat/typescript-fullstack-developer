@@ -23,13 +23,13 @@ does not run. Facts checked on Hono 5.0.5 with TypeScript 7.1.2.
 `c.status()` to set response headers and the status before returning.
 
 1. **Name the status in `c.json(value, status)`.** Without it the type
-   says 200, and the RPC client cannot tell success from failure.
+   allows every status, and the RPC client cannot tell success from failure.
 2. **`c.json()` throws on a value that is not JSON** (new in 5):
    `undefined`, a function, a symbol. The client gets a 500. Return
    `c.body(null, 204)` for an empty answer.
 3. `c.req.raw` is the Web `Request`. `c.req.raw.signal` fires when a client
-   on a real server disconnects (checked on Bun); under `app.request()` it
-   never fires.
+   on a real server disconnects (checked on Bun); under `app.request()` only
+   when the test passes a `signal`.
 
 ## Typed variables
 
@@ -95,9 +95,10 @@ export const requireUser = (options: AuthOptions) =>
 2. **A middleware runs only for routes registered after it** (checked: a
    route added before `app.use(mw)` does not get `mw`). Register global
    middleware first.
-3. **`app.use("/api/*", mw)` also runs for `/api` itself** in Hono 5
-   (checked).
-4. Middleware of a route module runs only for that module's routes.
+3. **`app.use("/api/*", mw)` also runs for `/api` itself**
+   (run on late 4.x releases and 5.0.5).
+4. `use()` of a route module covers its mount prefix, not only its own routes:
+   see [app-structure.md](app-structure.md).
 5. `except(path, mw)` from `hono/combine` skips a middleware for a path
    (checked: `except("/api/public/*", auth)`); `some()` runs the first
    middleware that passes, `every()` runs all of them.
@@ -112,8 +113,8 @@ export const requireUser = (options: AuthOptions) =>
 | 2 | `methodNotAllowed({ app })` | It turns the final 404 of everything below it into a 405 |
 | 3 | `secureHeaders()` | Adds headers after the handler, to every response, errors included |
 | 4 | `cors(...)` on `/api/*` | Answers preflight `OPTIONS` before auth refuses it (checked: auth before CORS turns the preflight into 401) |
-| 5 | `bodyLimit(...)` on `/api/*` | Refuses a large body before anything reads it |
-| 6 | `deadline(...)` on `/api/*` | The time budget covers auth, validation and the handler |
+| 5 | `deadline(...)` on `/api/*` | The time budget covers a slow body, auth, validation and the handler |
+| 6 | `bodyLimit(...)` on `/api/*` | Refuses a large body before anything else reads it. It reads a chunked body to its end itself, so the budget starts above it (checked) |
 | 7 | Route modules | Each route lists auth first, then validators, then the handler |
 
 The request event of the topic `observability` goes between the first two:
@@ -137,7 +138,7 @@ Each is imported from its own subpath of `hono`.
 | `hono/timeout` | 504 after a time; does not stop the handler, see [serving-on-bun.md](serving-on-bun.md) |
 | `hono/method-not-allowed` | 405 with `Allow`, see [errors.md](errors.md) |
 | `hono/trailing-slash` | Redirects `/a/` to `/a` (or back) when the route is not found |
-| `hono/etag`, `hono/compress`, `hono/cache` | Conditional responses, compression, cache headers |
+| `hono/etag`, `hono/compress`, `hono/cache` | Conditional responses, compression, responses stored in the Cache API (`hono/cache` does nothing on Bun, which has no `caches`: set `Cache-Control` with `c.header()`) |
 | `hono/context-storage` | `getContext()` anywhere inside the request (AsyncLocalStorage; works on Bun, checked) |
 | `hono/combine` | `some`, `every`, `except` |
 

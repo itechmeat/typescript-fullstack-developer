@@ -7,21 +7,38 @@
  *   F3  A body passes exactly up to the limit.
  *   F4  A name server that stays silent does not hold the request.
  *   F5  With a list of hosts no other host is looked up or asked, at any hop.
- *   F6  An address that cannot be reached is not the end while another is left.
+ *   F6  An address that cannot be reached, or stays silent, is not the end
+ *       while another is left.
+ *   F7  The request itself goes to the address, with the name in the
+ *       certificate check and the host header, and follows no redirect.
+ *   F8  A chain of redirects passes exactly up to the limit.
  *
  * The seeded faults that these laws catch: checking only the first address of
  * a name, checking only the first hop, and connecting by the name.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import * as fc from "fast-check";
 
-import { isPublicAddress, RefusedAddress, safeFetch } from "./safe-fetch.ts";
+import { isPublicAddress, network, RefusedAddress, safeFetch } from "./safe-fetch.ts";
 import type { Network } from "./safe-fetch.ts";
 
 const LIMITS = { bytes: 1000, milliseconds: 1000, redirects: 5 };
 const PUBLIC = "93.184.215.14";
+
+/** One address of each small range that is not public. */
+const RESERVED = [
+  "192.0.0.1",
+  "192.0.2.1",
+  "192.88.99.1",
+  "198.18.0.1",
+  "198.51.100.1",
+  "203.0.113.1",
+  "2001::1",
+  "2001:db8::1",
+  "3fff::1",
+];
 
 const byte = fc.integer({ min: 0, max: 255 });
 const v4 = (...head: readonly number[]): fc.Arbitrary<string> =>
@@ -38,6 +55,7 @@ const inside = fc.oneof(
   fc.integer({ min: 64, max: 127 }).chain((second) => v4(100, second)),
   fc.integer({ min: 224, max: 255 }).chain((first) => v4(first)),
   fc.constantFrom("::1", "::", "fe80::1", "fd00::1", "ff02::1", "64:ff9b::a00:1", "2002:7f00:1::"),
+  fc.constantFrom(...RESERVED),
   v4(127).map((address) => `::ffff:${address}`),
 );
 
@@ -119,6 +137,10 @@ describe("safeFetch", () => {
         expect(result instanceof RefusedAddress).toBe(size > LIMITS.bytes);
       }),
     );
+    // Number() of a variable that is not set.
+    const { net } = fake(new Map(), [new Response("x")]);
+    const unset = safeFetch("https://a.example/", { ...LIMITS, bytes: Number.NaN }, net);
+    expect(await outcome(unset)).toBeInstanceOf(RefusedAddress);
   });
 
   test("F5: a partner cannot send the request to another public host", async () => {
@@ -155,6 +177,49 @@ describe("safeFetch", () => {
     expect(connected).toEqual(all);
   });
 
+  test("F6: a silent address leaves time for the next one", async () => {
+    const { net } = fake(new Map([["a.example", ["1.1.1.1", PUBLIC]]]), []);
+    const connect: Network["connect"] = (url, address, signal) => {
+      if (address === PUBLIC) return net.connect(url, address, signal);
+      const { promise, reject } = Promise.withResolvers<never>();
+      signal.addEventListener("abort", () => {
+        reject(signal.reason);
+      });
+      return promise;
+    };
+    const limits = { ...LIMITS, milliseconds: 200 };
+    const answer = await safeFetch("https://a.example/", limits, { ...net, connect });
+    expect(answer.status).toBe(200);
+  });
+
+  test("F7: the request goes to the address and is checked against the name", async () => {
+    const asked = spyOn(globalThis, "fetch").mockResolvedValue(new Response("end"));
+    try {
+      const { signal } = new AbortController();
+      await network.connect(new URL("https://a.example/x"), PUBLIC, signal);
+      expect(asked.mock.calls[0]?.[0]).toEqual(new URL(`https://${PUBLIC}/x`));
+      expect(asked.mock.calls[0]?.[1]).toMatchObject({
+        headers: { host: "a.example" },
+        tls: { serverName: "a.example" },
+        redirect: "manual",
+        signal,
+      });
+    } finally {
+      asked.mockRestore();
+    }
+  });
+
+  test("F8: a chain of redirects passes exactly up to the limit", async () => {
+    for (const hops of [LIMITS.redirects, LIMITS.redirects + 1]) {
+      const { net } = fake(
+        new Map(),
+        Array.from({ length: hops }, () => redirect("/next")),
+      );
+      const result = await outcome(safeFetch("https://a.example/", LIMITS, net));
+      expect(result instanceof RefusedAddress).toBe(hops > LIMITS.redirects);
+    }
+  });
+
   test("F4: a silent name server ends with the time limit", async () => {
     const { net, connected } = fake(new Map(), []);
     const silent = { ...net, resolve: () => Promise.withResolvers<string[]>().promise };
@@ -182,7 +247,8 @@ describe("safeFetch", () => {
     }
   });
 
-  test("public addresses are public", () => {
+  test("public addresses are public, reserved ones are not", () => {
+    expect(RESERVED.filter(isPublicAddress)).toEqual([]);
     expect(["1.1.1.1", PUBLIC, "2606:4700::1111"].map(isPublicAddress)).toEqual([true, true, true]);
   });
 });

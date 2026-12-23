@@ -33,6 +33,15 @@ test("opening one item closes the open one", async () => {
   await screen.getByText("Is parking included?").click();
   await expect.poll(() => second.open).toBe(true);
   expect(first.open).toBe(false);
+  const content = screen.getByText("One space in the garage.").element();
+  await expect
+    .poll(() => second.getBoundingClientRect().bottom - content.getBoundingClientRect().bottom)
+    .toBeGreaterThanOrEqual(0);
+
+  // A changed default does not close what the reader opened.
+  await screen.rerender(<Accordion items={items} defaultOpenId="parking" />);
+  await screen.rerender(<Accordion items={items} defaultOpenId="visit" />);
+  expect(second.open).toBe(true);
 });
 
 test("the keyboard opens an item", async () => {

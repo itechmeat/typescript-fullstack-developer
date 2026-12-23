@@ -75,6 +75,6 @@ param and local state.
 1. `params.subjectId!` or `as string`: with `Route.useParams()` the type is
    `string` already. A cast means the wrong `from`.
 2. `Number(params.id)` in the component, with `NaN` sent to the API.
-3. ``to={`/subjects/${id}`}``: not checked and not encoded.
+3. `to={"/subjects/" + id}`: not checked and not encoded.
 4. An Effect that resets state when the param changes, in place of
    `remountDeps`.

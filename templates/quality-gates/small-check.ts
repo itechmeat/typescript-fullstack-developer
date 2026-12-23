@@ -7,11 +7,12 @@
  *
  *   bun scripts/check-packages.ts
  *
- * It cannot pass empty: no package found, or a manifest that cannot be read,
- * is a problem like any other. Exit code 0: no problem. 1: problems.
+ * It cannot pass empty: no package found, a workspace entry that matches no
+ * folder, or a manifest that cannot be read, is a problem like any other.
+ * Exit code 0: no problem. 1: problems.
  */
 import { statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -20,7 +21,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const REQUIRED = ["typecheck", "test"];
 function problemsOf(manifest: Record<string, unknown>): string[] {
   const scripts = isRecord(manifest["scripts"]) ? manifest["scripts"] : {};
-  return REQUIRED.filter((name) => typeof scripts[name] !== "string").map(
+  // Bun takes an empty script for a missing one.
+  return REQUIRED.filter((name) => typeof scripts[name] !== "string" || scripts[name] === "").map(
     (name) => `has no "${name}" script`,
   );
 }
@@ -32,16 +34,34 @@ async function manifestOf(folder: string): Promise<Record<string, unknown>> {
   return value;
 }
 
-const { workspaces } = await manifestOf(".");
+const problems: string[] = [];
+const { workspaces } = await manifestOf(".").catch((error: unknown) => {
+  console.error(`package.json: cannot be read (${String(error)})`);
+  process.exit(1);
+});
 const declared = isRecord(workspaces) ? workspaces["packages"] : workspaces;
-const patterns = Array.isArray(declared) ? declared.map(String) : [];
-// A folder without a manifest is found as well, and is a problem below.
-const found = patterns.flatMap((pattern) => [
-  ...new Bun.Glob(pattern).scanSync({ cwd: root, onlyFiles: false }),
-]);
-const folders = [...new Set(found)].filter((name) => statSync(join(root, name)).isDirectory());
+const patterns = (Array.isArray(declared) ? declared.map(String) : []).map((pattern) =>
+  pattern.replace(/^(!?)\.\//, "$1").replace(/\/+$/, ""),
+);
+const excluded = patterns.filter((pattern) => pattern.startsWith("!"));
+const found = new Set<string>();
+for (const pattern of patterns.filter((entry) => !entry.startsWith("!"))) {
+  // `**` finds the packages at every depth; elsewhere a folder without a manifest is a problem below.
+  const deep = pattern.includes("**");
+  const scan = new Bun.Glob(deep ? `${pattern}/package.json` : pattern);
+  const folders = [...scan.scanSync({ cwd: root, onlyFiles: false })]
+    .map((name) => (deep ? dirname(name) : name))
+    .filter((name) => !name.split("/").includes("node_modules"))
+    .filter((name) => statSync(join(root, name), { throwIfNoEntry: false })?.isFile() !== true);
+  if (folders.length === 0)
+    problems.push(`package.json: the workspace ${pattern} matches no folder`);
+  for (const folder of folders) found.add(folder);
+}
+const folders = [...found].filter(
+  (name) => !excluded.some((pattern) => new Bun.Glob(pattern.slice(1)).match(name)),
+);
+if (folders.length === 0) problems.push("package.json: its workspaces match no folder");
 
-const problems = folders.length === 0 ? ["package.json: its workspaces match no folder"] : [];
 for (const folder of folders.toSorted()) {
   try {
     const missing = problemsOf(await manifestOf(folder));

@@ -46,4 +46,11 @@ describe("parseModelOutput", () => {
     expect(result.feedback).toContain("reasons");
     expect(result.feedback).toContain("extra");
   });
+
+  test("the feedback on a large wrong answer stays short", () => {
+    const result = parseModelOutput(Answer, JSON.stringify({ ["x".repeat(50_000)]: 1 }));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.feedback.length).toBeLessThan(2100);
+  });
 });

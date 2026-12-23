@@ -140,6 +140,11 @@ rule, wherever a statement can be checked by a program.
    whatever comments and strings surround the code, a check never passes
    on an empty input, a digest does not depend on the order of the files.
    Example tests only for what is left: the named cases of the contract.
+   The examples do not come only from the author of the script: an agent that knows
+   the contract and has not seen the code writes violations and correct code, and
+   what disagrees becomes a law.
+   A changed scanner is also run over a few open projects of other people, which are only
+   read, never installed or run. A finding on correct code is a fault of the scanner.
 3. **Every check is shown to fail.** A script that reports findings is
    run on an input with a seeded violation and must report it, and on a
    clean input and must not. A script that guards against an empty pass is
@@ -154,6 +159,9 @@ rule, wherever a statement can be checked by a program.
    compiler, a runtime or a tool does is run against the installed newest
    version before it is written. What could not be run is left out or
    marked as read from the documentation and not run.
+   A fact that was corrected is searched in the whole repository by its key words,
+   `evals/` and the headers of templates included, in the same change: the same
+   advice usually stands in more than one place.
 6. **The laws of the scripts live in `tests/`.** A new scanner or check
    adds its law there, and the law is shown to fail against a seeded fault
    in a copy of the script. `CONTRIBUTING.md` has the commands.

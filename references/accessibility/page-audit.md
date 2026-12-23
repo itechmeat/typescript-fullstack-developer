@@ -2,7 +2,7 @@
 
 Read this when asked to audit a page or an app, when a finding of the audit
 script is unclear, or before saying that a feature is accessible. The script
-was run with Playwright 1.66.1 on 25 small pages, each with one seeded
+was run with Playwright 1.66.1 on 43 small pages, each with one seeded
 fault or one trap for false alarms, and on the templates of the topics
 `css`, `react`, `routing` and `shadcn-base-ui`.
 
@@ -28,7 +28,7 @@ bun <skill>/scripts/accessibility/page-audit.ts http://127.0.0.1:5173/ http://12
 2. **Pages behind a sign-in:** save a storage state with Playwright after a
    sign-in and pass it with `--state`. The file holds a live session: keep it
    out of Git and delete it. When the session has ended, the page leads to the
-   sign-in page; the script stops there instead of auditing the wrong page. An
+   sign-in page; the script stops there, also when that happens during the audit. An
    app that shows the sign-in form under the same address needs a `--ready`
    that only the real page has.
 3. **`--ready`** names an element of the finished page (default `h1`). A
@@ -52,20 +52,25 @@ browser tests. Exit code 1 fails the job.
 | `wrong ring` | The window looks the same with and without the focus | `outline: none`, or a ring cut off by `overflow: hidden`. The base ring of the topic `css` |
 | `wrong obscured` | The element with the focus is covered or outside the window | A sticky header: `scroll-padding-block-start`. A skip link that does not come into view on focus. A closed menu that is only moved out of view: `hidden` or `inert` |
 | `wrong trap` | Tab stays on one element, or goes round outside a dialog | A key handler that catches Tab. An editor that uses Tab needs a way out, written next to it |
-| `wrong keyboard` | Tab reaches nothing | Everything is a `div` |
-| `wrong reflow` | The page scrolls sideways at 320 px | A fixed width, a long word, a table without a wrapper, a turned pseudo-element. The line names the innermost element |
+| `wrong keyboard` | Tab reaches nothing, and something looks operable | Everything is a `div` |
+| `wrong reflow` | The page, or the scroller around its content, scrolls sideways at 320 px | A fixed width, a long word, a table without a wrapper, a turned pseudo-element. The line names the innermost element |
+| `look frame` | axe cannot look into a frame of another origin | Audit the address of the frame on its own |
 | `look undecided` | axe could not decide | Measure it by hand |
 | `look advice` | Good practice, not WCAG: order of headings, landmarks | Repair it unless there is a reason |
 | `look pointer` | Looks clickable and Tab does not reach it | A `div` with a handler: make it a button. Only a cursor: remove the cursor |
-| `look trap` | Tab stays on the only stop of a dialog | Right for a dialog with one button. Otherwise a control in it cannot be reached |
+| `look trap` | Tab stays on the only control of a dialog | Right for a dialog with one button |
+| `look ring` | The control keeps changing by itself, or a text field shows its focus by the text cursor alone | Look at its focus by hand. Give the field a ring: the cursor alone is easy to miss |
+| `look keyboard` | Tab reaches nothing, and nothing looks operable | Right for a page with only text |
+| `look reflow` | Content outside a window of 320 px, on a page that cannot scroll there | Text or a control that is cut off. Decoration is fine |
+| `look limit` | The walk of Tab stopped after 300 presses | What follows was not checked: do it by hand |
 | `look spacing` | Text is cut when the spacing grows | A fixed height: `min-block-size` |
 
 Where it can be wrong:
 
-1. An animation next to the control makes the two pictures differ, so a
-   missing ring is not seen.
-2. An element that opens something on focus differs as well.
-3. The ring is judged by "a pixel changes", not by 3:1. Contrast of the ring
+1. An element that opens something on focus looks different, so a missing ring
+   is not seen.
+2. `pointer`, `reflow` and `spacing` do not look into frames.
+3. The ring is judged by "something changes visibly", not by 3:1. Contrast of the ring
    is a check of the token (`references/css/accessibility.md`).
 
 ## What only a person can judge

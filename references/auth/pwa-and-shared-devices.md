@@ -72,7 +72,7 @@ would be wrong. The owner stays noted, and the next other user deletes again.
 1. **Send what waits.** Writes in the queue belong to this user. If they
    cannot be sent, say how many there are and let the user choose: keep them
    on this device until the next sign-in, or lose them
-   (`discardAllOf(db, user.id)` of the topic `pwa`, after step 3).
+   (`discardAllOf(await connectivity.db, user.id)` of the topic `pwa`, after step 3).
 2. **End the push subscription**, while the session can still prove whose
    it is.
 3. **End the session on the server.** Without the answer that it has ended,
@@ -125,7 +125,7 @@ it would throw away the work of somebody who was offline for a week.
    missing right, or 404, is shown to the user and not repeated, and the next
    entries are sent. `other_user` stops the queue and keeps the entry.
 6. **In the end:** entries of a user who does not come back are deleted after
-   30 days, when another user opens the application. Until then they are on the
+   30 days by the clock of the device, when another user opens the application. Until then they are on the
    device, and somebody with its developer tools can read them. Where that is not
    acceptable, delete them at the change of the user and say so when a write is
    saved offline.
@@ -149,8 +149,9 @@ storage of the origin; the topic `pwa` says how far to trust it. Do not send
 subdomains (read, MDN), so signing out of one application signs the user out
 of the others.
 
-It does not replace the registered deletions: it knows nothing about the
-queue that should be sent first.
+It does not replace the registered deletions. It also deletes the queue, with the
+unsent writes of every user of this browser (checked): do not send it in an
+application that keeps a queue.
 
 ## Tests
 

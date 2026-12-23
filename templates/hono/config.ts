@@ -24,20 +24,25 @@ const list = z.string().transform((value) =>
 /** A decimal integer written as text. Not z.coerce: it reads "" as 0 and "0x10" as 16. */
 const intText = z.string().regex(z.regexes.integer).transform(Number).pipe(z.int());
 
+/** An Origin header has no path, so "https://app.example/" would never match one. */
+const origin = z
+  .url({ protocol: /^https?$/ })
+  .refine((url) => URL.parse(url)?.origin === url, "Not an origin: scheme, host and port only");
+
 // SUBJECT: the settings --------------------------------------------------------
 
 const Schema = z.object({
   PORT: intText.pipe(z.int().min(0).max(65_535)).default(3000),
   HOST: z.string().min(1).default("127.0.0.1"),
   /** Origins of the browser apps that call the API with credentials. */
-  CORS_ORIGINS: list.pipe(z.array(z.url()).min(1)),
+  CORS_ORIGINS: list.pipe(z.array(origin).min(1)),
   JWT_SECRET: z.string().min(32),
   JWT_ISSUER: z.string().min(1),
   JWT_AUDIENCE: z.string().min(1),
   /** Largest accepted request body in bytes. */
   BODY_LIMIT: intText.pipe(z.int().positive()).default(1024 * 1024),
-  /** Time budget of one API request in milliseconds. */
-  REQUEST_TIMEOUT_MS: intText.pipe(z.int().positive()).default(10_000),
+  /** Time budget of one API request in milliseconds; below the 255 s of Bun's idleTimeout. */
+  REQUEST_TIMEOUT_MS: intText.pipe(z.int().positive().max(250_000)).default(10_000),
 });
 
 // ------------------------------------------------------------------------------

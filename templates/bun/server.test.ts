@@ -1,9 +1,9 @@
 /**
  * Template: the entry block of server.ts, run the way a deploy runs it.
  *
- * It starts `bun server.ts` as a child process on a free port, makes one
- * request, sends the signal and expects exit 0: the handler drained the
- * server. Without the handler Bun dies with 143 (SIGTERM) or 130 (SIGINT).
+ * It starts server.ts as a child process on a free port, opens a request,
+ * sends the signal while its body is half sent, and expects the answer and
+ * exit 0: the handler drained the server. Without the handler Bun dies with 143 (SIGTERM) or 130 (SIGINT).
  * Coverage of the test run cannot see a child process, so bunfig.toml
  * leaves server.ts out of the threshold and this test is its evidence.
  *
@@ -25,7 +25,7 @@ async function addressOf(stdout: ReadableStream<Uint8Array>): Promise<URL> {
 }
 
 test.each(["SIGTERM", "SIGINT"] as const)("%s drains the server and exits 0", async (signal) => {
-  const child = Bun.spawn(["bun", "server.ts"], {
+  const child = Bun.spawn([process.execPath, "server.ts"], {
     cwd: import.meta.dir,
     env: { ...process.env, PORT: "0" },
     stdout: "pipe",
@@ -33,8 +33,25 @@ test.each(["SIGTERM", "SIGINT"] as const)("%s drains the server and exits 0", as
   });
   try {
     const address = await addressOf(child.stdout);
-    expect((await fetch(new URL("/api/health", address))).status).toBe(200);
+    const signalled = Promise.withResolvers<void>();
+    const encoder = new TextEncoder();
+    const response = fetch(new URL("/api/notes", address), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: new ReadableStream({
+        async start(controller) {
+          controller.enqueue(encoder.encode('{"title":"Open",'));
+          await signalled.promise;
+          controller.enqueue(encoder.encode('"body":"Text"}'));
+          controller.close();
+        },
+      }),
+    });
+    await Bun.sleep(200); // the first half is on its way before the signal
     child.kill(signal);
+    await Bun.sleep(200);
+    signalled.resolve();
+    expect((await response).status).toBe(201);
     expect(await child.exited).toBe(0);
   } finally {
     child.kill("SIGKILL");

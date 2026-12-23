@@ -60,7 +60,7 @@ accessible description; the test in the template checks both.
    A select's chosen value was checked to arrive as `{ fruit: "pear" }`.
 2. **`onFormSubmit(values, details)`** gets the values as an object and
    calls `preventDefault()` itself. It runs only after native constraints
-   and `validate` functions have passed. Use it with a schema.
+   and synchronous `validate` functions have passed. Use it with a schema.
 3. **`onSubmit`** is the native event, for sending `FormData` as it is;
    call `event.preventDefault()` yourself.
 4. **`action`** takes a React action; with `useActionState` the returned
@@ -73,9 +73,12 @@ accessible description; the test in the template checks both.
 1. **Native constraints first**: `required`, `minLength`, `maxLength`,
    `pattern`, `type="email"`, `min`, `max`, `step` on the control. The
    browser writes the message, in the user's language.
-2. **`validate(value, formValues)` on `Field.Root`** runs after the native
-   checks pass. Return a message, an array of messages, or `null` for
-   valid; it may be async. `validationDebounceTime` debounces it.
+2. **`validate(value, formValues)` on `Field.Root`** runs on submit also when
+   a native constraint fails, so it must accept an empty or malformed value;
+   its message replaces the browser's. Return a message, an array of messages,
+   or `null` for valid. It may be async, but the submit does not wait for it:
+   repeat that check in `onFormSubmit` or on the server.
+   `validationDebounceTime` debounces it.
 3. **When**: `validationMode` on `Form` or `Field.Root`. The default
    `onSubmit` validates on submit and then re-validates an invalid field on
    every change; `onBlur` and `onChange` validate earlier. A field's mode
@@ -131,13 +134,19 @@ const [errors, setErrors] = useState<FormErrors>({});
    each issue's path with dots, so a field named `address.city` gets its
    message. `z.flattenError(error).fieldErrors`, which the Base UI page
    shows, keeps only the first key of a path, and nested fields get none.
+   **The values arrive flat**, `{ "address.city": "Oslo" }`: build the object a
+   nested schema expects before the parse,
+   `safeParse({ address: { city: values["address.city"] } })`. Otherwise it
+   refuses every value, and the issue lands on `address`, which no field shows.
 2. **Issues without a path** (a refinement on the whole object without
    `path`) come back as `formErrors`; show them above the submit button in
    a `role="alert"` element.
 3. **Values arrive as strings** from text inputs. Coercion belongs to the
    schema (topic `zod`), not to the form.
 4. A message from `errors` is cleared as soon as that field's value
-   changes (checked), so the user sees it go away while correcting.
+   changes (checked). Until then the form refuses every submit: when the
+   message depends on another field, or the same values may pass on a retry,
+   clear it yourself with `setErrors({})`.
 
 ## Server errors
 
@@ -148,6 +157,9 @@ name: `{ promoCode: "This code has expired" }`. With a React action:
 const [state, formAction] = useActionState(submit, { errors: {} });
 <Form action={formAction} errors={state.errors}>...</Form>
 ```
+
+React resets uncontrolled fields after the action, also on an error: return the
+submitted values in the state and pass them as `defaultValue`.
 
 Map the server's error shape to field names in one place, next to the API
 client, so the form receives the same `FormErrors` type from both sources.
@@ -179,6 +191,6 @@ client, so the form receives the same `FormErrors` type from both sources.
 | --- | --- | --- |
 | A select labelled by a loose text next to it | The trigger has no accessible name | `FieldLabel` in the same field |
 | `match="customError"` for schema messages | Nothing shows | `FieldError` without `match` |
-| `z.flattenError` for nested names | Nested fields get no message | `toFormErrors` |
+| `z.flattenError` for nested names, or flat values into a nested schema | Nested fields get no message | `toFormErrors`; build the nested object first |
 | `useEffect` to focus the first error | Base UI already does it | Nothing |
 | `<Button>` as submit without `type` | It renders `type="button"`; nothing submits | `type="submit"` |

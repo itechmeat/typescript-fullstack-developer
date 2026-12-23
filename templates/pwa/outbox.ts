@@ -12,8 +12,9 @@
  *   signed in. It is sent only while the server says that this user is
  *   signed in, and it names the owner in `X-Expected-User`, so that the
  *   server can refuse it when the session has changed in between.
- * - A network error, 408, 429 or 5xx stops the flush and keeps the entry
- *   for later. So do 401 (a sign-in is needed), 403 with the code
+ * - A network error, no answer in time, a redirect, 408, 429 or 5xx stops
+ *   the flush and keeps the entry for later. A route for the outbox answers
+ *   itself: behind a redirect a sign-in page would answer 200. So do 401 (a sign-in is needed), 403 with the code
  *   `other_user`, and 409 with the code `idempotency_key_in_progress` (the
  *   first attempt is still running).
  * - Any other 4xx (a refused right, a conflict, a validation error) marks
@@ -21,7 +22,8 @@
  *   silently: the user sees it and decides.
  * - Entries of another owner are not counted, not listed and not sent. They
  *   wait for that user. `dropForgotten` deletes them after a time: they are
- *   private data on a device that somebody else uses now.
+ *   private data on a device that somebody else uses now. The age is measured
+ *   with the clock of the device: a wrong clock can delete them earlier.
  * - No network call inside an IndexedDB transaction: a transaction closes
  *   when the code awaits anything else.
  *
@@ -42,6 +44,8 @@ export const OUTBOX_DB_NAME = "subject-outbox";
 export const OUTBOX_SYNC_TAG = "outbox-flush";
 /** How long the entries of a user who does not come back stay on this device. */
 const FORGOTTEN_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+/** How long one request may take. Without a limit one that hangs stops the outbox in every tab. */
+const REQUEST_LIMIT_MS = 30_000;
 
 // ----------------------------------------------------------------------------
 
@@ -85,7 +89,17 @@ interface OutboxSchema extends DBSchema {
 
 export type OutboxDb = IDBPDatabase<OutboxSchema>;
 
-export function openOutbox(name: string = OUTBOX_DB_NAME): Promise<OutboxDb> {
+export interface OutboxEvents {
+  /** A tab with older code holds the database: opening waits until that tab is closed. */
+  readonly onBlocked?: () => void;
+  /** The connection is gone, for newer code in another tab or by the browser: reload to write. */
+  readonly onClosed?: () => void;
+}
+
+export function openOutbox(
+  { onBlocked, onClosed }: OutboxEvents = {},
+  name: string = OUTBOX_DB_NAME,
+): Promise<OutboxDb> {
   return openDB<OutboxSchema>(name, 2, {
     upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
@@ -106,11 +120,18 @@ export function openOutbox(name: string = OUTBOX_DB_NAME): Promise<OutboxDb> {
     // Another tab with newer code waits for this connection to close.
     blocking: (_current, _blocked, event) => {
       if (event.target instanceof IDBDatabase) event.target.close();
+      onClosed?.();
     },
+    blocked: () => onBlocked?.(),
+    terminated: () => onClosed?.(),
   });
 }
 
-/** Stores a write for sending. Returns its id. */
+/**
+ * Stores a write for sending. Returns its id. Rejects a write that no request could
+ * carry (a URL that does not parse, an owner that is no header value, such as one with
+ * letters outside Latin-1): it would stay first and stop every later one.
+ */
 export async function enqueue(
   db: OutboxDb,
   owner: Owner,
@@ -118,6 +139,9 @@ export async function enqueue(
   now: number = Date.now(),
   idempotencyKey: string = crypto.randomUUID(),
 ): Promise<number> {
+  if (!URL.canParse(request.url, "https://app.invalid"))
+    throw new TypeError(`not a URL: ${request.url}`);
+  if (owner !== null) new Headers().set(EXPECTED_USER_HEADER, owner);
   const entry: StoredEntry = {
     ...request,
     owner,
@@ -194,9 +218,11 @@ export const sendWithFetch: Send = (entry) =>
     },
     body: entry.body,
     credentials: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.timeout(REQUEST_LIMIT_MS),
   });
 
-export type StopReason = "offline" | "server" | "sign-in" | "other-user" | "busy";
+export type StopReason = "offline" | "server" | "sign-in" | "other-user";
 
 export interface FlushResult {
   readonly sent: number;
@@ -226,12 +252,15 @@ function stopAt(status: number, code: string | null): StopReason | null {
   return status === 403 && code === OTHER_USER ? "other-user" : null;
 }
 
+/** Changes an entry that is still there: the user may have discarded it during its request. */
 async function update(
   db: OutboxDb,
   entry: OutboxEntry,
   change: Partial<StoredEntry>,
 ): Promise<void> {
-  await db.put("outbox", { ...entry, ...change });
+  const tx = db.transaction("outbox", "readwrite");
+  if ((await tx.store.get(entry.id)) !== undefined) await tx.store.put({ ...entry, ...change });
+  await tx.done;
 }
 
 export interface FlushOptions {
@@ -266,6 +295,8 @@ async function flushNow(
   if (owner !== signedIn) return end(owner, signedIn === null ? "sign-in" : "other-user");
 
   for (const entry of await listByState(db, owner, "pending")) {
+    // The list is from the start of the round. What the user has discarded since is not sent.
+    if ((await db.get("outbox", entry.id)) === undefined) continue;
     let response: Response;
     try {
       response = await send(entry);
@@ -296,16 +327,12 @@ async function flushNow(
 
 /**
  * Sends the pending entries of the signed-in user in order. The page and the
- * service worker may both call it; a Web Lock lets only one run at a time
- * where locks exist.
+ * service worker may both call it, in any number of tabs: a Web Lock lets one
+ * run at a time, and the next one waits, so it also sends what was stored
+ * during the run before it.
  */
 export async function flush(db: OutboxDb, options: FlushOptions): Promise<FlushResult> {
   const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
   if (locks === undefined) return flushNow(db, options);
-  const result = await locks.request("outbox-flush", { ifAvailable: true }, (lock) =>
-    lock === null ? null : flushNow(db, options),
-  );
-  if (result !== null) return result;
-  const { pending } = await countByState(db, options.owner ?? null);
-  return { sent: 0, rejected: 0, remaining: pending, stoppedBy: "busy" };
+  return locks.request("outbox-flush", () => flushNow(db, options));
 }

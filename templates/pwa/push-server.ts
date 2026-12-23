@@ -20,13 +20,17 @@
  *   node:https; this module sends with fetch so a test can point it at a
  *   local fake push service. `generateRequestDetails` does the crypto.
  * - 404 and 410 from the push service mean the subscription is gone:
- *   delete it. 429 and 5xx: try again later. Every send sets a TTL.
+ *   delete it. No answer, 408, 429 and 5xx: try again later. Any other answer
+ *   (a wrong VAPID key, a message that is too long) is a refusal that a
+ *   repetition does not change. Every send sets a TTL.
  * - The VAPID private key comes from the environment, never the bundle;
  *   only the public key reaches the client.
  *
  * How to adapt: edit the SUBJECT block; replace the memory store.
  * Checked against web-push 4.0.0, Hono 5.0.5, Zod 4.6.7, Bun 1.5.0.
  */
+
+import { createECDH, createHash } from "node:crypto";
 
 import { type Context, Hono } from "hono";
 import { validator } from "hono/validator";
@@ -41,6 +45,8 @@ import { invalidInput } from "./error-body.ts";
 export type UserOf = (c: Context) => string;
 /** Seconds a push service keeps an undelivered message. */
 export const DEFAULT_TTL = 24 * 60 * 60;
+/** How long a push service may take to answer. The next device waits for it. */
+const SEND_LIMIT_MS = 10_000;
 /**
  * The push services of the browsers the app supports. A leading dot allows
  * every host below that name. A browser with a service of its own needs a line.
@@ -65,6 +71,19 @@ const isPushService = (value: string): boolean => {
   );
 };
 
+/** Whether a key is a point on P-256. Encrypting for any other key throws. */
+const isPublicKey = (value: string): boolean => {
+  const own = createECDH("prime256v1");
+  own.generateKeys();
+  try {
+    own.computeSecret(Buffer.from(value, "base64url"));
+    return true;
+  } catch {
+    // Any error says the same: no message can be encrypted for this key.
+    return false;
+  }
+};
+
 export const PushSubscriptionSchema = z.object({
   // abort: a refine still runs after a failed format check unless the check aborts.
   endpoint: z
@@ -73,7 +92,11 @@ export const PushSubscriptionSchema = z.object({
     .refine(isPushService, "endpoint must belong to a known push service"),
   expirationTime: z.number().nullable().optional(),
   keys: z.object({
-    p256dh: z.string().regex(base64url).length(87),
+    p256dh: z
+      .string()
+      .regex(base64url, { abort: true })
+      .length(87, { abort: true })
+      .refine(isPublicKey, "p256dh must be a point on P-256"),
     auth: z.string().regex(base64url).length(22),
   }),
 });
@@ -131,6 +154,8 @@ export interface SendReport {
   readonly delivered: number;
   readonly removed: number;
   readonly retryLater: number;
+  /** Answers that a repetition does not change: look at the VAPID keys and the message. */
+  readonly refused: number;
 }
 
 export async function sendToUser(
@@ -148,9 +173,11 @@ export async function sendToUser(
   let delivered = 0;
   let removed = 0;
   let retryLater = 0;
+  let refused = 0;
   for (const subscription of await store.forUser(userId)) {
-    // Again at the send: a row can be older than the list.
-    if (!isPushService(subscription.endpoint)) {
+    // Again at the send: a row can be older than these rules, and one bad row must not
+    // stop the others.
+    if (!isPushService(subscription.endpoint) || !isPublicKey(subscription.keys.p256dh)) {
       await store.remove(subscription.endpoint);
       removed += 1;
       continue;
@@ -162,13 +189,15 @@ export async function sendToUser(
       vapidDetails: vapid,
       TTL: options.ttl ?? DEFAULT_TTL,
       urgency: options.urgency ?? "normal",
-      // Same topic replaces an undelivered older message on the push service.
-      topic: message.tag.replaceAll(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "default",
+      // Same topic replaces an undelivered older message on the push service. A topic has at
+      // most 32 characters of base64url; a digest keeps different tags apart.
+      topic: createHash("sha256").update(message.tag).digest("base64url").slice(0, 32),
     });
     // web-push 4.0.0 puts numbers (TTL, Content-Length) into headers typed as
     // strings; the Headers constructor turns every value into a string.
     const headers = new Headers(details.headers);
-    // A copy as Uint8Array<ArrayBuffer>: a Buffer<ArrayBufferLike> is not a BodyInit for TypeScript 7.
+    // A copy as Uint8Array<ArrayBuffer>: with the "dom" lib in the program TypeScript 7 refuses a
+    // Buffer<ArrayBufferLike> as a body.
     let response: Response;
     try {
       response = await send(details.endpoint, {
@@ -176,17 +205,20 @@ export async function sendToUser(
         headers,
         body: new Uint8Array(details.body),
         redirect: "error",
+        signal: AbortSignal.timeout(SEND_LIMIT_MS),
       });
     } catch {
-      // No connection, or a redirect. The other devices still get their message.
+      // No connection, no answer in time, or a redirect. The other devices still get their message.
       retryLater += 1;
       continue;
     }
-    if (response.status === 404 || response.status === 410) {
+    const { ok, status } = response;
+    if (status === 404 || status === 410) {
       await store.remove(subscription.endpoint);
       removed += 1;
-    } else if (response.ok) delivered += 1;
-    else retryLater += 1;
+    } else if (ok) delivered += 1;
+    else if (status === 408 || status === 429 || status >= 500) retryLater += 1;
+    else refused += 1;
   }
-  return { delivered, removed, retryLater };
+  return { delivered, removed, retryLater, refused };
 }

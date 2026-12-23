@@ -46,7 +46,7 @@ container queries (see [responsive.md](responsive.md)).
 <section><div class="container"><div class="inner"><h2>...</h2><div class="spacer"></div><p>...</p></div></div></section>
 
 <!-- Rewrite -->
-<section class="content-grid stack"><h2>...</h2><p>...</p></section>
+<section class="content-grid"><h2>...</h2><p>...</p></section>
 ```
 
 Every wrapper is a box that must be named, styled and kept in step with the
@@ -84,7 +84,7 @@ element's token: `calc(var(--header-height) + var(--space-s))`.
 `!important` wins today and starts a race: the next fix needs one too, and
 in layers an important declaration of an earlier layer beats a later one,
 so the reset ends up winning. CSS from a package goes into the `reset`
-layer (see [overview.md](overview.md)).
+layer (see [architecture.md](architecture.md)).
 
 ## Fixed heights
 
@@ -133,7 +133,7 @@ A `z-index` only competes inside its stacking context, so a bigger number
 often does nothing and the next agent adds a bigger one. Popups belong in
 the top layer (see [native-elements.md](native-elements.md)), a component
 that layers its own parts gets `isolation: isolate`, and the page keeps a
-few small values. The audit reports values above 10.
+few small values. The audit reports numbers above 10.
 
 ## Styles in scripts
 
@@ -150,14 +150,14 @@ el.style.setProperty("--progress", String(percent / 100));
 ```css
 .message { color: var(--foreground); margin-block-start: var(--space-xs);
   &[data-state="error"] { color: var(--destructive); } }
-.bar { scale: var(--progress, 0) 1; }
+.bar { inline-size: calc(var(--progress, 0) * 100%); }
 ```
 
 Styles in a script ignore the theme, the tokens, reduced motion and the
 cascade, and nobody finds them when the design changes. A script sets a
 state attribute or a custom property; CSS draws it. A CSS-in-JS runtime
 moves every style into scripts and is not used (see
-[architecture.md](architecture.md)).
+[overview.md](overview.md)).
 
 ## Utility classes
 
@@ -198,7 +198,7 @@ colour and misses the next theme. See [tokens.md](tokens.md).
 button:focus { outline: none; }
 
 /* Rewrite: keep the base ring; change it only if needed */
-.button:focus-visible { outline-color: var(--primary-foreground); outline-offset: 3px; }
+.button:focus-visible { outline-offset: 4px; }
 ```
 
 Without a ring, keyboard users do not know where they are. See

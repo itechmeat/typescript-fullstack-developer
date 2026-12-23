@@ -53,7 +53,8 @@ Style it:
   max-inline-size: min(32rem, 100% - 2 * var(--space-m));
   &::backdrop { background: var(--overlay); }
 }
-html:has(dialog:modal) { overflow: hidden; scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; } /* always, or the page moves when the dialog opens */
+html:has(dialog:modal) { overflow: hidden; }
 ```
 
 Every dialog has a visible title wired with `aria-labelledby`.
@@ -73,7 +74,8 @@ handling, without a script. MDN:
 1. A click outside closed an `auto` popover in both engines.
 2. `popover` is Baseline newly available (2025-01-27); `popover="hint"`
    newly available since 2026-12-14. A tooltip that must work everywhere
-   uses `auto` or a library.
+   uses a library, or `manual` with its own Escape: an `auto` one closes an
+   open menu.
 3. **A tooltip never holds the only name of a control.** Hover and focus
    tooltips are not reachable on touch.
 
@@ -175,7 +177,8 @@ A popover opened by `popovertarget` is anchored to its button without an
    2026-12-21 (limited availability); without it the controls keep the
    platform colour, which is fine.
 2. **`field-sizing: content`** lets a textarea grow with its text; bound it
-   with `min-block-size: 3lh; max-block-size: 12lh`. Baseline newly
+   with `inline-size: 100%; min-block-size: 3lh; max-block-size: 12lh` (without
+   an inline size an empty one shrinks to a few pixels). Baseline newly
    available (2026-06-16); without it the textarea keeps its size and
    scrolls.
 3. **`appearance: none`** on a checkbox or radio removes the platform look

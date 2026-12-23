@@ -63,7 +63,9 @@ helper is fine.
   callers write nothing. A loose default such as `= unknown` gets a comment
   that says why it is loose.
 - `extends object` accepts arrays and functions. Use
-  `Record<string, unknown>` when a plain record is meant.
+  `Record<string, unknown>` when a plain record is meant. It refuses a value
+  typed by an `interface`: declare that shape with `type`, or constrain to
+  the properties the body uses.
 
 ## Steering inference
 

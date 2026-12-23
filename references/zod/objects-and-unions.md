@@ -35,7 +35,7 @@ Write the mode at the factory, not as a method later (`.strict()`,
 Facts checked on Zod 4.6.7:
 
 1. A strict object with an unknown key and a bad value reports both
-   issues (since Zod 4.5; before, only the first).
+   issues. Since Zod 4.5 its refinements also run when a key is unknown.
 2. A `__proto__` key is always dropped, from any object or record, also in
    loose mode (Zod 4.5).
 3. A key whose schema is `z.any()` or `z.unknown()` is required: `{}`
@@ -54,7 +54,7 @@ Facts checked on Zod 4.6.7:
 | All fields optional | `.partial()`, `.exactPartial()` | Throw on an object that has a refinement |
 | Nested fields optional too | `z.deepPartial(schema)` | Zod 4.5; a discriminated union inside becomes a plain union |
 | Fields required again | `.required()` | |
-| Merge two objects | spread both shapes | `.merge()` is deprecated |
+| Merge two objects | spread both shapes | `.merge()` is deprecated; it took the mode of the second object, so write that factory |
 
 On Zod 4.6.7, `.extend()` on a refined object works when it only adds
 keys and keeps the refinement, but throws when it overwrites a key. Use
@@ -63,7 +63,8 @@ after composing, so `pick` and `partial` remain available on the parts.
 
 Metadata from `.meta()` is kept by checks (`.refine()`, `.min()`) on Zod
 4.6.7 and lost by wrappers (`.optional()`, `.nullable()`, `.default()`),
-which return a new schema. Call `.meta()` last.
+which return a new schema; the JSON Schema export still has it. Call
+`.meta()` last when code reads it.
 
 ## Records
 

@@ -75,11 +75,15 @@ const shapes = fc.constantFrom<(value: string) => string>(
   (value) => `Bearer ${value}`,
   (value) => `authorization: basic ${value}`,
   (value) => `postgres://app:${value}@db.internal/app`,
+  // Not encoded, as in the message of a driver that refuses the address.
+  (value) => `postgres://app:p@${value}/x@db.internal/app`,
   (value) => `https://example.com/reset?token=${value}&lang=en`,
   (value) => `https://example.com/callback?state=1&code=${value}`,
   (value) => `eyJ${value}.eyJ${value}.${value}`,
   (value) => `sk_live_${value}`,
   (value) => `-----BEGIN PRIVATE KEY-----\n${value}\n${value}`,
+  (value) => `-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n${value}`,
+  (value) => `-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n${value}`,
   (value) => `${value}@example.com`,
 );
 /** Also lengths at which the limit of the text cuts through the secret. */
@@ -257,6 +261,9 @@ describe("named cases", () => {
       broken: { value: "[unreadable]" },
     });
     expect(toLogValue(first)).toMatchObject({ causes: [{ message: "second" }] });
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(toLogFields({ proxy })).toEqual({ proxy: "[unreadable]" });
   });
 
   test("a missing secret is visible as missing", () => {
@@ -273,11 +280,24 @@ describe("named cases", () => {
     expect(redactText("skipped 3 of 5, see /docs/token-refresh")).toBe(
       "skipped 3 of 5, see /docs/token-refresh",
     );
+    expect(redactText("GET http://localhost:3000/@ann failed")).toBe(
+      "GET http://localhost:3000/@ann failed",
+    );
   });
 
   test("a hostile text costs no time", () => {
     const start = performance.now();
-    for (const piece of ["a", "a.", "eyJ", "://a", "?key", "-----BEGIN ", "a@a."]) {
+    for (const piece of [
+      "a",
+      "a.",
+      "eyJ",
+      "://a",
+      "?key",
+      "-----BEGIN ",
+      "a@a.",
+      "://a:b",
+      "-----BEGIN PRIVATE KEY-----",
+    ]) {
       redactText(piece.repeat(8_192 / piece.length));
     }
     expect(performance.now() - start).toBeLessThan(500);

@@ -1,5 +1,5 @@
 {
-  "description": "Source patterns read by scripts/react/react-scan.ts. Each rule is a regular expression matched against a file after comments are blanked. Severity: error = removed API or a defect the lint does not report; warning = legacy form or a default of this skill that needs a reason to break. 'when' limits a rule to projects with ('compiler') or without ('no-rsc') a setup. 'scope' limits it to component files ('tsx') or to all source files ('all'). 'compilerPackages' and 'rscPackages' are the package names that decide 'when'.",
+  "description": "Source patterns read by scripts/react/react-scan.ts. Each rule is a regular expression matched against the code of a file; comments, strings and JSX text hold no finding. Severity: error = removed API or a defect the lint does not report; warning = legacy form or a default of this skill that needs a reason to break. 'when' limits a rule to projects with ('compiler') or without ('no-rsc') a setup. 'scope' limits it to files with components ('tsx') or to all source files ('all'). 'inside' limits it to the arguments of a call. 'only' and 'unless' are read against the whole file, with $1 as the pattern caught it; 'prop' asks that $1 is a destructured prop whose value no later code passes to a setter or compares. 'component' asks for a component or a hook around the match. 'tests' false leaves out test files and stories. 'compilerPackages' and 'rscPackages' are the package names that decide 'when'.",
   "checkedAgainst": "react 19.3.1, react-dom 19.3.1, @types/react 19.3.4, @tanstack/react-query 5.108.9, babel-plugin-react-compiler 1.0.0, vite 8.4.5",
   "compilerPackages": ["babel-plugin-react-compiler"],
   "rscPackages": [
@@ -16,17 +16,36 @@
       "id": "reactdom-render",
       "severity": "error",
       "scope": "all",
-      "pattern": "\\bReactDOM\\.(?:render|hydrate|unmountComponentAtNode|findDOMNode)\\s*\\(|\\b(?:unmountComponentAtNode|findDOMNode)\\s*\\(|import\\s*\\{[^}]*\\b(?:render|hydrate)\\b[^}]*\\}\\s*from\\s*[\\\"']react-dom[\\\"']",
+      "pattern": "\\bReactDOM\\s*\\.\\s*(?:render|hydrate|unmountComponentAtNode|findDOMNode)\\s*\\(|\\b(?:unmountComponentAtNode|findDOMNode)\\s*\\(|\\b(?:import|export)\\s*(?:[\\w$]+\\s*,\\s*)?\\{[^}]*\\b(?:render|hydrate)\\b[^}]*\\}\\s*from\\s*[\"']react-dom[\"']|\\{[^}]*\\b(?:render|hydrate)\\b[^}]*\\}\\s*=\\s*require\\s*\\(\\s*[\"']react-dom[\"']",
       "message": "Removed in React 19: ReactDOM.render, hydrate, unmountComponentAtNode, findDOMNode",
       "fix": "createRoot(container).render(...), hydrateRoot, root.unmount(), a ref",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "reactdom-render",
+      "severity": "error",
+      "scope": "all",
+      "pattern": "(?<![\\w$.])([\\w$]+)\\s*\\.\\s*(?:render|hydrate)\\s*\\(",
+      "only": "(?:\\bimport\\s+(?:\\*\\s*as\\s+)?$1\\b[^;\"']*from\\s*|(?<![\\w$])$1\\s*=\\s*require\\s*\\(\\s*)[\"']react-dom[\"']",
+      "message": "Removed in React 19: render and hydrate of react-dom",
+      "fix": "createRoot(container).render(...), hydrateRoot",
       "reference": "references/react/components.md"
     },
     {
       "id": "test-utils",
       "severity": "error",
       "scope": "all",
-      "pattern": "[\"']react-dom/test-utils[\"']",
-      "message": "react-dom/test-utils was removed in React 19",
+      "pattern": "(?<!\\{\\s*act(?:\\s+as\\s+[\\w$]+)?\\s*,?\\s*\\}\\s*(?:from\\s*|=\\s*require\\s*\\(\\s*))[\"']react-dom/test-utils[\"']",
+      "message": "react-dom/test-utils was emptied in React 19: only a deprecated act is left",
+      "fix": "act from 'react', or the render helper of the test library",
+      "reference": "references/react/components.md"
+    },
+    {
+      "id": "test-utils-act",
+      "severity": "warning",
+      "scope": "all",
+      "pattern": "\\{\\s*act(?:\\s+as\\s+[\\w$]+)?\\s*,?\\s*\\}\\s*(?:from\\s*|=\\s*require\\s*\\(\\s*)[\"']react-dom/test-utils[\"']",
+      "message": "act from react-dom/test-utils is deprecated and warns",
       "fix": "act from 'react', or the render helper of the test library",
       "reference": "references/react/components.md"
     },
@@ -34,7 +53,7 @@
       "id": "string-ref",
       "severity": "error",
       "scope": "tsx",
-      "pattern": "\\bref\\s*=\\s*[\"'][A-Za-z_$]",
+      "pattern": "(?<!(?:\\b(?:const|let|var)|[.,;({])\\s*)\\bref\\s*=\\s*(?:\\{\\s*)?[\"'`][A-Za-z_$]",
       "message": "String refs were removed in React 19",
       "fix": "useRef or a ref callback",
       "reference": "references/react/refs-and-dom.md"
@@ -43,8 +62,9 @@
       "id": "function-default-props",
       "severity": "error",
       "scope": "all",
-      "pattern": "^\\s*[A-Z][A-Za-z0-9_$]*\\.(?:defaultProps|propTypes)\\s*=",
-      "message": "defaultProps and propTypes of function components were removed in React 19; the values are no longer applied",
+      "pattern": "(?<=(?:^|[;}(])\\s*)([A-Z][\\w$]*)(?:\\s+as\\s+[^)\\n]+\\))?\\.defaultProps\\s*=(?!=)|(?<=(?:^|[;}(])\\s*)[A-Z][\\w$]*(?:\\s+as\\s+[^)\\n]+\\))?\\.propTypes\\s*=(?!=)",
+      "unless": "\\bclass\\s+$1\\b",
+      "message": "defaultProps of function components and all propTypes were removed in React 19; the values are no longer applied",
       "fix": "Default values in the destructuring of props; TypeScript types",
       "reference": "references/react/components.md"
     },
@@ -52,7 +72,7 @@
       "id": "create-factory",
       "severity": "error",
       "scope": "all",
-      "pattern": "\\bcreateFactory\\s*\\(",
+      "pattern": "\\bReact\\s*\\.\\s*createFactory\\b|\\bimport\\b[^;\"']*\\bcreateFactory\\b[^;\"']*from\\s*[\"']react[\"']",
       "message": "React.createFactory was removed in React 19",
       "fix": "JSX",
       "reference": "references/react/components.md"
@@ -61,7 +81,7 @@
       "id": "random-key",
       "severity": "error",
       "scope": "tsx",
-      "pattern": "\\bkey\\s*=\\s*\\{\\s*(?:Math\\.random\\(|crypto\\.randomUUID\\(|Date\\.now\\(|nanoid\\(|uuid\\w*\\()",
+      "pattern": "(?<!(?:\\b(?:const|let|var)|[.,;({])\\s*)\\bkey\\s*=\\s*\\{[^{}]*(?:\\$\\{[^{}]*)?(?:Math\\.random\\(|crypto\\.randomUUID\\(|Date\\.now\\(|\\bnanoid\\(|\\buuid(?:v?[1467])?\\()",
       "message": "A key made during render changes every render: every row is recreated and loses its state and input",
       "fix": "A stable id stored with the item",
       "reference": "references/react/rendering.md"
@@ -70,7 +90,7 @@
       "id": "use-uncached-promise",
       "severity": "error",
       "scope": "all",
-      "pattern": "\\buse\\s*\\(\\s*(?:fetch\\s*\\(|new\\s+Promise\\b|[a-z][A-Za-z0-9_$]*\\s*\\([^)]*\\)\\s*\\.then\\b)",
+      "pattern": "(?:(?<![\\w$.])|(?<=\\bReact\\.))use\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\(\\s*(?:fetch\\s*\\(|new\\s+Promise\\b|Promise\\s*\\.\\s*\\w+\\s*\\(|[a-z][\\w$]*\\s*\\((?:[^()]|\\([^()]*\\))*\\)\\s*\\.then\\b)",
       "message": "use() with a promise created in render: a new promise every render, the fallback shows again and again",
       "fix": "useSuspenseQuery, or a promise cached outside the render",
       "reference": "references/react/async-rendering.md"
@@ -79,7 +99,9 @@
       "id": "fetch-in-effect",
       "severity": "error",
       "scope": "all",
-      "pattern": "\\buse(?:Layout)?Effect\\s*\\(\\s*(?:async\\s*)?\\(\\s*\\)\\s*=>\\s*\\{(?:(?!\\buse(?:Layout)?Effect\\s*\\()[\\s\\S]){0,600}?\\b(?:fetch|axios(?:\\.\\w+)?)\\s*\\(",
+      "tests": false,
+      "pattern": "\\b(?:fetch|axios(?:\\.\\w+)?)\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\(",
+      "inside": "\\buse(?:Layout)?Effect\\s*\\(",
       "message": "Server data fetched in an effect: races, no cache, no cancellation, two requests under StrictMode",
       "fix": "A query from the resource's query module (useSuspenseQuery)",
       "reference": "references/react/data-fetching.md"
@@ -88,7 +110,9 @@
       "id": "state-copy-of-prop",
       "severity": "warning",
       "scope": "tsx",
-      "pattern": "\\buseState\\s*(?:<[^>]*>)?\\s*\\(\\s*props\\.",
+      "tests": false,
+      "pattern": "\\buseState\\s*(?:<(?:(?!\\buseState\\b)[^;]){0,400}?>)?\\s*\\(\\s*(?:\\(\\s*\\)\\s*=>\\s*)?(?:props\\.(?!(?:initial|default)(?:[A-Z]|\\b))|([A-Za-z_$][\\w$]*)\\s*(?:[,)]|\\?\\?|\\|\\|))",
+      "prop": true,
       "message": "State initialised from a prop ignores later changes of the prop",
       "fix": "Read the prop; or name it initialX and reset with a key from the parent",
       "reference": "references/react/state.md"
@@ -97,7 +121,7 @@
       "id": "forward-ref",
       "severity": "warning",
       "scope": "all",
-      "pattern": "\\bforwardRef\\s*(?:<[^>]*>)?\\s*\\(",
+      "pattern": "\\bforwardRef\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\(",
       "message": "forwardRef is no longer needed in React 19 and will be deprecated",
       "fix": "Take ref as a prop",
       "reference": "references/react/components.md"
@@ -106,8 +130,10 @@
       "id": "context-provider",
       "severity": "warning",
       "scope": "tsx",
-      "pattern": "<[A-Z][A-Za-z0-9_$]*\\.Provider\\b",
-      "message": "<Context.Provider> is the form before React 19",
+      "tests": false,
+      "pattern": "<(?:[\\w$.]*(?:[Cc]ontext|Ctx)|([A-Za-z_$][\\w$]*)[\\w$.]*)\\.Provider\\b",
+      "unless": "\\bimport\\b[^;\"']*\\b$1\\b[^;\"']*from\\s*[\"'](?![.~#]|@/)",
+      "message": "<Context.Provider> is the form before React 19; a Provider part of a component library is correct",
       "fix": "<Context value={...}>",
       "reference": "references/react/components.md"
     },
@@ -115,7 +141,7 @@
       "id": "use-form-state",
       "severity": "warning",
       "scope": "all",
-      "pattern": "\\buseFormState\\b",
+      "pattern": "\\bimport\\s*(?:[\\w$]+\\s*,\\s*)?\\{[^}]*\\buseFormState\\b[^}]*\\}\\s*from\\s*[\"']react-dom[\"']|\\bReactDOM\\s*\\.\\s*useFormState\\b",
       "message": "useFormState was renamed; React 19.3 warns in development",
       "fix": "useActionState from 'react'",
       "reference": "references/react/events-and-forms.md"
@@ -124,7 +150,8 @@
       "id": "clone-element",
       "severity": "warning",
       "scope": "all",
-      "pattern": "\\b(?:cloneElement\\s*\\(|Children\\.(?:map|forEach|toArray|only|count)\\s*\\()",
+      "tests": false,
+      "pattern": "\\b(?:cloneElement\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\(|Children\\.(?:map|forEach|toArray|only|count)\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\()",
       "message": "Inspecting or rewriting children is fragile: it sees elements, not what they render",
       "fix": "A slot prop, a render prop or context",
       "reference": "references/react/components.md"
@@ -133,7 +160,7 @@
       "id": "fc-annotation",
       "severity": "warning",
       "scope": "all",
-      "pattern": ":\\s*(?:React\\.)?(?:FC|FunctionComponent)\\s*<",
+      "pattern": "\\b(?:const|let|var)\\s+[\\w$]+\\s*:\\s*(?:React\\.)?(?:FC|FunctionComponent)\\b",
       "message": "Component typed as FC: generic components cannot be written this way",
       "fix": "function Name(props: NameProps)",
       "reference": "references/react/components.md"
@@ -142,6 +169,7 @@
       "id": "inline-query-key",
       "severity": "warning",
       "scope": "tsx",
+      "tests": false,
       "pattern": "\\bqueryKey\\s*:\\s*\\[",
       "message": "Query key written in a component drifts from the key used to invalidate",
       "fix": "queryOptions from the resource's query module, keys from its key factory",
@@ -151,17 +179,20 @@
       "id": "query-client-in-component",
       "severity": "warning",
       "scope": "tsx",
+      "tests": false,
+      "component": true,
       "pattern": "\\bnew\\s+QueryClient\\s*\\(",
-      "message": "QueryClient created in a component file: a client created during render is lost when the first render suspends",
-      "fix": "Create it once in the app root module (createQueryClient)",
+      "message": "QueryClient created in a component: a client created during render is lost when the first render suspends",
+      "fix": "Create it once at the top level of the app root module",
       "reference": "references/react/data-fetching.md"
     },
     {
       "id": "manual-memo",
       "severity": "warning",
       "scope": "all",
+      "tests": false,
       "when": "compiler",
-      "pattern": "\\b(?:useMemo|useCallback)\\s*\\(|\\bmemo\\s*\\(\\s*(?:function\\b|\\(|[A-Z])",
+      "pattern": "\\b(?:useMemo|useCallback)\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\(|\\bmemo\\s*(?:<[\\s\\S]{0,400}?>)?\\s*\\(\\s*(?:function\\b|\\(|[A-Z])",
       "message": "Manual memoization with the React Compiler on: keep only for an effect dependency, with a comment",
       "fix": "Remove in new code; keep existing ones until tests cover their removal",
       "reference": "references/react/compiler.md"
@@ -173,7 +204,7 @@
       "when": "no-rsc",
       "pattern": "^\\s*[\"']use (?:client|server)[\"']\\s*;?\\s*$",
       "message": "\"use client\" and \"use server\" do nothing without a Server Components bundler; Vite drops them",
-      "fix": "Remove the directive",
+      "fix": "Remove the directive in an app; a library with react as a peer keeps it",
       "reference": "references/react/server-components.md"
     }
   ]

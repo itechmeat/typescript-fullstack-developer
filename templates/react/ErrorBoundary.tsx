@@ -3,16 +3,18 @@
  * form; this class is the whole of it.
  *
  * What it catches: errors thrown while rendering its children, in their
- * Effects, in a Transition (`startTransition`, a form action) and a rejected
- * promise read with `use` or a suspense query. What it does not catch:
- * errors in event handlers, in `setTimeout`, and in itself.
+ * Effects, in a form action or the `startTransition` of `useTransition`, and
+ * a rejected promise read with `use` or a suspense query. What it does not
+ * catch: errors in event handlers, in `setTimeout`, in the `startTransition`
+ * imported from `react`, and in itself.
  *
  * Reporting is not done here: `createRoot`'s `onCaughtError` receives every
  * caught error once (see `templates/react/app-root.tsx`).
  *
  * How to use: place one around a region that can fail on its own (a panel,
  * a route), not around every component. Pass `resetKeys` with the inputs of
- * the region (an id, a filter): when one changes, the boundary tries again.
+ * the region (an id, a filter): when one changes after a failure, the
+ * boundary tries again.
  * With TanStack Query, pass `onReset` from `useQueryErrorResetBoundary` so
  * the failed query refetches on retry instead of throwing the cached error.
  *
@@ -53,8 +55,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { failed: true, error };
   }
 
-  override componentDidUpdate(previous: ErrorBoundaryProps): void {
-    if (this.state.failed && changed(previous.resetKeys, this.props.resetKeys)) this.reset();
+  override componentDidUpdate(previous: ErrorBoundaryProps, before: ErrorBoundaryState): void {
+    // `before.failed`: a failure that the new key itself brought is not tried a second time.
+    if (before.failed && this.state.failed && changed(previous.resetKeys, this.props.resetKeys))
+      this.reset();
   }
 
   reset = (): void => {

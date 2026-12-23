@@ -43,7 +43,7 @@ under "Data Attributes". The ones met most often:
 | `data-highlighted` | Menu, select, combobox items | Keyboard or pointer highlight |
 | `data-selected` | Select and combobox items | The chosen item |
 | `data-checked`, `data-unchecked` | Checkbox, switch, radio | Checked or not |
-| `data-pressed` | Buttons, toggles, triggers | Pressed |
+| `data-pressed` | Toggles, triggers of an open popup (a plain `Button` has none: use `:active`) | Pressed |
 | `data-disabled` | Most parts | Disabled, also with `focusableWhenDisabled` |
 | `data-invalid`, `data-valid`, `data-touched`, `data-dirty`, `data-filled`, `data-focused` | Field parts and controls | Validation and interaction (forms.md) |
 | `data-side`, `data-align` | Positioners and popups | The side and alignment actually used |
@@ -82,6 +82,7 @@ Positioners carry the measures of the anchor and the room around it:
 .popup {
   min-inline-size: var(--anchor-width);       /* a select or menu as wide as its trigger */
   max-block-size: var(--available-height);    /* never taller than the room left */
+  overflow-y: auto;                           /* and scroll what does not fit */
   transform-origin: var(--transform-origin);  /* scale from the anchor */
 }
 ```
@@ -161,9 +162,9 @@ looks almost right and the open state has no style.
 bun <skill>/scripts/shadcn-base-ui/style-hooks-check.ts src
 ```
 
-It reads the hook tables of the installed version from
-`node_modules/@base-ui/react/docs`, adds the attributes the project's code
-sets (`data-variant`, `data-slot`) and the variables its CSS declares, and
-lists every `[data-*]` or `var(--*)` that matches none of them, and every
+It reads the hook tables of the installed version (also one hoisted to a
+workspace root; without one it says so and uses the list of the skill), adds the
+attributes the project's code sets (`data-variant`, `useRender` state) and the
+variables its CSS declares, and lists every `[data-*]` or `var(--*)` that matches none of them, and every
 Radix hook. Run it after every rewrite of reference code and after every
 Base UI upgrade.

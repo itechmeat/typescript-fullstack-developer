@@ -12,8 +12,10 @@
  */
 import { afterEach, expect, test } from "bun:test";
 
+import { websocket } from "@hono/bun";
+
 import { realtimeRoutes } from "./realtime-routes.ts";
-import { startServer } from "./server.ts";
+import { idleSecondsFor, startServer } from "./server.ts";
 
 const config = {
   PORT: 0,
@@ -91,6 +93,62 @@ test("the echo socket answers and refuses an oversized message", async () => {
 });
 
 // ---------------------------------------------------------------------------------
+
+test("a quiet stream sends keep-alive comments between two events", async () => {
+  const res = await realtimeRoutes({ tickMs: 60_000, heartbeatMs: 10 }).request("/clock");
+  const reader = readerOf(res);
+  expect(await readEvent(reader)).toContain("event: tick");
+  expect(await readEvent(reader)).toBe(": keep-alive\n\n");
+  await reader.cancel();
+});
+
+test("Bun waits longer for a silent handler than any budget of config.ts", () => {
+  for (const budgetMs of [1, 10_000, 250_000])
+    expect(idleSecondsFor(budgetMs) * 1000).toBeGreaterThan(budgetMs);
+});
+
+test("a request that outlives the grace period is cut", async () => {
+  const { server, stop } = startServer(config);
+  // A body that never ends: without the cut the budget would answer 504 after a second.
+  const body = new ReadableStream({ start: (sent) => sent.enqueue(new Uint8Array(1)) });
+  const outcome = fetch(new URL("/api/notes", server.url), { method: "POST", body }).then(
+    (res) => `answered ${res.status}`,
+    () => "cut",
+  );
+  while (server.pendingRequests === 0) await Bun.sleep(5);
+  await stop(50);
+  expect(await outcome).toBe("cut");
+});
+
+test("stopping closes an open socket, so the drain finishes in time", async () => {
+  const { server, stop } = startServer(config);
+  const ws = new WebSocket(new URL("/live/echo", server.url.href.replace(/^http/, "ws")));
+  const closed = new Promise<number>((resolve) => {
+    ws.addEventListener("close", (event) => resolve(event.code));
+  });
+  await new Promise((resolve) => {
+    ws.addEventListener("open", resolve);
+  });
+  const started = performance.now();
+  await stop(5000);
+  expect(performance.now() - started).toBeLessThan(2500);
+  expect(await closed).toBe(1001);
+});
+
+test("a socket that opens after the stop began is closed at once", async () => {
+  // A connection that was kept alive can still upgrade between the signal and the end.
+  const app = realtimeRoutes({ shutdown: AbortSignal.abort() });
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.fetch, websocket });
+  try {
+    const ws = new WebSocket(new URL("/echo", server.url.href.replace(/^http/, "ws")));
+    const closed = new Promise<number>((resolve) => {
+      ws.addEventListener("close", (event) => resolve(event.code));
+    });
+    expect(await Promise.race([closed, Bun.sleep(2000)])).toBe(1001);
+  } finally {
+    await server.stop(true);
+  }
+});
 
 test("stopping ends open streams, so the drain finishes in time", async () => {
   const { server, stop } = startServer(config);

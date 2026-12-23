@@ -45,7 +45,10 @@ import { createServer as createHttpServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 
-const vite = await createServer({ server: { middlewareMode: true }, appType: "custom" });
+const vite = await createServer({
+  server: { middlewareMode: true, ws: { host: "localhost" } },
+  appType: "custom",
+});
 
 createHttpServer((req, res) => {
   vite.middlewares(req, res, async () => {
@@ -59,11 +62,12 @@ createHttpServer((req, res) => {
       res.end(template.replace("<!--app-html-->", () => render(url)));
     } catch (error) {
       if (error instanceof Error) vite.ssrFixStacktrace(error);
+      console.error(error);
       res.statusCode = 500;
       res.end();
     }
   });
-}).listen(5173);
+}).listen(5173, "localhost");
 ```
 
 1. `appType: "custom"` turns off Vite's own HTML handling; the server
@@ -77,7 +81,8 @@ createHttpServer((req, res) => {
    invalidation on change. No build is needed in dev.
 5. Replace the marker with a function (`() => html`), so `$` sequences in
    the rendered HTML are not read as replacement patterns.
-6. `ssrFixStacktrace` maps the error back to the source.
+6. `ssrFixStacktrace` maps the error back to the source; it prints nothing.
+   Without the two `"localhost"` the source and the HMR socket are open to the network.
 7. A module used only by the server does not reload the browser when it
    changes. The Vite guide shows a small plugin that sends a full reload
    for that case.
@@ -118,9 +123,10 @@ createHttpServer((req, res) => {
    uses the same copy as other server code.
 2. `ssr.noExternal: ["pkg"]` bundles a package that ships untranspiled
    Vite features (CSS imports, `import.meta.glob`).
-3. `ssr.noExternal: true` bundles everything into one file. It fails on a
-   Node built-in import, which is the point for a worker runtime.
-   `ssr.target: "webworker"` switches resolution to browser conditions.
+3. `ssr.noExternal: true` bundles every package. Node built-ins stay imports
+   and the build passes. For a worker runtime add `ssr.target: "webworker"`: it
+   writes one file with browser conditions and warns
+   `Automatically externalized node built-in module`; treat that as a failure.
 4. Server resolution uses the conditions `module`, `node` and
    `development|production`; `ssr.resolve.conditions` and
    `ssr.resolve.externalConditions` change them.

@@ -42,20 +42,22 @@ text once and knows these boundaries:
 - strings in single and double quotes, with escapes;
 - template literals, including the code inside `${ }`, which is code
   again and may itself contain strings and templates;
-- regular expression literals. A slash starts a regular expression or is
-  a division, and only the token before it tells which.
+- regular expression literals. A slash starts one or is a division. The
+  token before it tells which, except after `)`: `if (x) /re/` against
+  `(x) / y` depends on what the bracket belongs to;
+- in `.tsx` and `.jsx`, the text between tags: a quote, a backtick or `//`
+  is text there, and the slash of `</p>` starts no regular expression.
 
 Order matters: a string must be recognised before a comment marker inside
-it is. A glob such as `"src/**/*.ts"` contains `/*`, and a scanner that
+it is. A glob such as `"src/*.ts"` contains `/*`, and a scanner that
 looks for comments first deletes the rest of the file up to the next
 `*/`.
 
 Replace the blanked parts by spaces and keep the line breaks, so that
 offsets and line numbers of the remaining code stay true.
 
-The scripts of this skill that read source text carry such a scanner. Use
-one of them as the starting point instead of writing the boundaries from
-memory.
+Start from the function `blank` of `scripts/quality-gates/layer-check.ts`,
+which knows all of these, instead of writing the boundaries from memory.
 
 ## Every shape the pattern can take
 
@@ -63,7 +65,8 @@ A rule about imports is not only `import x from "y"`. The same edge can
 be written as:
 
 - a side-effect import, `import "y"`;
-- a dynamic import, `import("y")`;
+- a dynamic import, `import("y")`, also with a template literal or a second
+  argument: ``import(`y`)``, `import("y", { with: { type: "json" } })`;
 - a re-export, `export { a } from "y"` and `export * from "y"`;
 - a type import and a type re-export;
 - a renamed binding on either side of `as`;

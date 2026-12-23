@@ -33,8 +33,13 @@ const decimalText = z
 
 export const observabilityShape = {
   LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
-  /** The commit or the version that runs. The build or the deployment sets it. */
-  RELEASE: z.string().min(1).max(64).default("dev"),
+  /** The commit or the version that runs. The build or the deployment sets it. Same rule as in client-report.ts. */
+  RELEASE: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[\w.+@/:-]+$/)
+    .default("dev"),
   /** `production`, `staging`. A label for lines and spans, never a switch in the code. */
   DEPLOY_ENVIRONMENT: z.string().min(1).max(32).default("local"),
   /** The address of the collector. Not set: no traces and no metrics are sent. */

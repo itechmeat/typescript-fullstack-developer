@@ -27,7 +27,8 @@ CI, coverage, reporters and exit codes are in
    name are not found.
 2. **Only `node_modules` and dot-folders are skipped.** Build output is
    not: a compiled `dist/x.test.js` runs a second time. Set `root = "src"`
-   or `pathIgnorePatterns = ["dist/**"]`.
+   or `pathIgnorePatterns = ["**/dist/**"]` (`dist/**` matches at the root
+   only).
 3. **A positional argument is a substring of the path, not a glob.**
    `bun test 'src/*.spec.ts'` matches nothing. Start an exact path with
    `./` (`bun test ./src/a.test.ts`); a folder path works too. Long lists
@@ -128,7 +129,9 @@ CI, coverage, reporters and exit codes are in
 2. A timed-out test gets an exception it cannot catch, and processes it
    spawned are killed.
 3. Loading a file has no timeout: a top-level `await` that never settles
-   fails the file with "never finished loading".
+   fails the file with "never finished loading" when nothing else is open;
+   with an open timer, server or socket the run hangs, so give the CI job
+   its own time limit.
 4. Slow CI runners hit the default first. Raise it for the tests that need
    it, not globally.
 
@@ -163,7 +166,7 @@ CI, coverage, reporters and exit codes are in
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Tests run twice | Built `dist/*.test.js` discovered | `pathIgnorePatterns = ["dist/**"]` or `root` |
+| Tests run twice | Built `dist/*.test.js` discovered | `pathIgnorePatterns = ["**/dist/**"]` or `root` |
 | `bun test 'src/*.ts'` finds nothing | Arguments are substrings | `bun test ./src` |
 | Green locally, red in CI with `.only is disabled` | Focused test committed | Remove `.only`; lint for focused tests |
 | Red in CI with `Snapshot creation is disabled` | Snapshot not committed | `bun test -u` on the whole file, commit |

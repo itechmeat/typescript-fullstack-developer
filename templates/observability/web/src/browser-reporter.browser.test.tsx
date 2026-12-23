@@ -50,6 +50,20 @@ test("an uncaught error and a promise nobody handles are reported", async () => 
     ]),
   );
   stop();
+  page.dispatchEvent(new ErrorEvent("error", { error: new Error("after the end") }));
+  reporter.flush();
+  expect(items).toHaveLength(2);
+});
+
+test("without a transport of its own the reporter sends a beacon with JSON to the API", async () => {
+  const beacon = vi.spyOn(navigator, "sendBeacon").mockReturnValue(true);
+  const reporter = createBrowserReporter({ release: "1.4.0", page: () => "/" });
+  reporter.error("window", new Error("one"));
+  reporter.flush();
+  const [address, body] = beacon.mock.calls[0] ?? [];
+  if (!(body instanceof Blob)) throw new Error("the beacon has no Blob");
+  expect([address, body.type]).toEqual(["/api/client-reports", "application/json"]);
+  expect(ClientReport.parse(JSON.parse(await body.text())).items).toHaveLength(1);
 });
 
 test("a page that becomes hidden sends what waits", () => {

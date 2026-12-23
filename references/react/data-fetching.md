@@ -27,7 +27,7 @@ these problems to the component:
 
 | Problem | `fetch` in `useEffect` | Query cache |
 | --- | --- | --- |
-| A slow old answer overwrites a new one | Needs a cleanup flag or abort in every effect | Each key has its own entry; the signal aborts stale requests |
+| A slow old answer overwrites a new one | Needs a cleanup flag or abort in every effect | Each key has its own entry; with `useQuery` the signal aborts stale requests; with `useSuspenseQuery` they run to their end (run) |
 | Two components need the same data | Two requests | One request, both read the entry |
 | Coming back to a screen | Loading again from nothing | Cached data at once, refetched in the background |
 | StrictMode in development | Two requests per mount | Deduplicated |
@@ -51,7 +51,10 @@ none of these and makes a second copy to keep in sync.
    render `data`, which is never undefined.
 4. **One `QueryClient`** for the page, created outside any component in
    the app root. A client created in a component is lost when the first
-   render suspends. See `templates/react/app-root.tsx`.
+   render suspends. See `templates/react/app-root.tsx`. **This holds in the
+   browser only.** With server rendering create a new client for each request: a
+   client of the module lives as long as the process, and answers one user with the
+   data of another (run).
 
 ## Query keys
 
@@ -85,8 +88,11 @@ none of these and makes a second copy to keep in sync.
 3. **Several queries in one region start together:** `useSuspenseQueries`
    or `usePrefetchQuery` in the parent. In a loader or a handler it is
    `queryClient.query(options)`; `prefetchQuery`, `fetchQuery` and
-   `ensureQueryData` are deprecated in 5.108.9. Two `useSuspenseQuery` calls in sibling
-   components inside one boundary start one after another.
+   `ensureQueryData` are deprecated in 5.108.9. `query` rejects where
+   `prefetchQuery` did not: a prefetch that nobody awaits is
+   `void queryClient.query(options).catch(noop)`, with `noop` of the library.
+   Two `useSuspenseQuery` calls in one component start one after another; in
+   sibling components they do not.
 4. **Dependent queries** (the second needs an id from the first) are a
    waterfall by nature; ask whether the API can return both, before
    accepting it.

@@ -75,7 +75,8 @@ export const Button = () => <button className={styles.root} type="button" />;
 
 ## Modern features and the browser target
 
-Vite minifies CSS with Lightning CSS and lowers syntax the targets lack.
+Vite minifies CSS with Lightning CSS and lowers syntax the targets lack; with
+`build.minify: false` or `build.cssMinify: false` nothing is lowered.
 The CSS target is `build.cssTarget`, which defaults to `build.target`
 (Chrome 111, Edge 111, Firefox 114, Safari 16.4 in Vite 8).
 
@@ -85,14 +86,15 @@ Checked with the default target:
 | --- | --- | --- |
 | Nesting `.a { &:hover {} }` | Flattened to `.a:hover` | Safe |
 | `oklch(...)`, `@container`, `@layer`, `inset` | Unchanged | Safe |
-| `light-dark(#111, #eee)` | Custom properties switched by `prefers-color-scheme` | Works only where `color-scheme` is declared |
+| `light-dark(#111, #eee)` | Custom properties switched by `prefers-color-scheme` | Works only where a stylesheet declares `color-scheme` |
 
 1. **`light-dark()` needs `color-scheme`.** The lowered form reads
    variables that Lightning CSS sets only on rules that declare
    `color-scheme`. Without the declaration both fallbacks apply, the value
    becomes `#111 #eee`, which is not a colour, and the declaration is
    dropped. Declare `:root { color-scheme: light dark; }` in the global
-   CSS.
+   CSS: the `<meta name="color-scheme">` tag and an inline
+   `style.colorScheme` do not set those variables.
 2. **Raise `build.cssTarget` when the product supports newer browsers
    only.** With `["chrome123", "firefox120", "safari17.5"]` the build kept
    native nesting and `light-dark()` (checked). The value is a decision
@@ -136,7 +138,7 @@ properties, and each pre-processor adds a slow step to every CSS request.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Colours missing in production, fine in dev | `light-dark()` lowered without `color-scheme` | `:root { color-scheme: light dark; }` |
+| Colours missing in production, fine in dev | `light-dark()` lowered without `color-scheme` in a stylesheet | `:root { color-scheme: light dark; }` |
 | A style wins in dev and loses in the build | Load order between CSS files | Layers or higher specificity in the owning module |
 | `styles.x` is `undefined` at run time | Class missing or misspelt in the module | Fix the name; the type does not catch it |
 | `css.modules` options ignored | `css.transformer: "lightningcss"` | `css.lightningcss.cssModules` |

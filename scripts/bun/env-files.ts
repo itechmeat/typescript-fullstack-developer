@@ -9,10 +9,12 @@
  * from the working directory only, in increasing precedence `.env`,
  * `.env.<mode>`, `.env.local` (skipped under `bun test`), `.env.<mode>.local`,
  * where the mode is "production", "test", or "development" for any other
- * value; a variable set in the shell beats every file.
+ * value; a variable set in the shell beats every file. With `env = false` in
+ * the bunfig.toml of the folder Bun loads none of them, and the report says so.
  *
  * It also warns about two traps: a single-quoted value with a `$` (Bun
- * expands it anyway) and a key defined only in a file that this mode skips.
+ * expands it anyway) and a key defined only in `.env.local` when the mode is
+ * test, which skips that file.
  *
  * The shell is read from /proc/self/environ on Linux, because the process
  * environment of this script already contains the .env files of its own
@@ -21,7 +23,8 @@
  * Exit codes:
  *   0  report printed, no warning
  *   1  report printed with warnings
- *   2  input error (missing folder, unreadable file, bad argument)
+ *   2  input error (missing folder, unreadable file, bad argument, --test
+ *      together with --node-env)
  *
  * Needs: Bun only. It reads files and changes nothing.
  */
@@ -60,60 +63,92 @@ interface Report {
   readonly root: string;
   readonly nodeEnv: string | null;
   readonly mode: string;
+  /** False when bunfig.toml turns the loading off. */
+  readonly loads: boolean;
   readonly files: readonly FileReport[];
   readonly keys: readonly KeyReport[];
   readonly warnings: readonly string[];
 }
 
-const KEY_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/;
+/**
+ * One entry of a dotenv file as Bun 1.5 reads it: `KEY=value` or `KEY: value`.
+ * A quoted value may span lines; a quote that is never closed is plain text.
+ */
+const ENTRY =
+  /^[ \t]*(?:export[ \t]+)?([\w.-]+)[ \t]*(?:=[ \t]*|:\s+)(?:(["'`])((?:\\[\s\S]|(?!\2)[^\\])*)\2)?.*/gm;
 
-/** Key names of a dotenv file, skipping lines inside multi-line quoted values. */
-function parseKeys(text: string, file: string, warnings: string[]): string[] {
-  const keys: string[] = [];
-  let openQuote: string | null = null;
-  text.split("\n").forEach((line, index) => {
-    if (openQuote !== null) {
-      if (line.includes(openQuote)) openQuote = null;
-      return;
-    }
-    if (/^\s*(#|$)/.test(line)) return;
-    const match = KEY_LINE.exec(line);
-    if (match === null) return;
-    const key = match[1];
-    if (key === undefined) return;
-    const value = (match[2] ?? "").trim();
-    keys.push(key);
-    const quote = value[0];
-    if ((quote === '"' || quote === "'" || quote === "`") && value.indexOf(quote, 1) === -1)
-      openQuote = quote;
-    if (quote === "'" && /(^|[^\\])\$[{A-Za-z0-9_]/.test(value)) {
-      warnings.push(
-        `${file}:${index + 1}: ${key} has a $ inside single quotes; Bun expands it anyway, escape it as \\$`,
-      );
-    }
-  });
-  return keys;
+function readText(path: string): string {
+  try {
+    return readFileSync(path, "utf8").replace(/^\uFEFF/, "");
+  } catch (error) {
+    throw new InputError(
+      `cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
 }
 
-function shellKeys(): Set<string> | null {
+/** Key names of a dotenv file, each once. */
+function parseKeys(source: string, file: string, warnings: string[]): string[] {
+  const text = source.replace(/\r\n?/g, "\n");
+  const keys = new Set<string>();
+  for (const match of text.matchAll(ENTRY)) {
+    const [, key = "", quote, value = ""] = match;
+    keys.add(key);
+    if (quote === "'" && /(^|[^\\])\$[{A-Za-z0-9_]/.test(value)) {
+      const line = text.slice(0, match.index).split("\n").length;
+      warnings.push(
+        `${file}:${line}: ${key} has a $ inside single quotes; Bun expands it anyway, escape it as \\$`,
+      );
+    }
+  }
+  return [...keys];
+}
+
+/** Whether bunfig.toml leaves the automatic loading on. */
+function loadsEnvFiles(root: string): boolean {
+  const path = join(root, "bunfig.toml");
+  if (!existsSync(path)) return true;
+  const text = readText(path);
   try {
-    const raw = readFileSync("/proc/self/environ", "utf8");
-    return new Set(
-      raw
-        .split("\0")
-        .map((entry) => entry.slice(0, entry.indexOf("=")))
-        .filter((key) => key !== ""),
+    const config: unknown = Bun.TOML.parse(text);
+    return !(
+      typeof config === "object" &&
+      config !== null &&
+      "env" in config &&
+      config.env === false
+    );
+  } catch (error) {
+    throw new InputError(
+      `cannot parse ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+/** The variables of the shell, without those that Bun added from .env files. */
+function shellVariables(): Map<string, string> | null {
+  try {
+    const entries = readFileSync("/proc/self/environ", "utf8").split("\0").filter(Boolean);
+    return new Map(
+      entries.map((entry) => {
+        const at = entry.indexOf("=");
+        return [entry.slice(0, at), entry.slice(at + 1)];
+      }),
     );
   } catch {
     return null;
   }
 }
 
-function explain(root: string, nodeEnv: string | null): Report {
+function explain(
+  root: string,
+  nodeEnv: string | null,
+  shell: ReadonlyMap<string, string> | null,
+): Report {
   if (!existsSync(root) || !statSync(root).isDirectory())
     throw new InputError(`not a folder: ${root}`);
   const mode = nodeEnv === "production" || nodeEnv === "test" ? nodeEnv : "development";
   const order = [".env", `.env.${mode}`, ".env.local", `.env.${mode}.local`];
+  const loads = loadsEnvFiles(root);
   const warnings: string[] = [];
   const files: FileReport[] = [];
   for (const name of order) {
@@ -122,20 +157,11 @@ function explain(root: string, nodeEnv: string | null): Report {
       files.push({ name, state: "missing", keys: [] });
       continue;
     }
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch (error) {
-      throw new InputError(
-        `cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-    const keys = parseKeys(text, name, warnings);
-    const skipped = mode === "test" && name === ".env.local";
+    const keys = parseKeys(readText(path), name, warnings);
+    const skipped = !loads || (mode === "test" && name === ".env.local");
     files.push({ name, state: skipped ? "skipped" : "loaded", keys });
   }
 
-  const shell = shellKeys();
   const byKey = new Map<string, string[]>();
   for (const file of files) {
     if (file.state !== "loaded") continue;
@@ -153,17 +179,18 @@ function explain(root: string, nodeEnv: string | null): Report {
       };
     });
 
-  for (const file of files.filter((candidate) => candidate.state === "skipped")) {
+  for (const file of files.filter((candidate) => loads && candidate.state === "skipped")) {
     for (const key of file.keys.filter((candidate) => !byKey.has(candidate))) {
       warnings.push(`${file.name}: ${key} is defined only in a file that ${mode} runs skip`);
     }
   }
-  return { root, nodeEnv, mode, files, keys, warnings };
+  return { root, nodeEnv, mode, loads, files, keys, warnings };
 }
 
 function print(report: Report): void {
   console.log(`folder: ${report.root}`);
   console.log(`NODE_ENV: ${report.nodeEnv ?? "(unset)"}, mode: ${report.mode}`);
+  if (!report.loads) console.log("bunfig.toml has env = false: Bun loads none of these files");
   console.log("files, in increasing precedence:");
   for (const file of report.files) {
     const detail = file.state === "missing" ? "" : ` (${file.keys.length} keys)`;
@@ -188,22 +215,31 @@ function main(): number {
     return 0;
   }
   let root = process.cwd();
-  let nodeEnv: string | null = process.env.NODE_ENV ?? null;
+  const shell = shellVariables();
+  let nodeEnv: string | null =
+    (shell === null ? process.env.NODE_ENV : shell.get("NODE_ENV")) ?? null;
+  let chosen: string | null = null;
   let json = false;
   try {
+    const choose = (argument: string, value: string): void => {
+      if (chosen !== null && chosen !== argument)
+        throw new InputError("use --node-env or --test, not both");
+      chosen = argument;
+      nodeEnv = value;
+    };
     for (let index = 0; index < argv.length; index++) {
       const argument = argv[index];
       if (argument === "--json") json = true;
-      else if (argument === "--test") nodeEnv = "test";
+      else if (argument === "--test") choose(argument, "test");
       else if (argument === "--root" || argument === "--node-env") {
         const value = argv[++index];
         if (value === undefined || value.startsWith("--"))
           throw new InputError(`${argument} needs a value`);
         if (argument === "--root") root = resolve(value);
-        else nodeEnv = value;
+        else choose(argument, value);
       } else throw new InputError(`unknown argument ${argument}`);
     }
-    const report = explain(root, nodeEnv);
+    const report = explain(root, nodeEnv, shell);
     if (json) console.log(JSON.stringify(report, null, 2));
     else print(report);
     return report.warnings.length === 0 ? 0 : 1;

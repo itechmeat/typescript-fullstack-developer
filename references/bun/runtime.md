@@ -72,12 +72,12 @@ Everything after the name goes to the program.
 | Watch a file | `bun --watch src/app.ts` | `bun src/app.ts --watch` |
 | Run a CLI on Bun | `bunx --bun vite` | `bunx vite --bun` |
 | Type check first | `bun --check src/app.ts` | `bun src/app.ts --check` |
-| Another config file | `bun --config=ci.toml test` | `bun -c ci.toml test` (silently ignored) |
+| Another config file | `bun --config=ci.toml test` | `bun -c ci.toml test` (`Cannot run "ci.toml"`) |
 
-Write `--config=<path>` with `=`: the short form with a space did nothing
-and exited 0. A config passed this way replaces `bunfig.toml`, it is not
-merged with it, and relative `preload` paths in it resolve against the
-working directory.
+Write `--config=<path>` with `=`: with a space Bun takes the path as the
+file to run and exits 1. A config passed this way replaces `bunfig.toml`,
+it is not merged with it, and relative `preload` paths in it resolve
+against the working directory.
 
 `BUN_OPTIONS="--smol"` prepends flags to every Bun process, including Bun
 processes started by Bun. Use it to give child processes a preload in
@@ -95,7 +95,8 @@ Other runtime flags worth knowing: `--smol` (smaller heap), `-r/--preload`,
    as `"build:*"` works. Output lines are prefixed with the script name.
 2. Under `--parallel`, one failure sends SIGINT to the others and the run
    exits with the failing code. `--no-exit-on-error` lets the others
-   finish; the exit code is still the failing one.
+   finish; the exit code is still the failing one. A script of several
+   commands (`a; b`) may not stop: it can run to its end first.
 3. `bun --filter '<pattern>' <script>` runs a script in matching workspace
    packages, in dependency order. Patterns: a name glob (`@acme/*`; `core`
    does not match `@acme/core`), a path (`./packages/*`), relations
@@ -118,7 +119,7 @@ Other runtime flags worth knowing: `--smol` (smaller heap), `-r/--preload`,
 | Module-level `let` state | Reset | Reset |
 | Timers and listeners of the old code | Gone | **Keep running** |
 | `Bun.serve` | Restarted | Handlers swapped, connections kept |
-| Works for | `bun <file>`, `bun test`, `bun build` | `bun <file>`, `bun test`, `bun build` |
+| Works for | `bun <file>`, `bun test`, `bun build` | `bun <file>` only; `bun test` and `bun build` run once and exit |
 
 1. **Default to `--watch`.** A full restart cannot leak state. Use `--hot`
    only when a server or an expensive client must survive edits.

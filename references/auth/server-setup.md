@@ -1,7 +1,7 @@
 # Better Auth in a Hono API
 
 Read this when adding Better Auth to an API, changing its plugins, creating
-its tables, or upgrading it. Everything here was run on better-auth 1.7.31,
+its tables, or upgrading it. Everything here was run on better-auth 1.7.32,
 Hono 5.0.5, Drizzle ORM 0.45.4, drizzle-kit 0.31.11 and Bun 1.5.0.
 
 ## Contents
@@ -43,7 +43,7 @@ export type AuthSession = Auth["$Infer"]["Session"];
 
 `auth.ts` has the full list with reasons. The ones that surprise:
 
-| Default in 1.7.31 | What goes wrong | Set |
+| Default in 1.7.32 | What goes wrong | Set |
 | --- | --- | --- |
 | Origin check is off when `NODE_ENV` is `test` | The tests run without it, and `bun test` sets that value | `disableOriginCheck: false` written out |
 | Rate limit is on only when `NODE_ENV` is `production` | A server started without the variable has none | `rateLimit.enabled: true` |
@@ -54,7 +54,8 @@ export type AuthSession = Auth["$Infer"]["Session"];
 
 ## Mounting
 
-The order in `auth-app.ts`: security headers, body limit, then
+The order in `auth-app.ts`: security headers, the address of the client (below the
+body limit a chunked request has none), body limit, then
 `/api/auth/*`, then the origin check for all other routes, then the routes.
 
 ```ts
@@ -66,7 +67,8 @@ new Hono().on(["GET", "POST"], "/*", (c) => auth.handler(c.req.raw));
 2. Do not wrap the endpoints of the library in routes of your own that call
    `auth.api.*`. Such a call skips the origin check and the rate limit
    (checked). Use `auth.api` for reading the session and in jobs.
-3. The endpoints accept JSON only: a form content type gets 415 (checked).
+3. The endpoints accept JSON only: a form content type gets 415, except at
+   `/sign-in/email` and `/sign-up/email`. The origin check covers those too (checked).
 4. `disabledPaths` closes endpoints you do not use. The same function stays
    callable through `auth.api` (checked).
 

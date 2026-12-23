@@ -66,7 +66,8 @@ SVG as HTML.
 3. **Quote globs**: `oxfmt "src/**/*.ts"`. An unquoted glob is expanded
    by the shell, differently in each shell.
 4. A path with a `!` prefix excludes: `oxfmt "!**/fixtures/**"`.
-5. Exit 2 means no file matched. A hook passes
+5. Exit 2 means that no file matched or that a file does not parse; read
+   the output. A hook passes
    `--no-error-on-unmatched-pattern` because the staged files may all be
    of a kind the formatter does not handle.
 
@@ -158,8 +159,9 @@ disagree.
 ## package.json sorting
 
 On by default. Oxfmt orders the keys of `package.json` in a fixed order
-(for example `type` before `module`). `bun add` kept that order in Bun
-1.5.0, so adding a dependency does not break `format:check`. Leave it on.
+(for example `type` before `module`). `bun add` keeps that order in Bun
+1.5.0, but appends a missing `dependencies` block at the end, behind
+`devDependencies`, which fails `format:check`: format `package.json` then. Leave the sorting on.
 `{ "sortPackageJson": { "sortScripts": true } }` also sorts the scripts
 alphabetically; leave that off, because the scripts are read in the
 order a person wrote them.

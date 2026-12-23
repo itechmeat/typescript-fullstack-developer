@@ -42,6 +42,7 @@ module starts with the order statement of the layers
   .popup {
     min-inline-size: var(--anchor-width);
     max-block-size: var(--available-height);
+    overflow-y: auto;
     padding: 0.25rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);

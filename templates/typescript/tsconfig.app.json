@@ -1,7 +1,8 @@
 {
   // An application that Bun or a bundler runs. The compiler only checks, it
   // emits nothing. Checked against TypeScript 7.1.
-  // SUBJECT: the "types" list and "include".
+  // SUBJECT: the "types" list and "include"; for browser code also "lib" (add
+  // "dom"), for JSX also "jsx".
   "compilerOptions": {
     // What the code may use
     "target": "esnext",

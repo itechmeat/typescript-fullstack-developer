@@ -33,12 +33,12 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-/** Narrows an array and every element of it. */
+/** Narrows an array and every element of it. A hole counts as undefined. */
 export function isArrayOf<T>(
   value: unknown,
   isItem: (item: unknown) => item is T,
 ): value is readonly T[] {
-  return Array.isArray(value) && value.every(isItem);
+  return Array.isArray(value) && Array.from(value).every((item) => isItem(item));
 }
 
 /**

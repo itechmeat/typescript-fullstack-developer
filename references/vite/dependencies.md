@@ -26,9 +26,9 @@ with Rolldown into `node_modules/.vite/deps/`:
 
 The first start scans the entries (`index.html`, or the top-level
 `input`) for bare imports and bundles what it finds. An import found
-later, after the server has started, triggers a new bundle and a page
-reload; the log says `new dependencies found: <names>` and
-`optimized dependencies changed. reloading`.
+later, after the server has started, triggers a new bundle; the log says
+`dependency optimized: <name>`. The page reloads only when a bundled file it
+has already loaded changes: `optimized dependencies changed. reloading`.
 
 The production build does not use the pre-bundle; Rolldown bundles the
 packages directly. This is why a problem can show in only one of the two.
@@ -91,7 +91,9 @@ Vite 8 made the `default` import of a CommonJS package consistent
 between dev and build. `import x from "cjs-package"` gives
 `module.exports` when the importer is `.mjs`/`.mts`, or sits in a
 package with `"type": "module"`, or the package does not set
-`__esModule`. Otherwise it gives `module.exports.default`.
+`__esModule`. Otherwise it gives `module.exports.default`; when the package
+has none, dev gives `undefined` and the build `module.exports` (8.4.5): use
+named imports there.
 
 1. The symptom of a wrong guess is `x is not a function`, or in React
    `Element type is invalid: expected a string ... but got: object`.
@@ -121,7 +123,7 @@ package with `"type": "module"`, or the package does not set
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Page reloads once or twice after `vite` starts; log `new dependencies found` | Dependency discovered after start | `optimizeDeps.include` |
+| Page reloads once or twice after `vite` starts; log `optimized dependencies changed. reloading` | Dependency discovered after start | `optimizeDeps.include` |
 | `504 (Outdated Optimize Dep)` in the browser console | The pre-bundle changed while the page loaded old URLs | Reload; if it repeats, `include` the late package |
 | `The file does not exist at "..." which is in the optimize deps directory` | A package loads files by relative URL from inside the bundle | `optimizeDeps.exclude` for that ESM package |
 | A local edit in `node_modules` has no effect | The pre-bundle and the browser cache are not invalidated | Patch with the package manager, or `vite --force` |

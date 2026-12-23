@@ -60,6 +60,8 @@ describe("UserId", () => {
   test("only a parse produces one", () => {
     const id: string = UserId.parse(json.id);
     expect(id).toBe(json.id);
-    expect(UserId.safeParse("42").success).toBe(false);
+    // @ts-expect-error a plain string is not a UserId
+    const forged: UserId = "42";
+    expect(UserId.safeParse(forged).success).toBe(false);
   });
 });

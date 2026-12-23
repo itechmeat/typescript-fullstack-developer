@@ -97,7 +97,7 @@ with `hono`, `@hono/bun`, `@hono/zod-validator`, `zod`, `hono-openapi` and
 | `templates/hono/error-body.ts`, `templates/hono/error-body.test.ts` | The error shape and the one mapping from schema issues to its details; without imports, for any server |
 | `templates/hono/errors.ts` | `ApiError`, `onError`, `notFound`, the `validate()` helper |
 | `templates/hono/subject-routes.ts`, `templates/hono/subject-routes.test.ts` | A route module with validation of every input, and its tests through `testClient` |
-| `templates/hono/auth.ts` | Bearer JWT middleware that sets a typed user |
+| `templates/hono/auth.ts`, `templates/hono/auth.test.ts` | Bearer JWT middleware that sets a typed user, and the tokens it refuses |
 | `templates/hono/config.ts` | The settings, parsed once with a schema |
 | `templates/hono/deadline.ts` | A time budget that also cancels the work |
 | `templates/hono/realtime-routes.ts`, `templates/hono/realtime-routes.test.ts` | Server-sent events and a WebSocket, tested through a real server |
@@ -110,8 +110,8 @@ usage with `--help`; exit 2 means an input error):
 
 | Script | Does | Exit codes |
 | --- | --- | --- |
-| `scripts/hono/hono-audit.ts` | Scans the source for breaks of the rules of this topic and for Hono 4 APIs removed in 5 | 0 no error, 1 errors (or any finding with `--strict`) |
-| `scripts/hono/app-probe.ts` | Imports the app and sends requests that check the error shape, 404, 405, secure headers, CORS and refusals of bad input | 0 all checks pass, 1 a check failed |
+| `scripts/hono/hono-audit.ts` | Scans the source for breaks of the rules of this topic and for Hono 4 APIs removed in 5 | 0 no error, 1 errors (or any finding with `--strict`), 2 input error or an unread file |
+| `scripts/hono/app-probe.ts` | Imports the app and sends requests that check the error shape, 404, 405, secure headers, CORS and refusals of bad input | 0 no check failed (read the skipped ones), 1 a check failed, 2 input error |
 
 Asset: `assets/hono/audit-rules.json` is the rule list that
 `hono-audit.ts` reads.

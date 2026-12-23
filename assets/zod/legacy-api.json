@@ -1,40 +1,47 @@
 {
-  "description": "Zod API written from memory of Zod 3 or early Zod 4, read by scripts/zod/legacy-scan.ts. Checked against Zod 4.6.7. Severity: removed = refused by the compiler or ignored at run time; deprecated = marked @deprecated in the declarations; legacy = works, the documentation prefers another form.",
+  "description": "Zod API written from memory of Zod 3 or early Zod 4, read by scripts/zod/legacy-scan.ts, whose header explains the fields and the tokens. Checked against Zod 4.6.7. Severity: removed = refused by the compiler or ignored at run time; deprecated = marked @deprecated in the declarations; legacy = works, the documentation prefers another form.",
   "checkedAgainst": "zod 4.6.7",
   "rules": [
     {
       "id": "required-error-param",
       "severity": "removed",
-      "pattern": "\\b(required_error|invalid_type_error)\\s*:",
+      "pattern": "\\b(required_error|invalid_type_error)\\b[\"']?\\s*[:,}]",
       "message": "Removed in Zod 4: a compile error, and ignored at run time",
       "replacement": "error: (issue) => (issue.input === undefined ? \"Required\" : \"Wrong type\")"
     },
     {
       "id": "error-map-param",
       "severity": "removed",
-      "pattern": "\\berrorMap\\s*:",
+      "pattern": "(?<=[{,]\\s*[\"']?)errorMap\\b[\"']?\\s*:",
+      "message": "The errorMap parameter is gone",
+      "replacement": "error: (issue) => message, or undefined to fall through"
+    },
+    {
+      "id": "error-map-param",
+      "severity": "removed",
+      "pattern": "(?<=[{,]\\s*)errorMap\\s*[,}(]",
+      "argumentOf": "(\\bz\\.[\\w.]+|\\.(parse|safeParse|parseAsync|safeParseAsync))[(,]$",
       "message": "The errorMap parameter is gone",
       "replacement": "error: (issue) => message, or undefined to fall through"
     },
     {
       "id": "zod-error-errors",
       "severity": "removed",
-      "pattern": "\\.error\\.errors\\b",
+      "pattern": "(\\.error[?!]?|%ERROR%)\\.errors\\b",
       "message": "ZodError has no .errors in Zod 4: the value is undefined",
       "replacement": ".error.issues"
     },
     {
       "id": "string-ip-cidr",
       "severity": "removed",
-      "pattern": "\\.(ip|cidr)\\(\\s*(\\{[^}]*\\})?\\s*\\)",
-      "lineAlso": "\\bz\\.",
+      "pattern": "\\bz\\.string%ARGS%(\\.\\w+%ARGS%)*\\.(ip|cidr)\\(",
       "message": "z.string().ip() and .cidr() are gone",
       "replacement": "z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6(), or a z.union of two"
     },
     {
       "id": "record-one-argument",
       "severity": "removed",
-      "pattern": "\\bz\\.record\\(\\s*z\\.\\w+\\([^()]*\\)\\s*\\)",
+      "pattern": "\\bz\\.record\\(\\s*[\\w.$]+(%ARGS%[\\w.$]*)*\\s*,?\\s*\\)",
       "message": "z.record needs a key schema and a value schema: a compile error with one argument",
       "replacement": "z.record(z.string(), valueSchema)"
     },
@@ -55,8 +62,7 @@
     {
       "id": "enum-legacy-members",
       "severity": "removed",
-      "pattern": "\\.(Enum|Values)\\.[A-Za-z_$]",
-      "lineAlso": "Schema|\\bz\\.",
+      "pattern": "(%SCHEMA%|\\))\\.(Enum|Values)(\\.[A-Za-z_$]|\\[)",
       "message": "ZodEnum lost .Enum and .Values",
       "replacement": ".enum.Member, or .options for the list"
     },
@@ -70,7 +76,7 @@
     {
       "id": "function-args-returns",
       "severity": "removed",
-      "pattern": "\\bz\\.function\\(\\)\\s*\\.(args|returns)\\(",
+      "pattern": "\\bz\\.function%ARGS%\\.(args|returns)\\(",
       "message": "z.function() is no schema any more and has no .args()/.returns()",
       "replacement": "z.function({ input: [schemas], output: schema }).implement(fn)"
     },
@@ -90,9 +96,16 @@
       "replacement": "z.ZodType, or z.ZodPipe for a transform"
     },
     {
+      "id": "symbol-literal",
+      "severity": "removed",
+      "pattern": "\\bz\\.literal\\(\\s*\\[?\\s*Symbol\\b",
+      "message": "z.literal takes no symbol in Zod 4",
+      "replacement": "z.custom((value) => value === theSymbol)"
+    },
+    {
       "id": "string-format-method",
       "severity": "deprecated",
-      "pattern": "\\bz\\.string\\(\\)(\\.\\w+\\([^()]*\\))*\\.(email|url|uuid|guid|cuid|cuid2|ulid|nanoid|emoji|base64|base64url|ipv4|ipv6|cidrv4|cidrv6|jwt|e164|datetime|date|time|duration|xid|ksuid)\\(",
+      "pattern": "\\bz\\.(coerce\\.)?string%ARGS%(\\.\\w+%ARGS%)*\\.(email|url|uuid|guid|cuid|cuid2|ulid|nanoid|emoji|base64|base64url|ipv4|ipv6|cidrv4|cidrv6|jwt|e164|datetime|date|time|duration|xid|ksuid)\\(",
       "message": "String formats are top-level schemas in Zod 4; the method form is deprecated",
       "replacement": "z.email(), z.url(), z.uuid(), z.iso.datetime(), ..."
     },
@@ -104,19 +117,26 @@
       "replacement": "z.enum(TheEnum)"
     },
     {
+      "id": "def-property",
+      "severity": "deprecated",
+      "pattern": "(?<![rR]outer|[pP]rocedure)[?!]?\\._def\\b",
+      "message": "._def is a deprecated getter",
+      "replacement": ".def, and only in code that inspects schemas"
+    },
+    {
       "id": "message-param",
       "severity": "deprecated",
-      "pattern": "[,(]\\s*\\{\\s*message\\s*:",
-      "lineAlso": "\\bz\\.|\\.(min|max|length|gt|gte|lt|lte|regex|refine|superRefine|includes|startsWith|endsWith|nonempty|int)\\(",
+      "pattern": "(?<=[{,]\\s*[\"']?)message\\b[\"']?\\s*[:,}]",
+      "argumentOf": "(\\bz\\.(?!(object|strictObject|looseObject)\\()[\\w.]+|\\.(min|max|length|size|mime|gt|gte|lt|lte|positive|negative|nonpositive|nonnegative|multipleOf|step|finite|safe|regex|refine|includes|startsWith|endsWith|nonempty|int|uppercase|lowercase|email|url|uuid|guid|cuid|cuid2|ulid|nanoid|emoji|base64|base64url|ipv4|ipv6|cidrv4|cidrv6|jwt|e164|datetime|date|time|duration|xid|ksuid))[(,]$",
       "message": "The message parameter is deprecated",
       "replacement": "{ error: \"...\" } or the string itself as the argument"
     },
     {
       "id": "object-merge",
       "severity": "deprecated",
-      "pattern": "(\\b[A-Z]\\w*|\\))\\.merge\\(",
+      "pattern": "(\\bz\\.[\\w.]+%ARGS%|%SCHEMA%(%ARGS%)?)(\\.\\w+%ARGS%)*\\.merge\\(",
       "message": "ZodObject.merge is deprecated",
-      "replacement": "z.object({ ...A.shape, ...B.shape }) or A.extend(B.shape)"
+      "replacement": "z.object({ ...A.shape, ...B.shape }), or z.strictObject / z.looseObject when B is one: .merge took the mode of B"
     },
     {
       "id": "object-passthrough",
@@ -128,7 +148,7 @@
     {
       "id": "error-format-flatten",
       "severity": "deprecated",
-      "pattern": "\\b\\w*[eE]rr(or)?\\.(format|flatten)\\(",
+      "pattern": "\\b\\w*[eE]rr(or)?[?!]?\\.(format|flatten)(<[^()]*>)?\\(",
       "message": "ZodError .format() and .flatten() are deprecated",
       "replacement": "z.treeifyError(error) or z.flattenError(error)"
     },
@@ -142,7 +162,7 @@
     {
       "id": "error-add-issue",
       "severity": "deprecated",
-      "pattern": "\\b\\w*[eE]rr(or)?\\.addIssues?\\(",
+      "pattern": "\\b\\w*[eE]rr(or)?[?!]?\\.addIssues?\\(",
       "message": "ZodError.addIssue/addIssues are deprecated",
       "replacement": "error.issues.push(issue)"
     },
@@ -193,7 +213,7 @@
     {
       "id": "v4-subpath",
       "severity": "legacy",
-      "pattern": "from\\s+[\"']zod/v4(-mini|/mini)?[\"']",
+      "pattern": "from\\s*[\"']zod/v4(-mini|/mini)?[\"']",
       "message": "The zod/v4 subpaths are permalinks for libraries; applications import from zod and zod/mini",
       "replacement": "import * as z from \"zod\""
     }

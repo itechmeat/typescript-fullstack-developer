@@ -94,7 +94,8 @@ identifier.
 
 An invariant is a rule that holds in every state: "the total equals the
 sum of the lines". It is enforced in one place, the operations of the
-aggregate, and nowhere else can produce a state that breaks it.
+aggregate. The types do not stop another module from building a state that
+breaks it, so every change goes through an operation.
 
 - An operation takes the current state and the input, and returns the
   next state or a refusal with a reason from a closed set. It does not
@@ -103,9 +104,13 @@ aggregate, and nowhere else can produce a state that breaks it.
   Each way of changing the aggregate is a named operation with its own
   rule.
 - Write the invariants as one function over a state that returns the
-  broken ones. It is not called in production code. It is what the law in
-  the test calls after every generated sequence of operations: one law
-  then covers what would otherwise be a test per operation and case.
+  broken ones. The law in the test calls it after every generated step, and
+  production code calls it on a state that comes from outside, such as a
+  stored row.
+- Invariants say that a state is legal, not that the operation did its job:
+  one that loses a line can leave a legal state. So the law also compares
+  each step with a simple model of its effect. Then it covers what would
+  otherwise be a test per operation and case.
 - List the invariants at the top of the module in a few numbered lines.
   They are the contract of the aggregate and the first thing a reader or
   an agent must see.

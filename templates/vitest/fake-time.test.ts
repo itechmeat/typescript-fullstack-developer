@@ -69,7 +69,9 @@ describe("retry", () => {
     expect(operation).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(operation).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(199);
+    expect(operation).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
 
     await expect(result).resolves.toBe("done");
     expect(operation).toHaveBeenCalledTimes(3);

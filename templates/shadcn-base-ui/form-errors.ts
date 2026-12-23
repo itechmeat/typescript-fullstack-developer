@@ -4,10 +4,12 @@
  * field that holds the value.
  *
  * Base UI matches each key to the `name` of a `<Field.Root>` and clears the
- * message once that field's value changes. A field whose name is a path
- * ("address.city") gets the issues of that path. An issue with an empty
- * path belongs to no field: it comes back in `formErrors` for a message
- * above the form.
+ * message once that field's value changes; until then the form refuses every
+ * submit. A field whose name is a path ("address.city") gets the issues of
+ * that path. `onFormSubmit` gives flat values, so build the nested object
+ * before the parse: `{ address: { city: values["address.city"] } }`. An issue
+ * with an empty path belongs to no field: it comes back in `formErrors` for a
+ * message above the form.
  *
  * `z.flattenError(error).fieldErrors` keeps only the first key of a path, so
  * a nested field would get no message.
@@ -26,7 +28,8 @@ export interface MappedErrors {
 }
 
 export function toFormErrors(error: z.ZodError): MappedErrors {
-  const fieldErrors: Record<string, string[]> = {};
+  // A Map, because a path such as "constructor" is an inherited member of an object.
+  const fieldErrors = new Map<string, string[]>();
   const formErrors: string[] = [];
   for (const issue of error.issues) {
     if (issue.path.length === 0) {
@@ -34,7 +37,7 @@ export function toFormErrors(error: z.ZodError): MappedErrors {
       continue;
     }
     const name = issue.path.map(String).join(".");
-    (fieldErrors[name] ??= []).push(issue.message);
+    fieldErrors.set(name, [...(fieldErrors.get(name) ?? []), issue.message]);
   }
-  return { fieldErrors, formErrors };
+  return { fieldErrors: Object.fromEntries(fieldErrors), formErrors };
 }

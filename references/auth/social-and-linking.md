@@ -1,7 +1,7 @@
 # Social sign-on and account linking
 
 Read this when adding "Sign in with ...", or when one person arrives by two
-ways. Run on Better Auth 1.7.31 with a provider of our own in a test, unless
+ways. Run on Better Auth 1.7.32 with a provider of our own in a test, unless
 a line says "read".
 
 ## Contents
@@ -25,8 +25,9 @@ socialProviders: {
    `<AUTH_URL>/api/auth/callback/<provider>` (checked for Google). One
    registration per environment, each with its own secret.
 2. The page calls `authClient.signIn.social({ provider, callbackURL })`. The
-   library sends `state` and a PKCE challenge and binds `state` to a cookie
-   of five minutes (checked). Do not build the address of the provider by
+   library sends `state`, binds it to a cookie of five minutes, and adds a PKCE
+   challenge for some providers (checked: Google and GitHub yes, Facebook,
+   LinkedIn, Discord and Slack no). Do not build the address of the provider by
    hand.
 3. `callbackURL` accepts a path or a trusted origin; a foreign one gives 403
    (checked). A value from the address of the page goes through the check of
@@ -76,7 +77,9 @@ knows its password.
 The refusal needs a sentence: "There is an account with this address. Sign
 in with your password, then add the provider in the settings." It reveals
 the account to somebody who controls that address at a provider; that is
-accepted here, because otherwise the owner is stuck.
+accepted here, because otherwise the owner is stuck. An address that the
+provider has not verified is refused in the settings too
+(`unable_to_link_account`): the user verifies it at the provider first.
 
 ## Tokens of the provider
 
@@ -93,7 +96,9 @@ If the application only signs people in, it needs none of them later.
 2. Never remove the last way in. The library refuses to unlink the only
    account by default (read); a passkey is not counted there, so check it in
    the page and in a test when you change it.
-3. Linking is a dangerous step: a fresh session, and a mail to the user.
+3. Linking is a dangerous step: a fresh session, and a mail to the user. The
+   library accepts a session of any age (checked): refuse an old one for
+   `/link-social` in `hooks.before`.
 
 ## Errors
 

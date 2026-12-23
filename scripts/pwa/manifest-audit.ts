@@ -2,17 +2,25 @@
 /**
  * Checks a web app manifest against the rules of the topic `pwa`: the
  * members the install criteria need, the identity (id, start_url, scope)
- * and that every URL the manifest opens lies inside scope, and the icon
- * and screenshot files: they exist, and their real pixel sizes (read from
- * the file header) equal what `sizes` says.
+ * and that every URL the manifest opens lies inside scope (start_url,
+ * shortcuts, share_target, file_handlers, protocol_handlers, note_taking),
+ * and the image files (icons, those of shortcuts and file_handlers, and
+ * screenshots): they exist, and their real pixel size (read from the file
+ * header) equals every value of `sizes`.
+ * No icon that Chromium installs with is an error: it takes one square icon of
+ * at least 144 px, or an SVG with sizes "any", for purpose "any" (asked of
+ * Chromium 161). A missing 192 or 512 px icon beside such a one is a warning.
  *
  *   bun manifest-audit.ts --dist <dir> [--manifest <file>] [--rules <file>] [--json] [--strict]
  *
  * With --dist the manifest is found through the <link rel="manifest"> of
  * <dist>/index.html, as a browser finds it; --manifest names the file
- * directly. Image files are looked up under the dist folder (or the
- * folder of the manifest), with the app base path stripped when needed.
- * Reads PNG, JPEG, WebP and GIF headers; SVG is accepted for "any" size.
+ * directly, and index.html is not read. Image files are looked up under the
+ * dist folder (or the folder of the manifest). The link says which base path
+ * the build is served under, and an image outside it is an error; with a
+ * relative link or --manifest the base path is taken from `scope`.
+ * Reads PNG, JPEG, WebP and GIF headers; SVG is accepted for "any" size. An
+ * image on another origin is a warning: its declared size counts, unchecked.
  *
  * It reads files only and changes nothing.
  *
@@ -27,7 +35,7 @@
  */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
 type Severity = "error" | "warn";
 
@@ -43,6 +51,7 @@ interface Rules {
   readonly displayOverrideValues: readonly string[];
   readonly launchClientModes: readonly string[];
   readonly iconPurposes: readonly string[];
+  readonly installIconSide: number;
   readonly requiredAnyIconSizes: readonly number[];
   readonly screenshot: {
     readonly minSide: number;
@@ -183,77 +192,125 @@ const isRecord = (v: unknown): v is Json =>
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+const isFile = (path: string): boolean => existsSync(path) && statSync(path).isFile();
+
+function decoded(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path; // A percent sign of the name itself.
+  }
+}
+
+/** The href of the first manifest link a browser sees: not in a comment, a script or a template. */
+function manifestHrefOf(html: string): string | undefined {
+  const hrefs: (string | null)[] = [];
+  let inert = 0;
+  new HTMLRewriter()
+    .on("template, noscript", {
+      element(element) {
+        inert += 1;
+        element.onEndTag(() => void (inert -= 1));
+      },
+    })
+    .on("link", {
+      element(link) {
+        const rel = (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+        if (inert === 0 && rel.includes("manifest")) hrefs.push(link.getAttribute("href"));
+      },
+    })
+    .transform(html);
+  const href = hrefs[0]?.trim().replaceAll("&amp;", "&");
+  return href === "" ? undefined : href;
+}
+
 interface Located {
   readonly manifestPath: string;
   /** The URL path the page uses for the manifest, such as /app/manifest.webmanifest. */
   readonly manifestHref: string;
-  /** Folder that is served at the origin root, used to map URL paths to files. */
+  /** The folder that is served under `base`. */
   readonly root: string;
+  /** The path that `root` is served under, or undefined when only `scope` can tell. */
+  readonly base: string | undefined;
 }
 
 /** Returns undefined when the build links no manifest: that is a finding, not an input error. */
 function locate(options: Options, findings: Finding[]): Located | undefined {
-  if (options.dist !== undefined) {
-    if (!existsSync(options.dist) || !statSync(options.dist).isDirectory())
-      throw new InputError(`no such folder: ${options.dist}`);
-    const indexPath = join(options.dist, "index.html");
-    let href: string | undefined;
-    if (existsSync(indexPath)) {
-      // Comments are not markup: a link inside <!-- --> is not a link.
-      const html = readFileSync(indexPath, "utf8").replaceAll(/<!--[\s\S]*?-->/g, "");
-      const tag = /<link\b[^>]*\brel=["']?manifest["']?[^>]*>/i.exec(html)?.[0];
-      href = tag === undefined ? undefined : /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
-      if (href === undefined) {
-        findings.push({
-          severity: "error",
-          rule: "manifest-link",
-          message:
-            'index.html has no <link rel="manifest" href="...">; no browser will find the manifest',
-        });
-      }
-    } else if (options.manifest === undefined) {
-      throw new InputError(
-        `no index.html in ${options.dist}: no page to find the manifest through (build first, or check one file with --manifest)`,
-      );
-    } else {
-      findings.push({ severity: "error", rule: "index-html", message: "dist has no index.html" });
-    }
-    if (options.manifest !== undefined)
-      return {
-        manifestPath: options.manifest,
-        manifestHref: href ?? "/manifest.webmanifest",
-        root: options.dist,
-      };
-    if (href === undefined) return undefined;
-    const path = new URL(href, "https://app.invalid/").pathname;
-    const candidates = [join(options.dist, path), join(options.dist, path.split("/").pop() ?? "")];
-    const found = candidates.find((c) => existsSync(c) && statSync(c).isFile());
-    if (found === undefined)
-      throw new InputError(`index.html links ${href}, but no such file is in ${options.dist}`);
-    return { manifestPath: found, manifestHref: path, root: options.dist };
+  const { dist, manifest } = options;
+  if (dist !== undefined && (!existsSync(dist) || !statSync(dist).isDirectory()))
+    throw new InputError(`no such folder: ${dist}`);
+  if (manifest !== undefined) {
+    if (!isFile(manifest)) throw new InputError(`no such file: ${manifest}`);
+    const root = dist ?? dirname(manifest);
+    const inside = relative(root, manifest).replaceAll("\\", "/");
+    const manifestHref = inside.startsWith("..") ? "/manifest.webmanifest" : `/${inside}`;
+    return { manifestPath: manifest, manifestHref, root, base: undefined };
   }
-  const manifestPath = options.manifest ?? "";
-  if (!existsSync(manifestPath)) throw new InputError(`no such file: ${manifestPath}`);
-  return { manifestPath, manifestHref: "/manifest.webmanifest", root: dirname(manifestPath) };
+  if (dist === undefined) throw new InputError("give --dist <dir> or --manifest <file>");
+  const indexPath = join(dist, "index.html");
+  if (!isFile(indexPath))
+    throw new InputError(
+      `no index.html in ${dist}: no page to find the manifest through (build first, or check one file with --manifest)`,
+    );
+  const href = manifestHrefOf(readFileSync(indexPath, "utf8"));
+  if (href === undefined) {
+    findings.push({
+      severity: "error",
+      rule: "manifest-link",
+      message:
+        'index.html has no <link rel="manifest" href="...">; no browser will find the manifest',
+    });
+    return undefined;
+  }
+  // The folders that the file does not have under dist are the base path of the app.
+  const path = URL.parse(href, "https://app.invalid/")?.pathname ?? "/";
+  const parts = path.split("/").slice(1);
+  for (let skipped = 0; skipped < parts.length; skipped += 1) {
+    const found = join(dist, ...parts.slice(skipped).map((part) => decoded(part)));
+    if (!isFile(found)) continue;
+    const base = `/${parts
+      .slice(0, skipped)
+      .map((part) => `${part}/`)
+      .join("")}`;
+    const absolute = /^(?:[a-z]+:)?\//i.test(href);
+    return {
+      manifestPath: found,
+      manifestHref: path,
+      root: dist,
+      base: absolute ? base : undefined,
+    };
+  }
+  throw new InputError(`index.html links ${href}, but no such file is in ${dist}`);
 }
 
-function fileFor(root: string, url: URL, base: string): string | undefined {
-  const path = decodeURIComponent(url.pathname);
-  const tries = [join(root, path)];
-  if (base !== "/" && path.startsWith(base)) tries.push(join(root, path.slice(base.length - 1)));
-  return tries.find((p) => existsSync(p) && statSync(p).isFile());
+/** The bytes of an image of the build or of a data: URL; or why there are none. */
+function imageBytes(
+  url: URL,
+  origin: string,
+  { root, base }: Located,
+  scope: string,
+): Uint8Array | "elsewhere" | "missing" | "outside" {
+  if (url.protocol === "data:") {
+    const [, kind = "", data = ""] = /^([^,]*),(.*)$/s.exec(url.pathname + url.search) ?? [];
+    return Buffer.from(decoded(data), /;\s*base64$/i.test(kind) ? "base64" : "utf8");
+  }
+  if (url.origin !== origin) return "elsewhere";
+  const under = base ?? scope;
+  const tries: string[] = [];
+  if (url.pathname.startsWith(under)) tries.push(url.pathname.slice(under.length));
+  if (base === undefined) tries.push(url.pathname);
+  if (tries.length === 0) return "outside";
+  const file = tries.map((path) => join(root, decoded(path))).find((path) => isFile(path));
+  return file === undefined ? "missing" : new Uint8Array(readFileSync(file));
 }
 
 export function audit(manifestText: string, located: Located, rules: Rules): Finding[] {
   const findings: Finding[] = [];
   const add = (severity: Severity, rule: string, message: string) =>
     findings.push({ severity, rule, message });
-  const ORIGIN = "https://app.invalid";
-  const manifestUrl = new URL(located.manifestHref, ORIGIN);
-
   let parsed: unknown;
   try {
-    parsed = JSON.parse(manifestText);
+    parsed = JSON.parse(manifestText.replace(/^\uFEFF/, ""));
   } catch (error) {
     add("error", "json", `the manifest is not valid JSON: ${messageOf(error)}`);
     return findings;
@@ -263,6 +320,12 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
     return findings;
   }
   const m = parsed;
+  // A path belongs to the origin of the page. An absolute start_url names that origin.
+  const named = URL.parse(str(m.start_url) ?? "")?.origin ?? "null";
+  const manifestUrl = new URL(
+    located.manifestHref,
+    named === "null" ? "https://app.invalid" : named,
+  );
   const resolveUrl = (value: string): URL | undefined => {
     try {
       return new URL(value, manifestUrl);
@@ -272,8 +335,8 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
   };
 
   // Names and description.
-  if (str(m.name) === undefined && str(m.short_name) === undefined)
-    add("error", "name", "neither name nor short_name is set");
+  if (!str(m.name)?.trim() && !str(m.short_name)?.trim())
+    add("error", "name", "neither name nor short_name is set to a text");
   const description = str(m.description);
   if (description === undefined)
     add("warn", "description", "no description: Chrome's richer install dialog shows it");
@@ -291,13 +354,20 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
     add("error", "display", `display "${display}" is not one of ${rules.displayValues.join(", ")}`);
   for (const value of overrides)
     if (!rules.displayOverrideValues.includes(value))
-      add("error", "display-override", `display_override "${value}" is not a known mode`);
-  const installableMode =
-    (display !== undefined && rules.installableDisplayValues.includes(display)) ||
-    overrides.some(
-      (v) => rules.installableDisplayValues.includes(v) || v === "window-controls-overlay",
+      add("warn", "display-override", `display_override "${value}" is not known; browsers skip it`);
+  // Chromium takes the first override it knows; `tabbed` is not on in every build of it (run).
+  const override = overrides.find((v) => v !== "tabbed" && rules.displayOverrideValues.includes(v));
+  const used = override ?? display;
+  if (override === "browser")
+    add(
+      "error",
+      "display-override",
+      'display_override starts with "browser": it wins over display, and the app cannot be installed',
     );
-  if (!installableMode)
+  else if (
+    used !== "window-controls-overlay" &&
+    (used === undefined || !rules.installableDisplayValues.includes(used))
+  )
     add(
       "error",
       "display",
@@ -316,6 +386,12 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
   if (startRaw === undefined)
     add("error", "start-url", "start_url is not set (Chrome's install criteria require it)");
   else if (start === undefined) add("error", "start-url", `start_url "${startRaw}" is not a URL`);
+  else if (start.href.split("#")[0] === manifestUrl.href)
+    add(
+      "error",
+      "start-url",
+      `start_url "${startRaw}" is the address of the manifest file: the app would open that file`,
+    );
   const scopeRaw = str(m.scope);
   let scope: URL | undefined;
   if (scopeRaw === undefined) {
@@ -351,7 +427,7 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
       "no id: the identity is derived from start_url, so changing start_url later creates a second app",
     );
   else {
-    const id = resolveUrl(idRaw);
+    const id = URL.parse(idRaw, start?.origin ?? manifestUrl.origin) ?? undefined;
     if (id === undefined) add("error", "id", `id "${idRaw}" is not a URL`);
     else if (start !== undefined && id.origin !== start.origin)
       add("error", "id", "id is on another origin than start_url; browsers fall back to start_url");
@@ -397,6 +473,8 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
       add("error", "protocol-handler", `protocol_handlers[${i}].url has no %s placeholder`);
     mustBeInScope(value?.replace("%s", "x"), `protocol_handlers[${i}].url`);
   }
+  if (isRecord(m.note_taking) && m.note_taking.new_note_url !== undefined)
+    mustBeInScope(m.note_taking.new_note_url, "note_taking.new_note_url");
   if (isRecord(m.launch_handler)) {
     const modes = list(m.launch_handler.client_mode).concat(
       typeof m.launch_handler.client_mode === "string" ? [m.launch_handler.client_mode] : [],
@@ -409,15 +487,71 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
   if (str(m.background_color) === undefined)
     add("warn", "background-color", "no background_color: the splash screen is white");
 
-  // Icons.
-  const base = scope?.pathname ?? "/";
+  // Images. The checks that icons and screenshots share.
+  const image = (entry: Json, what: string, label: string): ImageInfo | "svg" | undefined => {
+    const declared = (str(entry.sizes) ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (declared.length === 0) add("error", `${what}-sizes`, `${label}: no sizes`);
+    const src = str(entry.src);
+    const url = src === undefined ? undefined : resolveUrl(src);
+    if (url === undefined) {
+      add(
+        "error",
+        `${what}-file`,
+        `${label}: ${src === undefined ? "no src" : "src is not a URL"}`,
+      );
+      return undefined;
+    }
+    const bytes = imageBytes(url, manifestUrl.origin, located, scope?.pathname ?? "/");
+    if (bytes === "missing" || bytes === "outside") {
+      const why =
+        bytes === "missing"
+          ? "file not found in the build"
+          : `outside ${located.base ?? "/"}, the path the build is served under`;
+      add("error", `${what}-file`, `${label}: ${why}`);
+      return undefined;
+    }
+    if (bytes === "elsewhere") {
+      add("warn", `${what}-file`, `${label}: on another origin; the file is not checked`);
+      const [, width, height] = /^(\d+)x(\d+)$/.exec(declared[0] ?? "") ?? [];
+      const type = str(entry.type) ?? "";
+      return width === undefined
+        ? undefined
+        : { type, width: Number(width), height: Number(height) };
+    }
+    const info = imageInfo(bytes);
+    if (info === undefined || info === "svg") return info ?? unread(what, label);
+    const actual = `${info.width}x${info.height}`;
+    const wrong = declared.filter((size) => size !== actual && size !== "any");
+    if (declared.length > 0 && (wrong.length > 0 || !declared.includes(actual)))
+      add(
+        "error",
+        `${what}-sizes`,
+        `${label}: sizes says ${declared.join(" ")}, the file is ${actual}`,
+      );
+    return info;
+  };
+  const unread = (what: string, label: string): undefined =>
+    void add("warn", `${what}-format`, `${label}: format not recognised; size not checked`);
+  const checkIcon = (icon: Json, where: string) => {
+    const src = str(icon.src);
+    const label = `${where}${src === undefined ? "" : ` (${src.slice(0, 80)})`}`;
+    const info = image(icon, "icon", label);
+    const type = str(icon.type);
+    if (info === "svg") {
+      if (!(str(icon.sizes) ?? "any").toLowerCase().split(/\s+/).includes("any"))
+        add("warn", "icon-sizes", `${label}: an SVG icon should declare sizes "any"`);
+    } else if (info !== undefined && type !== undefined && type !== info.type)
+      add("warn", "icon-type", `${label}: type says ${type}, the file is ${info.type}`);
+    return { info, label };
+  };
+
   const icons = list(m.icons).filter(isRecord);
   if (icons.length === 0) add("error", "icons", "no icons");
   const anySquare = new Set<number>();
   let maskable = false;
+  let scalable = false;
   for (const [i, icon] of icons.entries()) {
-    const src = str(icon.src);
-    const label = `icons[${i}]${src === undefined ? "" : ` (${src})`}`;
+    const { info, label } = checkIcon(icon, `icons[${i}]`);
     const purposes = (str(icon.purpose) ?? "any").split(/\s+/).filter(Boolean);
     for (const p of purposes)
       if (!rules.iconPurposes.includes(p))
@@ -429,51 +563,29 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
         "icon-purpose",
         `${label}: "any maskable" in one entry; a maskable image used as "any" shows its padding. Use two entries`,
       );
-    const declared = (str(icon.sizes) ?? "").split(/\s+/).filter(Boolean);
-    if (declared.length === 0) add("error", "icon-sizes", `${label}: no sizes`);
-    if (src === undefined) {
-      add("error", "icon-file", `${label}: no src`);
-      continue;
-    }
-    const url = resolveUrl(src);
-    const file =
-      url === undefined || url.origin !== manifestUrl.origin
-        ? undefined
-        : fileFor(located.root, url, base);
-    if (file === undefined) {
-      add("error", "icon-file", `${label}: file not found in the build`);
-      continue;
-    }
-    const info = imageInfo(new Uint8Array(readFileSync(file)));
-    if (info === undefined) {
-      add("warn", "icon-format", `${label}: format not recognised; size not checked`);
-      continue;
-    }
-    if (info === "svg") {
-      if (!declared.includes("any"))
-        add("warn", "icon-sizes", `${label}: an SVG icon should declare sizes "any"`);
-      continue;
-    }
-    const actual = `${info.width}x${info.height}`;
-    if (!declared.includes(actual))
-      add(
-        "error",
-        "icon-sizes",
-        `${label}: sizes says ${declared.join(" ") || "nothing"}, the file is ${actual}`,
-      );
-    const type = str(icon.type);
-    if (type !== undefined && type !== info.type)
-      add("warn", "icon-type", `${label}: type says ${type}, the file is ${info.type}`);
-    if (purposes.includes("any") && info.width === info.height) anySquare.add(info.width);
+    if (purposes.includes("any") && info === "svg")
+      scalable ||= (str(icon.sizes) ?? "").toLowerCase().split(/\s+/).includes("any");
+    if (purposes.includes("any") && info !== undefined && info !== "svg")
+      if (info.width === info.height) anySquare.add(info.width);
   }
-  for (const size of rules.requiredAnyIconSizes) {
-    if (icons.length > 0 && !anySquare.has(size))
+  for (const member of ["shortcuts", "file_handlers"])
+    for (const [i, entry] of list(m[member]).filter(isRecord).entries())
+      for (const [k, icon] of list(entry.icons).filter(isRecord).entries())
+        checkIcon(icon, `${member}[${i}].icons[${k}]`);
+  const installs = scalable || [...anySquare].some((side) => side >= rules.installIconSide);
+  if (icons.length > 0 && !installs)
+    add(
+      "error",
+      "icon-required",
+      `no square icon of ${rules.installIconSide} px or more with purpose "any": Chromium does not install the app`,
+    );
+  for (const size of installs && !scalable ? rules.requiredAnyIconSizes : [])
+    if (!anySquare.has(size))
       add(
-        "error",
+        "warn",
         "icon-required",
-        `no ${size}x${size} icon with purpose "any" whose file has that size`,
+        `no ${size}x${size} icon with purpose "any" whose file has that size: another one is scaled`,
       );
-  }
   if (icons.length > 0 && !maskable)
     add("warn", "icon-maskable", "no maskable icon: Android puts the icon on a white plate");
 
@@ -501,34 +613,17 @@ export function audit(manifestText: string, located: Located, rules: Rules): Fin
     counts.set(key, (counts.get(key) ?? 0) + 1);
     if (str(shot.label) === undefined)
       add("warn", "screenshot-label", `${label}: no label for screen readers`);
-    if (src === undefined) {
-      add("error", "screenshot-file", `${label}: no src`);
-      continue;
-    }
-    const url = resolveUrl(src);
-    const file =
-      url === undefined || url.origin !== manifestUrl.origin
-        ? undefined
-        : fileFor(located.root, url, base);
-    if (file === undefined) {
-      add("error", "screenshot-file", `${label}: file not found in the build`);
-      continue;
-    }
-    const info = imageInfo(new Uint8Array(readFileSync(file)));
-    if (info === undefined || info === "svg") {
-      add("error", "screenshot-format", `${label}: only PNG and JPEG are used`);
-      continue;
-    }
-    if (!rules.screenshot.types.includes(info.type))
-      add("error", "screenshot-format", `${label}: ${info.type}; only PNG and JPEG are used`);
-    const actual = `${info.width}x${info.height}`;
-    const declared = (str(shot.sizes) ?? "").split(/\s+/).filter(Boolean);
-    if (!declared.includes(actual))
+    const info = image(shot, "screenshot", label);
+    if (info === undefined) continue;
+    if (info === "svg" || (info.type !== "" && !rules.screenshot.types.includes(info.type))) {
       add(
         "error",
-        "screenshot-sizes",
-        `${label}: sizes says ${declared.join(" ") || "nothing"}, the file is ${actual}`,
+        "screenshot-format",
+        `${label}: ${info === "svg" ? "SVG" : info.type}; only PNG and JPEG are used`,
       );
+      continue;
+    }
+    const actual = `${info.width}x${info.height}`;
     const small = Math.min(info.width, info.height);
     const large = Math.max(info.width, info.height);
     if (small < rules.screenshot.minSide || large > rules.screenshot.maxSide)
@@ -579,6 +674,7 @@ function isRules(v: unknown): v is Rules {
     isStrings(v.displayOverrideValues) &&
     isStrings(v.launchClientModes) &&
     isStrings(v.iconPurposes) &&
+    typeof v.installIconSide === "number" &&
     isNumbers(v.requiredAnyIconSizes) &&
     typeof v.descriptionShownChars === "number" &&
     typeof s.minSide === "number" &&

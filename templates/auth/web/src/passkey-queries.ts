@@ -2,7 +2,7 @@
  * Template: the passkeys of the signed-in user as a query.
  *
  * SUBJECT: nothing. Reading: references/auth/passkeys-and-two-factor.md
- * Checked against @better-auth/passkey 1.7.31.
+ * Checked against @better-auth/passkey 1.7.32.
  */
 import { queryOptions } from "@tanstack/react-query";
 

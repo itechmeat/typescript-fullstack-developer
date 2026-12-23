@@ -23,8 +23,12 @@ stands in the place of the page: the layout around it stays (run).
 | --- | --- |
 | Loader takes longer than one second | `pendingComponent` |
 | Loader, `beforeLoad`, schema or component throws | `errorComponent` |
-| `notFound()` from the loader, `beforeLoad` or component | `notFoundComponent` |
+| `notFound()` from the loader or `beforeLoad` | `notFoundComponent` |
 | No route matches | `defaultNotFoundComponent`, with `notFoundMode: "root"` |
+
+Throw `notFound()` in the loader, not in a component. There only a route or root
+that sets `notFoundComponent` itself catches it: with `defaultNotFoundComponent`
+alone the error page of the router replaces the whole app (run).
 
 Write one of them for a single route only when it can say more: "Subject
 not found, all subjects" instead of "Page not found".
@@ -39,8 +43,9 @@ not found, all subjects" instead of "Page not found".
    Show it in the frame, for a click that seems to do nothing:
    `useRouterState({ select: (state) => state.isLoading })` on a bar with
    an accessible name.
-3. Announce it with `<output>`, whose role is `status`. A picture of a
-   spinner says nothing.
+3. Say it as text in an `<output>`, whose role is `status`; a picture of a
+   spinner says nothing. A region that enters the page with its text is often
+   not announced (`references/react/accessibility.md`).
 4. A region that loads later than the page has its own Suspense boundary
    (the topic `react`).
 
@@ -59,10 +64,11 @@ useEffect(() => { reset(); }, [reset]);
 2. **The query boundary needs its own reset**, or the component throws the
    cached error on its next render.
 3. **Do not show `error.message`.** It is written for developers and may
-   hold an address or a stack. Decide by type: no connection, or our fault.
-   `error` is `unknown` in the types; narrow it.
-4. A wrong search or path param comes as `SearchParamError` or
-   `PathParamError` with the Zod error in `cause`.
+   hold an address or a stack. Do not name a cause by the type: a lost
+   connection and a defect in the code are both a `TypeError`.
+4. A wrong search param comes as `SearchParamError` with `{ issues }` in
+   `cause`, which is no `ZodError`; a wrong path param as `PathParamError`
+   with the error that `parse` threw in `cause` (run).
 5. Expected failures of a form are not for this page: they are returned as
    state and shown at the field.
 

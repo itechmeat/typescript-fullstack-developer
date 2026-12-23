@@ -84,12 +84,12 @@ test("a large body and a request of another site are refused", async () => {
   expect(await send(report, { "Sec-Fetch-Site": "cross-site" })).toBe(403);
 });
 
-test("one client cannot use up the log, and neither can many", async () => {
+test("one client cannot use up the log or the limit of the others, and neither can many", async () => {
   let time = 0;
   const { send, browserLines } = setUp({ perClient: 2, inTotal: 4, now: () => time });
   const from = (client: string) => send(report, { "X-Test-Client": client });
   expect([await from("a"), await from("a"), await from("a")]).toEqual([204, 204, 429]);
-  expect([await from("b"), await from("c"), await from("d")]).toEqual([204, 429, 429]);
+  expect([await from("b"), await from("c"), await from("d")]).toEqual([204, 204, 429]);
   const limited = browserLines().filter((line) => line.event === "browser.reports_limited");
   expect(limited).toHaveLength(1);
   time = 60_000;

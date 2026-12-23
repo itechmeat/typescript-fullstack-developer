@@ -115,7 +115,10 @@ return <form action={formAction}>...</form>;
    state and pass them to `defaultValue`; React applies the new defaults
    before the reset. Text typed while the action runs is deleted by the
    reset as well, so the inputs are `readOnly` for that time (`isPending`, the
-   third value of `useActionState`). `requestFormReset(form)` from `react-dom` asks for the same reset from
+   third value of `useActionState`). Two exceptions (run with 19.3.1): a
+   `<select defaultValue>` falls back to its first option, so give it
+   `key={state.value}` too; `readOnly` holds neither a checkbox nor a select, so a
+   change made while the action runs is lost. `requestFormReset(form)` from `react-dom` asks for the same reset from
    a custom action.
 4. **Optimistic UI:** `useOptimistic(value)` shows a temporary value while
    an action runs and drops it when the action ends; the real value comes

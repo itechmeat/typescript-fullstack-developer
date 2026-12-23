@@ -110,7 +110,10 @@ action step = {
   `any { ... }` means one of the actions is taken.
 - An action assigns every variable exactly once, with `x' = ...`. A
   variable that does not change is written `x' = x`.
-- A guard that is false disables the action: it is not an error.
+- A guard that is false disables the action. When no execution can take
+  another step before the bound, `quint verify` prints `[violation]` with
+  `reached a deadlock`, also when the invariant holds. Give a protocol that
+  may end an action that changes nothing: `x' = x` for every variable.
 - `nondet x = S.oneOf()` lets the checker try every element of `S`.
 - A map has no membership operator: write `m.keys().contains(k)`. New map:
   `Map()`. Insert: `m.put(k, v)`. Update: `m.setBy(k, old => ...)`.

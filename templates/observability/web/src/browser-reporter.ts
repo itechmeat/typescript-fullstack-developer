@@ -46,10 +46,19 @@ export interface BrowserReporterOptions {
 }
 
 /** Equal to the limits of the contract. The test sends the largest report through its schema. */
-const LIMITS = { items: 20, name: 100, message: 500, stack: 4_000, page: 200 } as const;
+const LIMITS = {
+  items: 20,
+  name: 100,
+  message: 500,
+  stack: 4_000,
+  page: 200,
+  vital: 600_000,
+} as const;
+/** A beacon above 64 KiB is refused without an error, and so is a body on the API. */
+const MAX_BYTES = 60_000;
 const MAX_ITEMS_PER_LOAD = 50;
 
-/** Not from this site, or not a defect. */
+/** Not from this site, or not a defect. Read in the message and in the frame that threw. */
 const IGNORED = [
   /(?:chrome|moz|safari-web)-extension:/,
   // An error in a script of another origin: the browser hides everything about it.
@@ -58,7 +67,16 @@ const IGNORED = [
   /ResizeObserver loop/,
 ];
 
-const withoutQuery = (text: string): string => text.replaceAll(/[?#][^\s:)"']*/g, "");
+/** Up to the next space. Only the position of a frame, `:10:5`, and what closes the address stay. */
+const withoutQuery = (text: string): string =>
+  text.replaceAll(/[?#]\S*?(?=(?::\d{1,9}:\d{1,9})?[)\]}"'.,;]{0,9}(?:\s|$))/g, "");
+
+/** The first line of a stack that names a place: the function that threw. */
+const topFrame = (stack = ""): string =>
+  stack.split("\n").find((line) => /:\d+:\d+\)?$/.test(line)) ?? "";
+
+const sizeOf = (items: readonly ClientReportItem[]): number =>
+  new TextEncoder().encode(JSON.stringify(items)).length;
 
 const isErrorLike = (value: unknown): value is Error =>
   // Not `instanceof Error`: an error from a frame has another `Error`.
@@ -109,6 +127,7 @@ export function createBrowserReporter(options: BrowserReporterOptions): BrowserR
   const add = (item: ClientReportItem): void => {
     if (accepted >= MAX_ITEMS_PER_LOAD) return;
     accepted += 1;
+    if (sizeOf([...waiting, item]) > MAX_BYTES) flush();
     waiting.push(item);
     // The final vitals arrive after the page was hidden. No timer runs then.
     const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -132,7 +151,7 @@ export function createBrowserReporter(options: BrowserReporterOptions): BrowserR
         // Cancelled work, a request of a page that was left, is no defect.
         const { name, message, stack } = describe(thrown);
         if (name === "AbortError") return;
-        if (IGNORED.some((pattern) => pattern.test(`${message}\n${stack ?? ""}`))) return;
+        if (IGNORED.some((pattern) => pattern.test(`${message}\n${topFrame(stack)}`))) return;
         const key = `${name}\n${message}\n${stack?.split("\n", 3).join("\n") ?? ""}`;
         if (seen.has(key) || accepted >= MAX_ITEMS_PER_LOAD) return;
         seen.add(key);
@@ -149,7 +168,13 @@ export function createBrowserReporter(options: BrowserReporterOptions): BrowserR
       }
     },
     vital: ({ name, value, rating }) =>
-      add({ kind: "vital", name, value, rating, page: pageNow() }),
+      add({
+        kind: "vital",
+        name,
+        value: Math.min(value, LIMITS.vital),
+        rating,
+        page: pageNow(),
+      }),
     flush,
   };
 }

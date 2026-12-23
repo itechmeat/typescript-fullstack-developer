@@ -12,8 +12,10 @@
  *   [test]
  *   preload = ["./bun-test-guard.ts"]
  *
- * Every `bun test` then fails at once with the message below. `bun run test`
- * runs the `test` script, that is Vitest, and is not affected.
+ * A `bun test` started in this folder then fails at once with the message
+ * below. Bun reads `bunfig.toml` only from the folder it starts in: a run
+ * from a sub-folder or from the root of a monorepo is not stopped.
+ * `bun run test` runs the `test` script, that is Vitest, and is not affected.
  *
  * Reading: references/vitest/setup-and-config.md
  */

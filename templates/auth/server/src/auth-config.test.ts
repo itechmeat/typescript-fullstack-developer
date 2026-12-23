@@ -18,6 +18,15 @@ test("https origin: secure cookies, and the host as the passkey domain", () => {
   });
 });
 
+test("a variable that is set to nothing counts as not set", () => {
+  const { passkeyRpId, trustedOrigins } = readAuthConfig({
+    ...good,
+    AUTH_TRUSTED_ORIGINS: "",
+    PASSKEY_RP_ID: "",
+  });
+  expect({ passkeyRpId, trustedOrigins }).toEqual({ passkeyRpId: "app.test", trustedOrigins: [] });
+});
+
 test("http is accepted for localhost only", () => {
   const local = readAuthConfig({ ...good, AUTH_URL: "http://localhost:5173" });
   expect(local.secureCookies).toBe(false);
@@ -37,6 +46,9 @@ describe("refused at the start", () => {
     ["no version", { ...good, AUTH_SECRETS: SECRET }, "AUTH_SECRETS"],
     ["a version twice", { ...good, AUTH_SECRETS: `1:${SECRET},1:${SECRET}` }, "AUTH_SECRETS"],
     ["any origin", { ...good, AUTH_TRUSTED_ORIGINS: "*" }, "AUTH_TRUSTED_ORIGINS"],
+    ["any https origin", { ...good, AUTH_TRUSTED_ORIGINS: "https://*" }, "AUTH_TRUSTED_ORIGINS"],
+    ["any subdomain", { ...good, AUTH_TRUSTED_ORIGINS: "https://*.app.test" }, "AUTH_TRUSTED"],
+    ["a scheme", { ...good, PASSKEY_RP_ID: "https://app.test" }, "PASSKEY_RP_ID"],
   ])("%s", (_, source, variable) => {
     expect(() => readAuthConfig(source)).toThrow(variable);
   });

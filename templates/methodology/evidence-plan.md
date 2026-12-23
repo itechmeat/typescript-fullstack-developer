@@ -25,7 +25,8 @@ every", write here why a law does not apply:
 ## Budget
 
 - Example tests planned: <number>, which is <rows ending at example> x 2
-  for the pairs, plus <wiring and border tests>.
+  for the pairs, plus <tests named under "Left for examples">, plus <wiring
+  and border tests>.
 - Existing tests this change makes redundant: <list, or none>.
 
 ## After the change

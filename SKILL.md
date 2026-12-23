@@ -4,14 +4,14 @@ description: 'Working order and traps for full-stack TypeScript (tfd). Use when 
 license: MIT
 compatibility: Scripts need Bun and git. Model checking needs Quint (npm) and Java 17 or newer.
 metadata:
-  version: "0.3.2"
+  version: "0.4.0"
 ---
 
 # TypeScript full-stack developer (tfd)
 
 1. **Look.** Read the code the task names, its callers, and what states its
    rules: comments, README, tests, configuration. The project's tools,
-   rules and versions win over this skill; offer help with an upgrade separately.
+   rules and versions win over this skill; offer help to upgrade separately.
 2. **Check the traps** below. They settle most tasks. Open a topic, one file at a
    time and to its end, only for what they do not settle.
 3. **See it fail.** Reproduce a fault and find its cause before the first edit.
@@ -22,7 +22,7 @@ metadata:
      open access or risk data, also in a hurry: keep the protection, fix the cause.
    - Input, settings and commands that work today still work, also with no argument.
      An optional value may be left out.
-   - Bad input ends in an error, never in `NaN`, `undefined` or a default. A cast
+   - Bad input ends in an error, never in `NaN`, `undefined` or a silent default. A cast
      checks nothing.
    - No new library, layer or option for one use.
 5. **Prove it.** Run the types, the tests and the thing itself, with bad
@@ -46,8 +46,8 @@ Read a script's header before you run it. Copy only needed lines of a template.
   `ok`.
 - **Zod 4.** `z.coerce.boolean()` reads "false" as true: use `z.stringbool()`, with a
   default if optional; drop empty values first. `error.issues`, not `error.errors`; no
-  `ctx.path`; `extend`, not `merge`.
-- **Files.** Route parameters come decoded, `%2F` too. Any name that is no regular
+  `ctx.path`; spread shapes, not `merge`.
+- **Files.** Route parameters come decoded, `%2F` too. What is no regular
   file is a 4xx: a folder, a NUL, a separator, too long. Resolve, follow links,
   compare with the root plus a separator. Encode a name in a header, `'()*` too:
   `filename*=UTF-8''...`. A given URL may lead inside the network, also by redirect.

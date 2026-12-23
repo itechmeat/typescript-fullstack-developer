@@ -52,10 +52,10 @@ test("a valid value is saved, announced and cleared", async () => {
   expect(onCreated).toHaveBeenCalledExactlyOnceWith({ id: "s9", name: "Gamma" });
 });
 
-test("a server failure keeps the text and says so", async () => {
+test("a refusal of the server keeps the text and says so", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => jsonResponse(503, { message: "down" })),
+    vi.fn(async () => jsonResponse(409, { message: "taken" })),
   );
   const screen = await renderWithProviders(<SubjectForm userId="u1" />);
   const name = screen.getByRole("textbox", { name: "Name" });
@@ -67,21 +67,61 @@ test("a server failure keeps the text and says so", async () => {
   await expect.element(name).toHaveValue("Delta");
 });
 
-test("the field is read-only while the save runs", async () => {
-  const answer = Promise.withResolvers<Response>();
+test("a lost answer does not say that nothing was saved", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => answer.promise),
+    vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }),
   );
+  const screen = await renderWithProviders(<SubjectForm userId="u1" />);
+
+  await screen.getByRole("textbox", { name: "Name" }).fill("Delta");
+  await screen.getByRole("button", { name: "Create" }).click();
+
+  await expect.element(screen.getByRole("status")).toMatchTextContent("It may be saved");
+});
+
+test("while the save runs the field is read-only and a second click sends nothing", async () => {
+  const answer = Promise.withResolvers<Response>();
+  const fetchMock = vi.fn(() => answer.promise);
+  vi.stubGlobal("fetch", fetchMock);
   const screen = await renderWithProviders(<SubjectForm userId="u1" />);
   const name = screen.getByRole("textbox", { name: "Name" });
 
   await name.fill("Epsilon");
   await screen.getByRole("button", { name: "Create" }).click();
   await expect.element(name).toHaveAttribute("readonly");
+  // `force`: the test waits for a button that is not aria-disabled, a user does not.
+  await screen.getByRole("button", { name: "Saving" }).click({ force: true });
 
-  answer.resolve(jsonResponse(503, { message: "down" }));
+  answer.resolve(jsonResponse(409, { message: "taken" }));
   await expect.element(name).not.toHaveAttribute("readonly");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("a save shows the new record in a list that is already loaded", async () => {
+  const stored = [{ id: "s1", name: "Alpha" }];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return jsonResponse(200, stored);
+      stored.push({ id: "s2", name: "Eta" });
+      return jsonResponse(201, { id: "s2", name: "Eta" });
+    }),
+  );
+  const screen = await renderWithProviders(
+    <>
+      <SubjectForm userId="u1" />
+      <SubjectSearch userId="u1" />
+    </>,
+  );
+  await expect.element(screen.getByText("Alpha")).toBeVisible();
+
+  await screen.getByRole("textbox", { name: "Name" }).fill("Eta");
+  await screen.getByRole("button", { name: "Create" }).click();
+
+  await expect.element(screen.getByText("Eta", { exact: true })).toBeVisible();
 });
 
 test("a save during the first load of the list still shows the new record", async () => {

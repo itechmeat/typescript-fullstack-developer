@@ -28,7 +28,14 @@
 @import "./layouts.css";
 
 @layer utilities {
-  /* Hidden from sight, still read by screen readers. */
+  /* The hidden attribute wins over any display a component sets. */
+  [hidden]:not([hidden="until-found"]) {
+    display: none;
+  }
+
+  /* Hidden from sight, still read by screen readers. It shows while it or
+     something in it has focus, as a skip link needs; not for a native
+     control behind a drawn one. */
   .visually-hidden:not(:focus-within) {
     position: absolute;
     inline-size: 1px;

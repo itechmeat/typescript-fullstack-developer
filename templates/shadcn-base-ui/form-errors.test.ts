@@ -51,6 +51,15 @@ describe("toFormErrors", () => {
     expect(toFormErrors(result.error).fieldErrors).toEqual({ confirm: ["The passwords differ"] });
   });
 
+  test("a path named like a member of Object is a field like any other", () => {
+    const result = z.record(z.string(), z.number("Enter a number")).safeParse({ constructor: "x" });
+    if (result.success) throw new Error("the sample must be refused");
+
+    expect(Object.entries(toFormErrors(result.error).fieldErrors)).toEqual([
+      ["constructor", ["Enter a number"]],
+    ]);
+  });
+
   test("an issue without a path is a form error, not a field error", () => {
     const result = z.string().safeParse(42);
     if (result.success) throw new Error("the sample must be refused");

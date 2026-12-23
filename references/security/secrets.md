@@ -28,9 +28,13 @@ gitleaks 8.30.1.
 
 ## Finding them
 
-1. **The whole history, not the files of today:** `gitleaks git --redact .`
+1. **The whole history, not the files of today:**
+   `gitleaks git -v --redact --log-opts="--all --full-history -m" .`
    A secret whose file was deleted in the next commit was found there, and
-   `gitleaks dir .` did not see it (both run). Exit 1 means a finding.
+   `gitleaks dir .` did not see it. Without `-m` git shows no diff of a merge
+   commit, and a secret typed while solving a conflict was not found. Without
+   `-v` only the number is printed: no file, no fingerprint (all run). Exit 1
+   means a finding.
 2. Always with `--redact`, or the report is the next leak.
 3. Where secrets hide: `.env` files, tests and fixtures, snapshots, recorded
    answers, source maps, images of containers, notebooks, the output of CI.
@@ -38,9 +42,9 @@ gitleaks 8.30.1.
 
 ## In the pipeline
 
-1. Before the commit: `gitleaks git --pre-commit --staged --redact .` It exits
+1. Before the commit: `gitleaks git --pre-commit --staged -v --redact .` It exits
    1 on a staged secret (run).
-2. In the pipeline over the history once more, because a hook can be skipped.
+2. In the pipeline the command for the history once more, because a hook can be skipped.
    Download a fixed version and compare its checksum. **The checkout needs the
    whole history:** `actions/checkout` fetches one commit by default, and then
    the scan is green because it saw nothing. Set `fetch-depth: 0` in this job

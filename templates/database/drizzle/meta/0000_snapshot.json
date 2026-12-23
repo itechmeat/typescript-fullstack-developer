@@ -124,7 +124,7 @@
       "checkConstraints": {
         "invoice_lines_position_positive": {
           "name": "invoice_lines_position_positive",
-          "value": "\"invoice_lines\".\"position\" >= 1"
+          "value": "typeof(\"invoice_lines\".\"position\") = 'integer' AND \"invoice_lines\".\"position\" >= 1"
         },
         "invoice_lines_description_length": {
           "name": "invoice_lines_description_length",
@@ -132,11 +132,11 @@
         },
         "invoice_lines_quantity_positive": {
           "name": "invoice_lines_quantity_positive",
-          "value": "\"invoice_lines\".\"quantity\" >= 1"
+          "value": "typeof(\"invoice_lines\".\"quantity\") = 'integer' AND \"invoice_lines\".\"quantity\" >= 1"
         },
         "invoice_lines_unit_price_nonnegative": {
           "name": "invoice_lines_unit_price_nonnegative",
-          "value": "\"invoice_lines\".\"unit_price_minor\" >= 0"
+          "value": "typeof(\"invoice_lines\".\"unit_price_minor\") = 'integer' AND \"invoice_lines\".\"unit_price_minor\" >= 0"
         }
       }
     },
@@ -266,7 +266,7 @@
         },
         "invoices_version_positive": {
           "name": "invoices_version_positive",
-          "value": "\"invoices\".\"version\" >= 1"
+          "value": "typeof(\"invoices\".\"version\") = 'integer' AND \"invoices\".\"version\" >= 1"
         }
       }
     }

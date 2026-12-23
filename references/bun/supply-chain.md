@@ -96,7 +96,8 @@ minimumReleaseAgeExcludes = ["@myorg/internal"]
    filters, and also when the registry cannot be reached.
 2. Filters (command line only): `--audit-level=high`, `--prod` (skip dev
    dependencies), `--ignore <GHSA id>` (repeatable). `--json` prints the
-   raw unfiltered report; the filters still decide the exit code.
+   raw report: `--audit-level` and `--ignore` do not filter it, `--prod`
+   does; all of them decide the exit code.
 3. `bun audit fix` moves to the lowest safe versions inside the ranges and
    rewrites exact pins in `package.json`; `--dry-run` shows the plan.
 4. Use `bun audit --audit-level=high` as the CI gate. `bun outdated` exits
@@ -124,9 +125,10 @@ minimumReleaseAgeExcludes = ["@myorg/internal"]
    read it, then install.
 3. **Auto-install fetches `latest`** for an unknown import. Keep it off in
    projects ([runtime.md](runtime.md)).
-4. **Macros run at build time** with full access. Bun refuses to run macros
-   from `node_modules`; review macro files in the project like any build
-   script ([bundler.md](bundler.md)).
+4. **Macros run at build time** with full access. Bun refuses a macro
+   call written inside `node_modules`, but runs a macro that project code
+   imports from a package: review both like any build script, or pass
+   `--no-macros` ([bundler.md](bundler.md)).
 
 5. **A skill, a plugin or an MCP server** is code from outside as well:
    `references/security/skills-and-tools.md`.

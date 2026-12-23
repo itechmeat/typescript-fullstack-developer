@@ -51,8 +51,8 @@ look.
 Lines in a file or from the platform's command, with `jq`:
 
 ```bash
-# everything about one request
-jq -c 'select(.requestId == "e656070f")' app.log
+# everything about one request, also by the short id that a user reads out
+jq -c 'select((.requestId // "") | startswith("e656070f"))' app.log
 
 # failures by route and code, most frequent first
 jq -r 'select(.event == "http.request" and .outcome == "failed") | "\(.route) \(.errorCode)"' app.log \
@@ -90,7 +90,8 @@ On your own machine, a print statement is a normal tool. Three rules:
 2. Print to standard error, `console.error("DEBUG", value)`, so that the
    lines on standard output stay JSON.
 3. **Remove it in the same session.** Run `log-scan.ts` before you report:
-   every `console` call in the code is an error there.
+   it lists every `console` call as a warning, so read the output, not only
+   the exit code.
 
 The statement that proved useful becomes a fact on the event. The others go.
 

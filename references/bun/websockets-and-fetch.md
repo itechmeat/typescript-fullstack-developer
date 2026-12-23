@@ -95,8 +95,8 @@ in 1.5 but the documentation dropped it.
 2. `ws.close()` sends 1000; `ws.close(code, reason)` with a reason up to
    123 bytes; `ws.terminate()` drops the connection without a frame. A
    client `close()` without a code arrives as 1005.
-3. `server.stop()` leaves sockets open; close them, or use
-   `server.stop(true)`.
+3. `server.stop()` leaves sockets open and does not resolve until they
+   close: close them, or call `server.stop(true)` after a deadline.
 
 ## WebSocket client
 
@@ -129,7 +129,7 @@ in 1.5 but the documentation dropped it.
    credentials ([data-and-storage.md](data-and-storage.md)).
 8. GET and HEAD with a body throw a `TypeError`. Credentials in the URL
    become a Basic `Authorization` header.
-9. `BUN_CONFIG_VERBOSE_FETCH=curl` logs every request as a curl command.
+9. `BUN_CONFIG_VERBOSE_FETCH=curl` logs every `fetch` as a curl command.
 10. Do not install `node-fetch`, `undici`, `ws` or `cookie`: the built-ins
     cover them, and Bun replaces some of them at import anyway.
 
@@ -138,10 +138,10 @@ in 1.5 but the documentation dropped it.
 1. Bun caches up to 256 lookups for 30 seconds
    (`BUN_CONFIG_DNS_TIME_TO_LIVE_SECONDS`). A service that moves faster
    needs a shorter value.
-2. On Linux Bun resolves with c-ares from `/etc/resolv.conf` and does not
-   use the system resolver; `node:dns.lookup` uses the system one. A name
-   that only the system resolver knows (some VPN and local setups) can fail
-   in `fetch` and work in `node:dns`.
+2. On Linux `fetch` and `node:dns.lookup` both use the system resolver
+   (`/etc/nsswitch.conf`). `Bun.dns.lookup` asks the servers of
+   `/etc/resolv.conf` itself, so a name that only the system resolver knows
+   can fail there; `{ backend: "system" }` changes that.
 3. `import { dns } from "bun"`: `dns.prefetch(host)` warms the cache,
    `dns.getCacheStats()` shows hits and misses.
 
@@ -169,4 +169,4 @@ in 1.5 but the documentation dropped it.
 | Request to another service hangs | No timeout | `signal: AbortSignal.timeout(ms)` |
 | `DEPTH_ZERO_SELF_SIGNED_CERT` | Private certificate | `tls: { ca: Bun.file(...) }` |
 | `Invalid address` from UDP `send` | Host name instead of IP | Resolve first |
-| Name resolves in `node:dns` but not in `fetch` | c-ares skips the system resolver | Fix `/etc/resolv.conf` or use the IP |
+| Name resolves in `fetch` but not in `Bun.dns.lookup` | It skips the system resolver | `{ backend: "system" }` |

@@ -20,7 +20,7 @@
  *
  * SUBJECT: the fields of the user.
  * Reading: references/auth/react-client.md
- * Checked against better-auth 1.7.31, @tanstack/react-query 5.108.9, Zod 4.6.7.
+ * Checked against better-auth 1.7.32, @tanstack/react-query 5.108.9, Zod 4.6.7.
  */
 import { hashKey, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
@@ -105,6 +105,9 @@ function resultOf(error: Failure): SignInResult {
   return error.status === 401 ? "wrong" : "failed";
 }
 
+/** The client throws when no answer came, for example offline: status 0 becomes "failed" or "unknown". */
+const noAnswer = () => ({ data: null, error: { status: 0, code: undefined } }) as const;
+
 /** Drops the old answer, so that the next guard asks the server who this is. */
 async function refreshSession(queryClient: QueryClient): Promise<"signed-in"> {
   await queryClient.invalidateQueries({ queryKey: sessionOptions.queryKey, refetchType: "all" });
@@ -115,7 +118,7 @@ export async function signIn(
   queryClient: QueryClient,
   credentials: { readonly email: string; readonly password: string },
 ): Promise<SignInResult> {
-  const { data, error } = await authClient.signIn.email(credentials);
+  const { data, error } = await authClient.signIn.email(credentials).catch(noAnswer);
   if (error !== null) return resultOf(error);
   // Set only when the account has a second factor. There is no session yet.
   if ("twoFactorRedirect" in data) return "second-factor";
@@ -126,7 +129,7 @@ export async function signInWithCode(
   queryClient: QueryClient,
   code: string,
 ): Promise<SignInResult> {
-  const { error } = await authClient.twoFactor.verifyTotp({ code });
+  const { error } = await authClient.twoFactor.verifyTotp({ code }).catch(noAnswer);
   return error === null ? refreshSession(queryClient) : resultOf(error);
 }
 
@@ -135,7 +138,7 @@ export async function signInWithPasskey(
   queryClient: QueryClient,
   options: { readonly autoFill: boolean } = { autoFill: false },
 ): Promise<SignInResult> {
-  const { error } = await authClient.signIn.passkey(options);
+  const { error } = await authClient.signIn.passkey(options).catch(noAnswer);
   return error === null ? refreshSession(queryClient) : "failed";
 }
 
@@ -159,10 +162,7 @@ export type SignOutResult = "ended" | "not-ended" | "unknown";
 
 /** Deletes what the browser holds only when the session has ended. */
 export async function signOut(queryClient: QueryClient): Promise<SignOutResult> {
-  const { error } = await authClient.signOut().catch(() => {
-    // No answer came: status 0 becomes "unknown" below.
-    return { error: { status: 0, code: undefined } } as const;
-  });
+  const { error } = await authClient.signOut().catch(noAnswer);
   if (error !== null) {
     const refused = error.status >= 400 && error.status < 500;
     return refused || error.code === "SESSION_NOT_ENDED" ? "not-ended" : "unknown";

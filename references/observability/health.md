@@ -52,7 +52,9 @@ alarm of your own on `/ready`.
    with level `warn`.
 3. No version, no uptime and no environment in the body. They help an
    attacker first. The release is on every log line.
-4. Both routes are quiet: they leave an event only when they fail.
+4. Both routes are quiet: they leave an event only when they fail. The 503 of
+   `/ready` during a stop is such an event, with outcome `failed`: leave
+   `/ready` out of the alarm on failed requests.
 
 ## The start
 
@@ -72,7 +74,9 @@ Migrations do not belong here; the topic `database` says where they run.
 
 A deployment is a stop. Done wrong, each one costs some requests.
 
-1. SIGTERM arrives. `/ready` fails from now on, `/health` does not.
+1. SIGTERM arrives. `/ready` fails from now on, `/health` does not. The
+   handler stays registered with `process.on`: after `once` a second signal
+   ends the process at once and cuts the open requests (checked).
 2. The server takes no new connections, and open requests end, for ten
    seconds at most. The details of `server.stop()` belong to the topic `hono`.
 3. Work that answers did not wait for, such as a mail, ends within the rest of

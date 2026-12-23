@@ -56,8 +56,9 @@ never a compiler command of its own.
 4. Never name the script `check`: Bun 1.5 runs a script named `check`,
    `lint` or `fmt` in place of its built-in command (the topic `bun`,
    `references/bun/runtime.md`).
-5. A published library keeps `typecheck` as above and emits in its
-   `build` script with `tsc -p tsconfig.lib.json`.
+5. A published library keeps `typecheck` as above, on a root `tsconfig.json`
+   that includes the tests, and emits in its `build` script with
+   `tsc -p tsconfig.lib.json`, which leaves the tests out.
 
 Checked with TypeScript 7.1.2 and Bun 1.5.0, a type error in `src/` and
 one in a second file of each layout. One configuration: `bun check` found
@@ -76,7 +77,7 @@ and exited 0.
 | `exactOptionalPropertyTypes` | `true` | `{ name?: string }` cannot hold `name: undefined`. Absent and undefined are different |
 | `noImplicitOverride` | `true` | A method that overrides must say `override`, so a renamed base method is an error and not a silent new method |
 | `noFallthroughCasesInSwitch` | `true` | A case that falls into the next one is an error |
-| `verbatimModuleSyntax` | `true` | An import of a type must be written `import type`. What is written is what is emitted |
+| `verbatimModuleSyntax` | `true` | An import of a type must be written `import type`. What is written is what is emitted. Needs ES modules: in a package that compiles to CommonJS, `import` and `export` are errors TS1295 and TS1287 |
 | `erasableSyntaxOnly` | `true` | `enum`, `namespace` with code, parameter properties and `import =` are errors |
 | `noUncheckedSideEffectImports` | `true` | `import "./setup.ts"` of a file that does not exist is an error |
 | `moduleDetection` | `"force"` | Every file is a module. Two scripts cannot collide on a global name |
@@ -95,7 +96,8 @@ not skip the checking of the project against those declarations.
 - `isolatedDeclarations` for a library: every export needs an explicit
   type, so the declarations of a file can be written without reading other
   files, by any tool. It also keeps inferred, unreadable types out of a
-  published contract. In the library template.
+  published contract. In the library template. Turn it
+  off in a package that exports Zod schemas: their types are inferred (TS9010).
 - `isolatedModules`: in both templates. `verbatimModuleSyntax` covers most
   of it; it stays for the tools that look for it by name.
 
@@ -154,9 +156,11 @@ ends with import paths that satisfy only one of the two.
 Prefer no alias: a relative import with its extension works in every tool
 with no configuration. When deep relative paths hurt, use the `imports`
 field of `package.json` (`"#core/*": "./src/core/*"`): the runtime, the
-bundler and the compiler all read it, so there is one definition. `paths`
-in a `tsconfig` is read by the compiler only, and every other tool needs
-the same map again.
+bundler and the compiler all read it, so there is one definition. A package
+that emits JavaScript maps to its output ([modules.md](modules.md)). `paths`
+in a `tsconfig` is read by the compiler and by some tools (Bun does, Node
+does not, Vite only with `resolve.tsconfigPaths`), so code that runs in one
+can fail in another.
 
 ## Auditing a project
 
@@ -167,9 +171,10 @@ bun <skill>/scripts/typescript/tsconfig-audit.ts --project packages/core --libra
 
 It asks the compiler of the project for the options after `extends`, and
 compares them with `assets/typescript/compiler-options.json`. Exit 0 means
-no finding, 1 means findings, 2 means it could not read the project. At a
-root that only has `references` and `"files": []` it audits every
-referenced configuration and names the one each finding is in.
+no finding, 1 means findings, 2 means it could not read the project or the
+compiler refused the configuration; the refused options are printed. At a
+root that holds no file it audits every referenced configuration, at any
+depth, and names the one each finding is in. It lists what it did not audit.
 
 A finding in a project that the task did not ask to configure is reported,
 not fixed: turning on `noUncheckedIndexedAccess` in a large codebase can

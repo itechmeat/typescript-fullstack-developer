@@ -21,7 +21,12 @@ import { createFileRoute, Link, stripSearchParams } from "@tanstack/react-router
 import { useEffect, useId, useRef } from "react";
 
 import { subjectListOptions } from "#app/subject-queries.ts";
-import { pageOf, SUBJECT_SEARCH_DEFAULTS, SubjectSearch } from "#app/subject-search.ts";
+import {
+  pageOf,
+  SUBJECT_SEARCH_DEFAULTS,
+  SUBJECT_SEARCH_MAX,
+  SubjectSearch,
+} from "#app/subject-search.ts";
 
 export const Route = createFileRoute("/_authenticated/subjects/")({
   validateSearch: SubjectSearch,
@@ -68,7 +73,14 @@ function SubjectsPage() {
           }}
         >
           <label htmlFor={inputId}>Name contains</label>
-          <input ref={input} id={inputId} name="q" type="search" defaultValue={q} />
+          <input
+            ref={input}
+            id={inputId}
+            name="q"
+            type="search"
+            maxLength={SUBJECT_SEARCH_MAX}
+            defaultValue={q}
+          />
           <button type="submit">Search</button>
         </form>
       </search>
@@ -95,11 +107,13 @@ function SubjectsPage() {
           ))}
         </ul>
       )}
+      {/* A disabled Link has no href. The tabIndex lets it keep the focus it had. */}
       <nav aria-label="Pages">
         <Link
           from={Route.fullPath}
           search={(previous) => ({ ...previous, page: current - 1 })}
           disabled={current === 1}
+          tabIndex={current === 1 ? -1 : 0}
         >
           Previous page
         </Link>{" "}
@@ -110,6 +124,7 @@ function SubjectsPage() {
           from={Route.fullPath}
           search={(previous) => ({ ...previous, page: current + 1 })}
           disabled={current === pages}
+          tabIndex={current === pages ? -1 : 0}
         >
           Next page
         </Link>

@@ -8,7 +8,8 @@ import { zValidator } from "@hono/zod-validator";
  *   limit, timeout, CSRF, JWT, bearer auth): `onError` maps the status and
  *   keeps the headers of the original response (`WWW-Authenticate`,
  *   `Retry-After`, `Allow`). A 5xx is logged and its message stays here;
- * - an abort of the request signal (deadline.ts) is 504 and is not logged;
+ * - work that stops because the signal of the request fired (deadline.ts) is
+ *   504 and is not logged; an abort for another reason is a bug like any other;
  * - anything else is a bug: it is logged and returned as a generic 500,
  *   never with its message. With the request event of the topic
  *   observability, delete `logUnexpected` and its calls: the event carries the error.
@@ -20,7 +21,7 @@ import { zValidator } from "@hono/zod-validator";
  *
  * Reading: references/hono/errors.md, references/hono/validation.md
  */
-import type { ErrorHandler, NotFoundHandler, ValidationTargets } from "hono";
+import type { Context, ErrorHandler, NotFoundHandler, ValidationTargets } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type * as z from "zod";
@@ -68,11 +69,21 @@ export const notFoundError = (what = "Resource"): ApiError =>
  * Prints the message of the error as it is. A database adapter has made its errors safe before
  * (`databaseErrors` of the topic database): the message of a query error holds every parameter.
  */
-function logUnexpected(error: Error, method: string, path: string): void {
-  console.error(`unhandled error on ${method} ${path}`, error);
+function logUnexpected(error: Error, c: Context): void {
+  const requestId: unknown = c.get("requestId");
+  const suffix = typeof requestId === "string" ? ` [${requestId}]` : "";
+  console.error(`unhandled error on ${c.req.method} ${c.req.path}${suffix}`, error);
 }
 
 // ------------------------------------------------------------------------------
+
+/** True when the client left or the budget of deadline.ts ran out, and `err` reports that. */
+function isStopped(err: Error, c: Context): boolean {
+  const signal: unknown = c.get("signal");
+  const isFired = c.req.raw.signal.aborted || (signal instanceof AbortSignal && signal.aborted);
+  // By name: Node APIs reject with an AbortError that is no DOMException.
+  return isFired && (err.name === "TimeoutError" || err.name === "AbortError");
+}
 
 /** `app.onError(onError)`. Never puts the message of an unexpected error in the response. */
 export const onError: ErrorHandler = (err, c) => {
@@ -80,25 +91,24 @@ export const onError: ErrorHandler = (err, c) => {
     return c.json(errorBody(err.code, err.message, err.details), err.status);
   }
   if (err instanceof HTTPException) {
-    // `getResponse()` would drop the headers already set on the context
-    // (CORS, request id), so build the response on `c` and copy the headers
-    // of the exception. The ones about its body do not fit the new body.
+    // `getResponse()` has a body of its own shape and can lose headers already
+    // set on the context (the request id), so build the response on `c` and copy
+    // the headers of the exception. The ones about its body do not fit the new body.
     for (const [name, value] of err.getResponse().headers) {
       if (!name.startsWith("content-")) c.header(name, value, { append: name === "set-cookie" });
     }
     const { status } = err;
     if (status >= 500 && status !== 504) {
-      logUnexpected(err, c.req.method, c.req.path);
+      logUnexpected(err, c);
       return c.json(errorBody("internal", "Internal Server Error"), status);
     }
     const code = CODE_BY_STATUS[status] ?? "bad_request";
     return c.json(errorBody(code, err.message === "" ? code : err.message), status);
   }
-  if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
-    // Work stopped by the request signal (deadline.ts): an expected outcome, not a bug.
+  if (isStopped(err, c)) {
     return c.json(errorBody("timeout", "The request was cancelled"), 504);
   }
-  logUnexpected(err, c.req.method, c.req.path);
+  logUnexpected(err, c);
   return c.json(errorBody("internal", "Internal Server Error"), 500);
 };
 

@@ -15,9 +15,9 @@
  *
  * Statements (the contract):
  *   1. A statement that destroys data (DROP TABLE, DROP COLUMN, TRUNCATE,
- *      DELETE without WHERE, a change of a column type, a rename, DROP TYPE
- *      or SCHEMA) is an error unless its chunk holds the marker line
- *      `-- destructive: <reason>`. Text in comments and in string literals
+ *      DELETE without WHERE) or breaks running code (a change of a column type,
+ *      a rename, DROP TYPE, SCHEMA or VIEW) is an error unless a line comment
+ *      of its chunk is the marker `-- destructive: <reason>`. Text in comments and in string literals
  *      is never read as a statement. A DELETE has a filter only when its own
  *      level has a WHERE that names a column; that of a subquery or of a
  *      common table expression does not count. A DELETE in a form this
@@ -26,17 +26,22 @@
  *      review: the marker clears them too.
  *   2. A SQLite table rebuild (`INSERT INTO __new_t ... SELECT ... FROM t`,
  *      `DROP TABLE t`) that does not copy every column of the previous
- *      snapshot drops those columns: an error without the marker. Every
+ *      snapshot (each one named in the SELECT) loses them: an error without the
+ *      marker. Whether a column gets its own value is not checked. Every
  *      rebuild is also a warning: it must run with foreign keys off.
  *   3. The history is consistent: every journal entry has its file, every
  *      file has an entry, and the times grow with the order. The 0.x
  *      migrator applies only migrations newer than the last applied one.
  *   4. CREATE or DROP INDEX CONCURRENTLY inside a migration is an error: the
  *      migrator runs in a transaction, where Postgres refuses it.
- *   5. ADD COLUMN ... NOT NULL without DEFAULT on an existing table is an
- *      error: it fails on a table with rows. Two statements in one chunk
- *      (no `--> statement-breakpoint` between them) are an error: the
- *      bun:sqlite migrator runs only the first.
+ *   5. ADD COLUMN ... NOT NULL without a value for the old rows (a DEFAULT,
+ *      serial, GENERATED) on an existing table is an error: it fails on a
+ *      table with rows. Two statements in one chunk (no
+ *      `--> statement-breakpoint` between them) are an error outside Postgres:
+ *      the bun:sqlite migrator runs only the first. In Postgres it depends on
+ *      the driver (PGlite refuses it): a warning. Each file is named once. A
+ *      `?` or `$1` in a CHECK, which drizzle-kit writes for a value passed
+ *      into check(), is an error.
  *   6. Postgres only, warnings: ADD CONSTRAINT (FOREIGN KEY or CHECK)
  *      without NOT VALID, SET NOT NULL, a type change and CREATE INDEX
  *      without CONCURRENTLY on a table this migration did not create.
@@ -48,10 +53,14 @@
  *   7. With --db: a migration recorded in the database whose file now has
  *      another hash (edited after it was applied), a migration the 0.x
  *      migrator will skip (not applied, but not newer than the last applied
- *      one), and a recorded migration with no file are errors. The database
- *      is only read.
+ *      one), and a recorded migration with no file are errors. A database with
+ *      tables but no migrations table is a warning. It is only read.
  *   8. With --base: a migration file that exists in the git ref and differs
- *      from it, or is gone, is an error (edited after merge).
+ *      from it, or is gone, is an error (edited after merge); a folder that was
+ *      moved since the ref is a warning, one that is new there a note. The
+ *      statements of a file that is the same in the ref are not judged
+ *      (statements 1, 2, 4, 5 and 6): it may not be edited, so nobody could
+ *      act on the finding. A note says how many files that are.
  *
  * Exit codes:
  *   0  no error finding (and no finding at all with --strict)
@@ -66,7 +75,7 @@
 import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 import { SQL } from "bun";
@@ -122,9 +131,11 @@ interface History {
 
 class InputError extends Error {}
 
-const MARKER = /--\s*destructive:\s*\S/i;
-/** The marker counts only in the raw text of the statement's own chunk. */
-const marked = (statement: Statement): boolean => MARKER.test(statement.raw);
+/** The start of a line comment that is the marker: the reason stands on the same line. */
+/** Without --base the script cannot know which files may still be edited. */
+const MARK =
+  "If intended, add the marker to a migration that is not merged yet; never edit an applied one, leave those out with --base <main branch>";
+const MARKER = /^--[^\S\n]*destructive:[^\S\n]*\S/i;
 
 function parseArgs(argv: readonly string[]) {
   const options = {
@@ -166,6 +177,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readJson(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new InputError(`cannot read ${path}: ${String(error)}`);
+  }
+}
+
+function readText(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
   } catch (error) {
     throw new InputError(`cannot read ${path}: ${String(error)}`);
   }
@@ -248,7 +267,7 @@ function readHistory(dir: string, findings: Finding[]): History {
         });
         continue;
       }
-      const text = readFileSync(path, "utf8");
+      const text = readText(path);
       const previous = index === 0 ? undefined : String(index - 1).padStart(4, "0");
       migrations.push({
         name: tag,
@@ -288,9 +307,10 @@ function readHistory(dir: string, findings: Finding[]): History {
     const path = join(dir, name, "migration.sql");
     const snapshotPath = join(dir, name, "snapshot.json");
     const snapshot = existsSync(snapshotPath) ? readJson(snapshotPath) : undefined;
+    // The 1.0 kit writes "postgres", the 0.x kit "postgresql".
     if (isRecord(snapshot) && typeof snapshot["dialect"] === "string")
-      dialect = snapshot["dialect"];
-    const text = readFileSync(path, "utf8");
+      dialect = snapshot["dialect"] === "postgres" ? "postgresql" : snapshot["dialect"];
+    const text = readText(path);
     migrations.push({
       name,
       shown: `${name}/migration.sql`,
@@ -310,34 +330,68 @@ function readHistory(dir: string, findings: Finding[]): History {
 interface Statement {
   /** The statement with comments and string contents blanked. */
   readonly code: string;
-  /** The raw text since the end of the previous statement, comments included. */
-  readonly raw: string;
+  /** A line comment since the end of the previous statement is the marker. */
+  readonly marked: boolean;
   readonly line: number;
   /** The number of the chunk between `--> statement-breakpoint` lines. */
   readonly chunk: number;
 }
 
 const DOLLAR_QUOTE = /^\$(?:[a-z_]\w*)?\$/i;
+const QUOTED_NAME = /"[^"]*"|`[^`]*`/g;
+
+/** The code with every quoted name as a plain word: a name is no keyword and holds no comma. */
+const plainNames = (code: string): string => code.replaceAll(QUOTED_NAME, "name");
+
+/** The position after the block comment at `from`. In Postgres comments nest. */
+function commentEnd(sql: string, from: number, nested: boolean): number {
+  const mark = /\/\*|\*\//g;
+  mark.lastIndex = from + 2;
+  let depth = 1;
+  for (let found = mark.exec(sql); found !== null; found = mark.exec(sql)) {
+    if (found[0] === "*/") depth--;
+    else if (nested) depth++;
+    else mark.lastIndex = found.index + 1;
+    if (depth === 0) return mark.lastIndex;
+  }
+  return sql.length;
+}
+
+/** Whether `code` stops inside BEGIN ... END of a trigger or of a BEGIN ATOMIC function. */
+function insideBody(code: string): boolean {
+  if (!/^\s*CREATE\b/i.test(code)) return false;
+  const plain = plainNames(code);
+  return (
+    /\bTRIGGER\b[\s\S]*\bBEGIN\b|\bBEGIN\s+ATOMIC\b/i.test(plain) &&
+    !/(;|\bATOMIC)\s*END\s*$/i.test(plain)
+  );
+}
 
 /**
  * Splits SQL into statements at `;` and at `--> statement-breakpoint`,
  * outside comments, string literals and quoted identifiers. Comments become
  * spaces and the contents of string literals become `x`, so no text in them
  * is ever read as SQL. Quoted identifiers keep their names.
- * A dollar-quoted body is a part of its statement and does not end it.
+ * A dollar-quoted body, the body of a trigger and the string of a DO are a
+ * part of their statement and do not end it. Postgres also nests comments and
+ * has strings with backslashes.
  */
-export function splitStatements(sql: string): Statement[] {
+export function splitStatements(sql: string, postgres = false): Statement[] {
   const statements: Statement[] = [];
   let code = "";
-  let start = 0;
+  let marked = false;
   let line = 1;
   let startLine = 1;
   let chunk = 0;
-  const flush = (end: number) => {
-    if (code.trim() !== "")
-      statements.push({ code, raw: sql.slice(start, end), line: startLine, chunk });
+  const flush = () => {
+    if (code.trim() !== "") statements.push({ code, marked, line: startLine, chunk });
     code = "";
-    start = end;
+    marked = false;
+  };
+  const addBody = (body: string) => {
+    const inner = splitStatements(body, postgres);
+    marked ||= inner.some((statement) => statement.marked);
+    code += ` ${inner.map((statement) => statement.code).join(" ; ")} `;
   };
   let i = 0;
   while (i < sql.length) {
@@ -345,34 +399,35 @@ export function splitStatements(sql: string): Statement[] {
     if (code.trim() === "") startLine = line;
     if (ch === "\n") line++;
     if (sql.startsWith("--> statement-breakpoint", i)) {
-      flush(i);
+      flush();
       chunk++;
       i += "--> statement-breakpoint".length;
-      start = i;
     } else if (ch === "-" && sql[i + 1] === "-") {
-      while (i < sql.length && sql[i] !== "\n") i++;
+      const end = sql.indexOf("\n", i);
+      const stop = end === -1 ? sql.length : end;
+      marked ||= MARKER.test(sql.slice(i, stop));
+      i = stop;
       code += " ";
     } else if (ch === "/" && sql[i + 1] === "*") {
-      const end = sql.indexOf("*/", i + 2);
-      const stop = end === -1 ? sql.length : end + 2;
+      const stop = commentEnd(sql, i, postgres);
       line += (sql.slice(i, stop).match(/\n/g) ?? []).length;
       i = stop;
       code += " ";
     } else if (ch === "'") {
+      const escapes = postgres && /(?<![\w$"])E$/i.test(code);
       let j = i + 1;
-      while (j < sql.length && !(sql[j] === "'" && sql[j + 1] !== "'")) j += sql[j] === "'" ? 2 : 1;
+      while (j < sql.length && !(sql[j] === "'" && sql[j + 1] !== "'"))
+        j += sql[j] === "'" || (escapes && sql[j] === "\\") ? 2 : 1;
       line += (sql.slice(i, j).match(/\n/g) ?? []).length;
-      code += "'x'";
+      if (/^\s*DO\b/i.test(code)) addBody(sql.slice(i + 1, j).replaceAll("''", "'"));
+      else code += "'x'";
       i = j + 1;
     } else if (ch === "$" && DOLLAR_QUOTE.test(sql.slice(i, i + 65))) {
       // The body of a function or a DO block: one statement for the migrator, read as code here.
       const quote = DOLLAR_QUOTE.exec(sql.slice(i, i + 65))?.[0] ?? "$$";
       const end = sql.indexOf(quote, i + quote.length);
       const stop = end === -1 ? sql.length : end + quote.length;
-      const body = sql.slice(i + quote.length, end === -1 ? sql.length : end);
-      code += ` ${splitStatements(body)
-        .map((inner) => inner.code)
-        .join(" ; ")} `;
+      addBody(sql.slice(i + quote.length, end === -1 ? sql.length : end));
       line += (sql.slice(i, stop).match(/\n/g) ?? []).length;
       i = stop;
     } else if (ch === '"' || ch === "`") {
@@ -382,27 +437,53 @@ export function splitStatements(sql: string): Statement[] {
       i = stop;
     } else if (ch === ";") {
       i++;
-      flush(i);
+      if (insideBody(code)) code += ";";
+      else flush();
     } else {
       code += ch;
       i++;
     }
   }
-  flush(sql.length);
+  flush();
   return statements;
 }
 
 const unquote = (name: string): string => name.replace(/^["`[]|["`\]]$/g, "");
 const IDENT = String.raw`((?:"[^"]+"|\x60[^\x60]+\x60|\w+)(?:\.(?:"[^"]+"|\x60[^\x60]+\x60|\w+))?)`;
 const lastPart = (name: string): string => unquote(name.split(".").at(-1) ?? name);
+/** The name with its schema, for a comparison; the default schema is left out. */
+const tableKey = (name: string): string =>
+  name
+    .split(".")
+    .map(unquote)
+    .join(".")
+    .toLowerCase()
+    .replace(/^(?:public|main)\./, "");
 
 function createdTable(code: string): string | undefined {
   const table = new RegExp(
     String.raw`^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`,
     "i",
   ).exec(code)?.[1];
-  return table === undefined ? undefined : lastPart(table).toLowerCase();
+  return table === undefined ? undefined : tableKey(table);
 }
+
+/** The table of an ALTER TABLE and its actions, one by one: own level only, names as plain words. */
+function alterTable(code: string): { table: string; actions: readonly string[] } | undefined {
+  const head = new RegExp(
+    String.raw`^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?${IDENT}`,
+    "i",
+  ).exec(code);
+  if (head?.[1] === undefined) return undefined;
+  const actions = ownLevel(plainNames(code.slice(head[0].length)), 0).split(",");
+  return { table: tableKey(head[1]), actions };
+}
+
+/** An action that adds a column which rows of the table cannot have a value for. */
+const addsUnfilledColumn = (action: string): boolean =>
+  /^\s*ADD\s+(?!(CONSTRAINT|PRIMARY|UNIQUE|FOREIGN|CHECK|EXCLUDE)\b)/i.test(action) &&
+  /(?<!\bIS\s+)\bNOT\s+NULL\b/i.test(action) &&
+  !/\bDEFAULT\s+(?!NULL\b)|\b(GENERATED|(small|big)?serial[248]?)\b|\bAS\s*\(/i.test(action);
 
 const DESTRUCTIVE: readonly { readonly pattern: RegExp; readonly what: string }[] = [
   { pattern: /^\s*TRUNCATE\b/i, what: "TRUNCATE removes every row" },
@@ -417,11 +498,8 @@ const DESTRUCTIVE: readonly { readonly pattern: RegExp; readonly what: string }[
     what: "a type change can lose or reject data and breaks running code",
   },
   {
-    pattern: /\bRENAME\s+(COLUMN\s+)?\S+\s+TO\b/i,
-    what: "a rename breaks every running version that uses the old name",
-  },
-  {
-    pattern: /\bRENAME\s+TO\b/i,
+    // No query names an index.
+    pattern: /^(?!\s*ALTER\s+INDEX\b)[\s\S]*\bRENAME\s+((COLUMN\s+)?\S+\s+)?TO\b/i,
     what: "a rename breaks every running version that uses the old name",
   },
   {
@@ -429,7 +507,8 @@ const DESTRUCTIVE: readonly { readonly pattern: RegExp; readonly what: string }[
     what: "a DROP removes what running code may use",
   },
   {
-    pattern: /^\s*DO\b[\s\S]*\b(EXECUTE|DROP|TRUNCATE|DELETE|MERGE|RENAME)\b/i,
+    pattern:
+      /^\s*DO\b[\s\S]*\b(EXECUTE(?!\s+(FUNCTION|PROCEDURE)\b)|DROP|TRUNCATE|(?<!\b(ON|AFTER|BEFORE|OR|FOR)\s+)DELETE|MERGE|RENAME)\b/i,
     what: "a DO block with this content can remove data in ways this script cannot read",
   },
 ];
@@ -437,13 +516,13 @@ const DESTRUCTIVE: readonly { readonly pattern: RegExp; readonly what: string }[
 /** Words of a condition that are not the name of a column. */
 const CONDITION_WORDS = new Set(["true", "false", "null", "not", "and", "or", "is", "in", "like"]);
 
-/** `code` from `start` to the end of its own level. Deeper levels become spaces, so positions stay. */
+/** `code` from `start` to the end of its own level or statement. Deeper levels become spaces, so positions stay. */
 function ownLevel(code: string, start: number): string {
   let depth = 0;
   let text = "";
   for (const ch of code.slice(start)) {
     if (ch === ")") depth--;
-    if (depth < 0) break;
+    if (depth < 0 || ch === ";") break;
     text += depth === 0 ? ch : " ";
     if (ch === "(") depth++;
   }
@@ -452,8 +531,7 @@ function ownLevel(code: string, start: number): string {
 
 /** What is dangerous about a DELETE in the statement, or undefined when every one has a filter. */
 function unfilteredDelete(statement: string): string | undefined {
-  // The name of a table or a column is no keyword, whatever it is.
-  const code = statement.replaceAll(/"[^"]*"|`[^`]*`/g, "name");
+  const code = plainNames(statement);
   for (const { index } of code.matchAll(/\bDELETE\b/gi)) {
     // ON DELETE CASCADE, a trigger that fires on DELETE, a policy or a right about it.
     if (/(\b(ON|AFTER|BEFORE|OR|FOR|GRANT|REVOKE)\s+|,\s*)$/i.test(code.slice(0, index))) continue;
@@ -474,40 +552,59 @@ function unfilteredDelete(statement: string): string | undefined {
 }
 
 function auditSql(migration: Migration, dialect: string, findings: Finding[]): void {
-  const statements = splitStatements(migration.text);
+  const postgres = dialect === "postgresql";
+  const statements = splitStatements(migration.text, postgres);
   const created = new Set<string>();
   const report = (rule: string, severity: Severity, statement: Statement, message: string) =>
     findings.push({ rule, severity, file: migration.shown, line: statement.line, message });
 
   const seenChunks = new Set<number>();
+  const joined: Statement[] = [];
   for (const statement of statements) {
-    if (seenChunks.has(statement.chunk))
-      report(
-        "statements-without-breakpoint",
-        "error",
-        statement,
-        "a second statement in one chunk: the bun:sqlite migrator runs only the first and records the migration as applied; Postgres drivers refuse it. Put `--> statement-breakpoint` between statements",
-      );
+    if (seenChunks.has(statement.chunk)) joined.push(statement);
     seenChunks.add(statement.chunk);
     const create = createdTable(statement.code);
     if (create !== undefined) created.add(create);
   }
 
+  const [second] = joined;
+  if (second !== undefined)
+    report(
+      "statements-without-breakpoint",
+      postgres ? "warning" : "error",
+      second,
+      `${joined.length} statement(s) share a chunk with the one before: ${
+        postgres
+          ? "whether they run depends on the driver, and PGlite refuses them"
+          : "the bun:sqlite migrator runs only the first and records the migration as applied"
+      }. Put \`--> statement-breakpoint\` between statements`,
+    );
+
   // SQLite rebuilds: INSERT INTO __new_t (...) SELECT ... FROM t, then DROP TABLE t.
-  const rebuilt = new Map<string, readonly string[]>();
+  const rebuilt = new Map<string, (column: string) => boolean>();
   for (const statement of statements) {
     const insert = new RegExp(
-      String.raw`^\s*INSERT\s+INTO\s+${IDENT}\s*\(([^)]*)\)\s*SELECT\b[\s\S]*\bFROM\s+${IDENT}`,
+      String.raw`^\s*INSERT\s+INTO\s+${IDENT}\s*(?:\(([^)]*)\))?\s*SELECT\b([\s\S]*)\bFROM\s+${IDENT}`,
       "i",
     ).exec(statement.code);
     if (insert === null) continue;
     const target = lastPart(insert[1] ?? "");
-    const source = lastPart(insert[3] ?? "");
+    const source = lastPart(insert[4] ?? "");
     if (target.toLowerCase() !== `__new_${source.toLowerCase()}`) continue;
-    const copied = (insert[2] ?? "")
-      .split(",")
-      .map((column) => unquote(column.trim()).toLowerCase());
-    rebuilt.set(source.toLowerCase(), copied);
+    const into = insert[2]?.split(",").map((column) => unquote(column.trim()).toLowerCase());
+    const selected = insert[3] ?? "";
+    // The name after AS is a new one: `NULL AS a` copies nothing.
+    const read = new Set(
+      selected
+        .replaceAll(/\bAS\s+("[^"]*"|`[^`]*`|\w+)/gi, "")
+        .match(/"[^"]*"|`[^`]*`|\w+/g)
+        ?.map((name) => unquote(name).toLowerCase()),
+    );
+    const all = /^\s*\*/.test(selected);
+    rebuilt.set(
+      source.toLowerCase(),
+      (column) => (all || read.has(column)) && (into?.includes(column) ?? true),
+    );
   }
 
   for (const statement of statements) {
@@ -517,8 +614,8 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
     );
     if (drop?.[1] !== undefined) {
       const table = lastPart(drop[1]);
-      const copied = rebuilt.get(table.toLowerCase());
-      if (copied !== undefined) {
+      const copies = rebuilt.get(table.toLowerCase());
+      if (copies !== undefined) {
         report(
           "rebuild-needs-foreign-keys-off",
           "warning",
@@ -526,24 +623,24 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
           `rebuilds ${table}: run it on a connection with foreign keys off, or rows of tables that reference ${table} with ON DELETE CASCADE are deleted`,
         );
         const columns = migration.before?.get(table);
-        const lost = (columns ?? []).filter((column) => !copied.includes(column.toLowerCase()));
+        const lost = (columns ?? []).filter((column) => !copies(column.toLowerCase()));
         if (columns === undefined)
           console.error(
             `migration-audit: ${migration.shown}: no previous snapshot of ${table}; the columns of its rebuild were not compared`,
           );
-        else if (lost.length > 0 && !marked(statement))
+        else if (lost.length > 0 && !statement.marked)
           report(
             "rebuild-drops-columns",
             "error",
             statement,
-            `the rebuild of ${table} does not copy ${lost.join(", ")}: their data is dropped. Add the marker if intended`,
+            `the rebuild of ${table} does not copy ${lost.join(", ")}: their data is dropped. ${MARK}`,
           );
-      } else if (!marked(statement))
+      } else if (!statement.marked)
         report(
           "destructive-statement",
           "error",
           statement,
-          `DROP TABLE ${table} removes the table and its data. Add the marker if intended`,
+          `DROP TABLE ${table} removes the table and its data. ${MARK}`,
         );
       continue;
     }
@@ -551,13 +648,18 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
     const renamesRebuild = /^\s*ALTER\s+TABLE\s+["`]?__new_/i.test(code);
     const destroys = renamesRebuild
       ? undefined
-      : (DESTRUCTIVE.find(({ pattern }) => pattern.test(code))?.what ?? unfilteredDelete(code));
-    if (destroys !== undefined && !marked(statement))
+      : (DESTRUCTIVE.find(({ pattern }) => pattern.test(plainNames(code)))?.what ??
+        unfilteredDelete(code));
+    if (destroys !== undefined && !statement.marked)
+      report("destructive-statement", "error", statement, `${destroys}. ${MARK}`);
+
+    const placeholder = postgres ? /\bCHECK\s*\([^;]*\$\d/i : /\bCHECK\s*\([^;]*\?/i;
+    if (/^\s*(CREATE|ALTER)\s+TABLE\b/i.test(code) && placeholder.test(plainNames(code)))
       report(
-        "destructive-statement",
+        "check-with-parameter",
         "error",
         statement,
-        `${destroys}. Add the marker if intended`,
+        "a CHECK holds a placeholder (? or $1): a value was passed into check() of the schema, and the database refuses the migration. Write the condition there as literal SQL and generate again",
       );
 
     if (/\b(CREATE|DROP)\s+(UNIQUE\s+)?INDEX\s+CONCURRENTLY\b/i.test(code))
@@ -568,18 +670,9 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
         "CONCURRENTLY cannot run inside the migrator's transaction; run it as a separate step",
       );
 
-    const alter = new RegExp(
-      String.raw`^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?(?:IF\s+EXISTS\s+)?${IDENT}`,
-      "i",
-    ).exec(code);
-    const altered = alter?.[1] === undefined ? undefined : lastPart(alter[1]).toLowerCase();
-    const existing = altered !== undefined && !created.has(altered);
-    if (
-      existing &&
-      /\bADD\s+(COLUMN\s+)?\S+\s+[^,]*\bNOT\s+NULL\b/i.test(code) &&
-      !/\bDEFAULT\b/i.test(code) &&
-      !/\bADD\s+CONSTRAINT\b/i.test(code)
-    )
+    const alter = alterTable(code);
+    const actions = alter === undefined || created.has(alter.table) ? [] : alter.actions;
+    if (actions.some(addsUnfilledColumn))
       report(
         "not-null-without-default",
         "error",
@@ -587,11 +680,13 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
         "ADD COLUMN NOT NULL without DEFAULT fails on a table that has rows; add it nullable, backfill, then constrain",
       );
 
-    if (dialect !== "postgresql") continue;
+    if (!postgres) continue;
     if (
-      existing &&
-      /\bADD\s+CONSTRAINT\b[\s\S]*\b(FOREIGN\s+KEY|CHECK)\b/i.test(code) &&
-      !/\bNOT\s+VALID\b/i.test(code)
+      actions.some(
+        (action) =>
+          /^\s*ADD\s+(CONSTRAINT\s+\S+\s+)?(FOREIGN\s+KEY|CHECK)\b/i.test(action) &&
+          !/\bNOT\s+VALID\b/i.test(action),
+      )
     )
       report(
         "constraint-without-not-valid",
@@ -599,18 +694,18 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
         statement,
         "scans the whole table under a lock; add it NOT VALID, and VALIDATE CONSTRAINT after that is committed: in a later deploy, because all pending migrations share one transaction",
       );
-    if (existing && /\bSET\s+NOT\s+NULL\b/i.test(code))
+    if (actions.some((action) => /\bSET\s+NOT\s+NULL\b/i.test(action)))
       report(
         "set-not-null-scan",
         "warning",
         statement,
-        "scans the whole table under an ACCESS EXCLUSIVE lock; add a NOT NULL constraint NOT VALID and validate it in a later deploy",
+        "scans the whole table under an ACCESS EXCLUSIVE lock; add a NOT NULL constraint (before Postgres 18 a CHECK) NOT VALID and validate it in a later deploy",
       );
     const index = new RegExp(
-      String.raw`^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+(?!CONCURRENTLY\b)(?:IF\s+NOT\s+EXISTS\s+)?\S+\s+ON\s+(?:ONLY\s+)?${IDENT}`,
+      String.raw`^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?!CONCURRENTLY\b)(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"[^"]+"|(?!ON\s)\w+)\s+)?ON\s+(?:ONLY\s+)?${IDENT}`,
       "i",
     ).exec(code);
-    if (index?.[2] !== undefined && !created.has(lastPart(index[2]).toLowerCase()))
+    if (index?.[1] !== undefined && !created.has(tableKey(index[1])))
       report(
         "index-blocks-writes",
         "warning",
@@ -618,19 +713,6 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
         "CREATE INDEX blocks writes to the table while it builds; on a large table build it CONCURRENTLY as a separate step",
       );
   }
-}
-
-/** The table of an ALTER TABLE, and whether the statement only validates a constraint. */
-function alteredTable(code: string): { table: string; validates: boolean } | undefined {
-  const table = new RegExp(
-    String.raw`^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?${IDENT}`,
-    "i",
-  ).exec(code)?.[1];
-  if (table === undefined) return undefined;
-  return {
-    table: lastPart(table).toLowerCase(),
-    validates: /\bVALIDATE\s+CONSTRAINT\b/i.test(code),
-  };
 }
 
 /**
@@ -643,13 +725,15 @@ function heldLocks(migrations: readonly Migration[]) {
   const created = new Set<string>();
   const held: { migration: Migration; line: number; table: string; by: Migration }[] = [];
   for (const migration of migrations) {
-    for (const { code, line } of splitStatements(migration.text)) {
+    // Only the locks of Postgres are compared.
+    for (const { code, line } of splitStatements(migration.text, true)) {
       const create = createdTable(code);
       if (create !== undefined) created.add(create);
-      const alter = alteredTable(code);
+      const alter = alterTable(code);
       if (alter === undefined || created.has(alter.table)) continue;
       const by = altered.get(alter.table);
-      if (!alter.validates) altered.set(alter.table, by ?? migration);
+      const validates = alter.actions.some((action) => /\bVALIDATE\s+CONSTRAINT\b/i.test(action));
+      if (!validates) altered.set(alter.table, by ?? migration);
       else if (by !== undefined) held.push({ migration, line, table: alter.table, by });
     }
   }
@@ -704,18 +788,26 @@ function parseApplied(rows: readonly unknown[]): Applied[] {
   });
 }
 
-async function readApplied(target: string, table: string, schema: string): Promise<Applied[]> {
+interface Recorded {
+  readonly applied: readonly Applied[];
+  /** Whether the database holds tables but no migrations table of this name. */
+  readonly unknown: boolean;
+}
+
+async function readApplied(target: string, table: string, schema: string): Promise<Recorded> {
   if (/^postgres(ql)?:\/\//.test(target)) {
     const sql = new SQL(target, { max: 1, connectionTimeout: 10, prepare: false });
     try {
-      const exists: unknown = await sql.unsafe(
-        "SELECT 1 FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2",
+      const found: unknown = await sql.unsafe(
+        "SELECT table_schema = $1 AND table_name = $2 AS wanted FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1 DESC LIMIT 1",
         [schema, table],
       );
-      if (!Array.isArray(exists) || exists.length === 0) return [];
+      const first: unknown = Array.isArray(found) ? found[0] : undefined;
+      if (!isRecord(first) || first["wanted"] !== true)
+        return { applied: [], unknown: first !== undefined };
       // Both names passed the identifier check of parseArgs.
       const rows: unknown = await sql.unsafe(`SELECT * FROM "${schema}"."${table}"`);
-      return parseApplied(Array.isArray(rows) ? rows : []);
+      return { applied: parseApplied(Array.isArray(rows) ? rows : []), unknown: false };
     } catch (error) {
       throw new InputError(`cannot read the database: ${String(error)}`);
     } finally {
@@ -730,11 +822,15 @@ async function readApplied(target: string, table: string, schema: string): Promi
     throw new InputError(`cannot open ${target}: ${String(error)}`);
   }
   try {
-    const exists = client
-      .query("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?")
-      .get(table);
-    if (exists === null) return [];
-    return parseApplied(client.query(`SELECT * FROM "${table}"`).all());
+    const names = client
+      .query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .values()
+      .flat();
+    if (!names.includes(table)) return { applied: [], unknown: names.length > 0 };
+    return {
+      applied: parseApplied(client.query(`SELECT * FROM "${table}"`).all()),
+      unknown: false,
+    };
   } catch (error) {
     throw new InputError(`cannot read ${target}: ${String(error)}`);
   } finally {
@@ -793,7 +889,17 @@ function compareWithDatabase(
   return pending;
 }
 
-function compareWithBase(dir: string, history: History, base: string, findings: Finding[]): void {
+/** A checkout may have the line ends of its system. */
+const unixLines = (text: string): string => text.replaceAll("\r\n", "\n");
+
+/** Returns a note when the folder is not in the ref. */
+function compareWithBase(
+  folder: string,
+  history: History,
+  base: string,
+  findings: Finding[],
+): { readonly notes: readonly string[]; readonly merged: ReadonlySet<Migration> } {
+  const dir = realpathSync(folder);
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" });
   if (top.status !== 0) throw new InputError(`not in a git repository: ${dir}`);
   const root = top.stdout.trim();
@@ -802,14 +908,35 @@ function compareWithBase(dir: string, history: History, base: string, findings: 
     encoding: "utf8",
   });
   if (verify.status !== 0) throw new InputError(`unknown git ref: ${base}`);
-  const listed = spawnSync(
-    "git",
-    ["ls-tree", "-r", "--name-only", base, "--", relative(root, dir)],
-    { cwd: root, encoding: "utf8" },
-  );
+  // -z: without it git quotes a path that is not ASCII.
+  const listed = spawnSync("git", ["ls-tree", "-r", "-z", "--name-only", base], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 1 << 30,
+  });
   if (listed.status !== 0) throw new InputError(`cannot list ${base}: ${listed.stderr.trim()}`);
-  const current = new Map(history.migrations.map((m) => [relative(root, m.path), m]));
-  for (const path of listed.stdout.split("\n").filter((p) => p.endsWith(".sql"))) {
+  const scripts = listed.stdout.split("\0").filter((path) => path.endsWith(".sql"));
+  const inside = relative(root, dir) === "" ? "" : `${relative(root, dir)}/`;
+  const merged = scripts.filter((path) => path.startsWith(inside));
+  if (merged.length === 0) {
+    const names = history.migrations.map((migration) => `/${migration.shown}`);
+    const moved = scripts.find((path) => names.some((name) => `/${path}`.endsWith(name)));
+    if (moved !== undefined)
+      findings.push({
+        rule: "nothing-compared",
+        severity: "warning",
+        file: moved,
+        line: 0,
+        message: `${base} has this migration here and none in ${inside}: nothing was compared with ${base}`,
+      });
+    return {
+      notes: [`not checked: ${base} has no migration in ${inside}`],
+      merged: new Set(),
+    };
+  }
+  const current = new Map(history.migrations.map((m) => [inside + m.shown, m]));
+  const same = new Set<Migration>();
+  for (const path of merged) {
     const migration = current.get(path);
     const shown = relative(dir, join(root, path));
     if (migration === undefined) {
@@ -823,7 +950,9 @@ function compareWithBase(dir: string, history: History, base: string, findings: 
       continue;
     }
     const old = spawnSync("git", ["show", `${base}:${path}`], { cwd: root, encoding: "utf8" });
-    if (old.status === 0 && old.stdout !== migration.text)
+    if (old.status !== 0) throw new InputError(`cannot read ${base}:${path}: ${old.stderr.trim()}`);
+    if (unixLines(old.stdout) === unixLines(migration.text)) same.add(migration);
+    else
       findings.push({
         rule: "edited-after-merge",
         severity: "error",
@@ -832,6 +961,11 @@ function compareWithBase(dir: string, history: History, base: string, findings: 
         message: `differs from ${base}; a merged migration may already be applied somewhere. Write a new migration instead`,
       });
   }
+  const notes =
+    same.size === 0
+      ? []
+      : [`not judged: the statements of ${same.size} migrations merged in ${base}`];
+  return { notes, merged: same };
 }
 
 async function main(): Promise<number> {
@@ -853,16 +987,28 @@ async function main(): Promise<number> {
     const history = readHistory(options.dir, findings);
     if (history.migrations.length === 0 && findings.length === 0)
       throw new InputError(`no migration in ${options.dir}`);
-    for (const migration of history.migrations) auditSql(migration, history.dialect, findings);
     let pending: Migration[] | undefined;
-    if (options.db !== undefined)
-      pending = compareWithDatabase(
-        history,
-        await readApplied(options.db, options.table, options.schema),
-        findings,
-      );
-    if (options.base !== undefined) compareWithBase(options.dir, history, options.base, findings);
-    const notes = auditValidations(history, pending, findings);
+    const notes: string[] = [];
+    if (options.db !== undefined) {
+      const { applied, unknown } = await readApplied(options.db, options.table, options.schema);
+      if (unknown)
+        findings.push({
+          rule: "nothing-compared",
+          severity: "warning",
+          file: "(database)",
+          line: 0,
+          message: `has tables but no migrations table ${options.table}: nothing was compared. A project with its own name needs --table (and --schema on Postgres, now ${options.schema})`,
+        });
+      pending = compareWithDatabase(history, applied, findings);
+    }
+    const compared =
+      options.base === undefined
+        ? undefined
+        : compareWithBase(options.dir, history, options.base, findings);
+    notes.push(...(compared?.notes ?? []));
+    for (const migration of history.migrations)
+      if (compared?.merged.has(migration) !== true) auditSql(migration, history.dialect, findings);
+    notes.push(...auditValidations(history, pending, findings));
 
     findings.sort((a, b) =>
       a.severity === b.severity

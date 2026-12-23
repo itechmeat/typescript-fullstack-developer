@@ -9,7 +9,9 @@
  *
  * Rules for a schema sent to a model: strict objects, every field required,
  * "no value" as null (not an optional field), no transform, no default, no
- * Date. Providers that enforce a schema refuse or ignore the rest.
+ * Date. Providers that enforce a schema refuse or ignore the rest. Some refuse
+ * bounds too (maxItems, minimum): remove those from the JSON Schema that is
+ * sent, not from the parse.
  *
  * How to adapt: edit the SUBJECT block. The provider call itself is not
  * part of the template.
@@ -43,6 +45,9 @@ export type ModelResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly feedback: string };
 
+/** The longest feedback: a bad answer must not fill the prompt of the retry. */
+const MAX_FEEDBACK = 2000;
+
 /** Parses the raw text of a model answer. `feedback` is safe to send back to the model. */
 export function parseModelOutput<S extends z.ZodType>(
   schema: S,
@@ -61,6 +66,6 @@ export function parseModelOutput<S extends z.ZodType>(
   if (result.success) return { ok: true, value: result.data };
   return {
     ok: false,
-    feedback: `The answer does not match the schema:\n${z.prettifyError(result.error)}`,
+    feedback: `The answer does not match the schema:\n${z.prettifyError(result.error).slice(0, MAX_FEEDBACK)}`,
   };
 }

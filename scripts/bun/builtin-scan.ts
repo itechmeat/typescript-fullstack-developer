@@ -3,11 +3,17 @@
  * Lists the dependencies of a project that a Bun built-in replaces, with the
  * built-in to use and the case where the package is still the right choice.
  *
- *   bun builtin-scan.ts [--root <dir>] [--imports] [--json]
+ *   bun builtin-scan.ts [<dir> | --root <dir>] [--imports] [--json]
  *
- * It reads package.json of the root and of every workspace it declares. With
+ * It reads package.json of the root and of every workspace it declares, and
+ * with --imports also the one above a file that imports such a package; an
+ * alias (`npm:<name>@<range>`) counts as the package it installs. With
  * --imports it also lists source files that import such a package, which
- * catches packages that are used without being declared.
+ * catches packages that are used without being declared, and it prints how
+ * many files it read: .ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs and the
+ * script blocks of .vue and .svelte. It does not follow links and skips
+ * node_modules, folders with a dot, and dist, build and coverage next to a
+ * package.json.
  *
  * A finding is a question, not a verdict: a library that must also run on
  * Node keeps its package. The list it checks against is
@@ -21,14 +27,14 @@
  * Needs: Bun only. It reads files and changes nothing.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
-const USAGE = `Usage: bun builtin-scan.ts [options]
+const USAGE = `Usage: bun builtin-scan.ts [<dir>] [options]
 
 Lists dependencies that a Bun built-in replaces.
 
-  --root <dir>  the project folder (default: the current directory)
+  --root <dir>  the project folder, also as <dir> (default: the current directory)
   --imports     also list source files that import such a package
   --json        print the findings as JSON
   --help        print this text
@@ -41,10 +47,20 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
   "peerDependencies",
 ] as const;
-const SOURCE_GLOB = "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
-const SKIP_DIRS = /(^|\/)(node_modules|dist|build|coverage|\.git)(\/|$)/;
-const IMPORT_PATTERN =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)["']([^"']+)["']/g;
+const SOURCE = /\.([mc]?[jt]s|[jt]sx|vue|svelte)$/;
+const OUTPUT_DIRS = new Set(["dist", "build", "coverage"]);
+/** Comments, imports, and the other literals, whichever begins first; only an import has a name. */
+const IMPORT_PATTERN = new RegExp(
+  [
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\//,
+    /(?<![.\w$])(?:import\s*(?:(?:[\w$\s{},*]|\/\*[\s\S]*?\*\/|\/\/[^\n]*)*?\bfrom\s*)?|export\s*(?:type\s*)?(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*|(?:import|require(?:\.resolve)?)\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*)(?<quote>["'`])(?<name>[^"'`\n]+)\k<quote>/,
+    /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/,
+    /\/(?<=(?:^|[(,=:[!&|?{};\n]|\breturn)\s*\/)(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//,
+  ]
+    .map((part) => part.source)
+    .join("|"),
+  "g",
+);
 
 class InputError extends Error {}
 
@@ -108,10 +124,19 @@ function loadReplacements(): Map<string, Replacement> {
   return byPackage;
 }
 
+function readText(path: string): string {
+  try {
+    return readFileSync(path, "utf8").replace(/^\uFEFF/, "");
+  } catch (error) {
+    throw new InputError(`cannot read ${path}: ${messageOf(error)}`);
+  }
+}
+
 function readManifest(path: string): Record<string, unknown> {
+  const text = readText(path);
   let value: unknown;
   try {
-    value = JSON.parse(readFileSync(path, "utf8"));
+    value = JSON.parse(text);
   } catch (error) {
     throw new InputError(`cannot read ${path}: ${messageOf(error)}`);
   }
@@ -119,96 +144,161 @@ function readManifest(path: string): Record<string, unknown> {
   return value;
 }
 
-/** The root manifest and the manifests of its workspaces. */
+/** The root manifest and the manifests of its workspaces; an entry with `!` takes folders out. */
 function manifests(root: string): string[] {
   const rootManifest = join(root, "package.json");
   if (!existsSync(rootManifest)) throw new InputError(`no package.json in ${root}`);
-  const found = [rootManifest];
+  const found = new Set([rootManifest]);
   const workspaces = readManifest(rootManifest).workspaces;
   const patterns = Array.isArray(workspaces)
     ? workspaces
     : isRecord(workspaces) && Array.isArray(workspaces.packages)
       ? workspaces.packages
       : [];
-  for (const pattern of patterns) {
-    if (typeof pattern !== "string" || pattern.startsWith("!")) continue;
-    const glob = new Bun.Glob(`${pattern.replace(/\/$/, "")}/package.json`);
-    for (const match of glob.scanSync({ cwd: root, onlyFiles: true })) {
-      if (!SKIP_DIRS.test(match)) found.push(join(root, match));
+  const globs = patterns
+    .filter((pattern) => typeof pattern === "string")
+    .map((pattern) => pattern.replace(/^(!?)\.\//, "$1").replace(/\/$/, ""));
+  const out = globs
+    .filter((glob) => glob.startsWith("!"))
+    .map((glob) => new Bun.Glob(glob.slice(1)));
+  for (const pattern of globs.filter((glob) => !glob.startsWith("!"))) {
+    for (const match of new Bun.Glob(`${pattern}/package.json`).scanSync({ cwd: root })) {
+      const folder = dirname(match);
+      if (/(^|\/)node_modules(\/|$)/.test(folder) || out.some((glob) => glob.match(folder)))
+        continue;
+      found.add(join(root, match));
     }
   }
-  return found;
+  return [...found];
 }
 
-/** Source files per imported package name (only names in the list). */
-function importsByPackage(root: string, known: Map<string, Replacement>): Map<string, string[]> {
+const blank = (part: string): string => part.replace(/[^\n]/g, " ");
+
+function sourceFiles(root: string, folder: string): string[] {
+  let entries;
+  try {
+    entries = readdirSync(join(root, folder), { withFileTypes: true });
+  } catch (error) {
+    throw new InputError(`cannot read ${join(root, folder)}: ${messageOf(error)}`);
+  }
+  const isPackage = entries.some((entry) => entry.name === "package.json");
+  return entries.flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (!entry.isDirectory()) return entry.isFile() && SOURCE.test(entry.name) ? [path] : [];
+    const skipped =
+      entry.name === "node_modules" ||
+      entry.name.startsWith(".") ||
+      (isPackage && OUTPUT_DIRS.has(entry.name));
+    return skipped ? [] : sourceFiles(root, path);
+  });
+}
+
+/** The places that import each package, by the name in the import. */
+function importsByPackage(root: string, files: readonly string[]): Map<string, string[]> {
   const result = new Map<string, string[]>();
-  for (const file of new Bun.Glob(SOURCE_GLOB).scanSync({ cwd: root, onlyFiles: true })) {
-    if (SKIP_DIRS.test(file)) continue;
-    const text = readFileSync(join(root, file), "utf8");
-    const lines = text.split("\n");
-    lines.forEach((line, index) => {
-      for (const match of line.matchAll(IMPORT_PATTERN)) {
-        const specifier = match[1] ?? "";
-        const name = specifier.startsWith("@")
-          ? specifier.split("/").slice(0, 2).join("/")
-          : (specifier.split("/")[0] ?? "");
-        if (!known.has(name)) continue;
-        const places = result.get(name) ?? [];
-        places.push(`${file}:${index + 1}`);
-        result.set(name, places);
-      }
-    });
+  for (const file of files) {
+    let text = readText(join(root, file));
+    if (/\.(vue|svelte)$/.test(file)) {
+      // Only the script blocks count; the rest becomes empty lines.
+      text = text.replace(
+        /([\s\S]*?)(?:(<script\b[^>]*>)([\s\S]*?)<\/script>|$)/g,
+        (_, before: string, tag = "", code = "") => `${blank(before + tag)}${code}`,
+      );
+    }
+    for (const match of text.matchAll(IMPORT_PATTERN)) {
+      const specifier = match.groups?.["name"];
+      if (specifier === undefined) continue;
+      const name = specifier.split("/", specifier.startsWith("@") ? 2 : 1).join("/");
+      const at = match.index + match[0].length;
+      const places = result.get(name) ?? [];
+      places.push(`${file}:${text.slice(0, at).split("\n").length}`);
+      result.set(name, places);
+    }
   }
   return result;
 }
 
-function scan(root: string, withImports: boolean): Finding[] {
+/** The package.json above a file that declares the package, and the field: `api/package.json dependencies`. */
+function declaringManifest(root: string, file: string, name: string): string | undefined {
+  for (let folder = dirname(file); ; folder = dirname(folder)) {
+    const path = join(root, folder, "package.json");
+    if (existsSync(path)) {
+      const manifest = readManifest(path);
+      const field = DEPENDENCY_FIELDS.find((key) => {
+        const dependencies = manifest[key];
+        return isRecord(dependencies) && name in dependencies;
+      });
+      if (field !== undefined) return `${relative(root, path)} ${field}`;
+    }
+    if (folder === ".") return undefined;
+  }
+}
+
+interface Scan {
+  readonly findings: readonly Finding[];
+  /** Source files read for --imports, null without it. */
+  readonly filesRead: number | null;
+}
+
+function scan(root: string, withImports: boolean): Scan {
   const known = loadReplacements();
+  const paths = manifests(root);
+  const files = withImports ? sourceFiles(root, "") : null;
+  const imports = importsByPackage(root, files ?? []);
   const findings: Finding[] = [];
   const declared = new Set<string>();
-  for (const manifestPath of manifests(root)) {
-    const manifest = readManifest(manifestPath);
+  const report = (
+    name: string,
+    importedIn: readonly string[] | undefined,
+    manifest: string,
+    field: string,
+  ): void => {
+    const replacement = known.get(name);
+    if (replacement === undefined) return;
+    const { builtin, keepWhen, reference } = replacement;
+    findings.push({
+      package: name,
+      manifest,
+      field,
+      builtin,
+      keepWhen,
+      reference,
+      ...(importedIn === undefined ? {} : { importedIn }),
+    });
+  };
+  for (const path of paths) {
+    const manifest = readManifest(path);
     for (const field of DEPENDENCY_FIELDS) {
       const deps = manifest[field];
-      if (typeof deps !== "object" || deps === null) continue;
-      for (const name of Object.keys(deps)) {
-        const replacement = known.get(name);
-        if (replacement === undefined) continue;
-        declared.add(name);
-        findings.push({
-          package: name,
-          manifest: relative(root, manifestPath) || "package.json",
-          field,
-          builtin: replacement.builtin,
-          keepWhen: replacement.keepWhen,
-          reference: replacement.reference,
-        });
+      if (!isRecord(deps)) continue;
+      for (const [key, value] of Object.entries(deps)) {
+        declared.add(key);
+        const alias = typeof value === "string" ? /^npm:(@?[^@]+)/.exec(value)?.[1] : undefined;
+        report(alias ?? key, imports.get(key), relative(root, path), field);
       }
     }
   }
-  if (!withImports) return findings;
-
-  const imports = importsByPackage(root, known);
-  const withPlaces = findings.map((finding) => {
-    const places = imports.get(finding.package);
-    return places === undefined ? finding : { ...finding, importedIn: places };
-  });
   for (const [name, places] of imports) {
-    if (declared.has(name)) continue;
-    const replacement = known.get(name);
-    if (replacement === undefined) continue;
-    withPlaces.push({
-      package: name,
-      manifest: "(not declared)",
-      field: "import",
-      builtin: replacement.builtin,
-      keepWhen: replacement.keepWhen,
-      reference: replacement.reference,
-      importedIn: places,
-    });
+    if (declared.has(name) || !known.has(name)) continue;
+    // A package that no workspace entry of the root names, for example one of pnpm.
+    const owners = Map.groupBy(places, (place) => declaringManifest(root, place, name));
+    for (const [owner = "(not declared) import", own] of owners) {
+      const at = owner.lastIndexOf(" ");
+      report(name, own, owner.slice(0, at), owner.slice(at + 1));
+    }
   }
-  return withPlaces;
+  return { findings, filesRead: files === null ? null : files.length };
+}
+
+/** The project folder given without a name: one, and not next to --root. */
+function onlyFolder(argv: readonly string[], folders: readonly string[]): string | undefined {
+  const [folder] = folders;
+  if (folder === undefined) return undefined;
+  if (folders.length > 1 || argv.includes("--root"))
+    throw new InputError(`one project folder, as <dir> or as --root <dir>, not both: ${folder}`);
+  if (statSync(folder, { throwIfNoEntry: false })?.isFile() === true)
+    throw new InputError(`${folder} is a file: give the project folder, builtin-scan.ts <dir>`);
+  return resolve(folder);
 }
 
 function main(): number {
@@ -219,6 +309,7 @@ function main(): number {
   }
   let root = process.cwd();
   let json = false;
+  const folders: string[] = [];
   let withImports = false;
   try {
     for (let index = 0; index < argv.length; index++) {
@@ -230,11 +321,13 @@ function main(): number {
         if (value === undefined || value.startsWith("--"))
           throw new InputError("--root needs a value");
         root = resolve(value);
-      } else throw new InputError(`unknown argument ${argument}`);
+      } else if (argument !== undefined && /^[^-]/.test(argument)) folders.push(argument);
+      else throw new InputError(`unknown argument ${argument}`);
     }
-    const findings = scan(root, withImports);
+    root = onlyFolder(argv, folders) ?? root;
+    const { findings, filesRead } = scan(root, withImports);
     if (json) {
-      console.log(JSON.stringify({ findings }, null, 2));
+      console.log(JSON.stringify({ findings, filesRead }, null, 2));
     } else if (findings.length === 0) {
       console.log("no dependency that a Bun built-in replaces");
     } else {
@@ -249,6 +342,7 @@ function main(): number {
         `\n${findings.length} replaceable packages. Each needs a decision: replace, or keep with the reason.`,
       );
     }
+    if (!json && filesRead !== null) console.log(`${filesRead} source files read for imports`);
     return findings.length === 0 ? 0 : 1;
   } catch (error) {
     if (!(error instanceof InputError)) throw error;

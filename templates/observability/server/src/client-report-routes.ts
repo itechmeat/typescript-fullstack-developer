@@ -6,6 +6,8 @@
  * walls: a body limit, a strict schema, a limit per client and a limit for
  * everybody. The last one holds when the addresses change. The check of
  * `Sec-Fetch-Site` keeps other sites out; a program can leave the header away.
+ * A refused report still leaves the short event of its request: a flood of
+ * requests is stopped in front of the app.
  *
  * - An error is `warn`, not `error`: the browser of a visitor has extensions
  *   and old versions, and one report proves no defect of ours. Alert on a
@@ -40,8 +42,11 @@ export interface ClientReportDeps {
   readonly now?: () => number;
 }
 
-/** Counts per key in windows of a minute. Forgets everything when the window ends, so it cannot grow. */
-function windowCounter(now: () => number) {
+/**
+ * Counts per key in windows of a minute. Forgets everything when the window ends, so it cannot grow.
+ * What is above the limit of one client does not count for everybody: one client cannot shut out the others.
+ */
+function windowCounter(now: () => number, perClient: number) {
   let windowStart = now();
   let total = 0;
   const counts = new Map<string, number>();
@@ -52,7 +57,7 @@ function windowCounter(now: () => number) {
       counts.clear();
     }
     const client = (counts.get(key) ?? 0) + 1;
-    total += 1;
+    if (client <= perClient) total += 1;
     if (counts.size < MAX_CLIENTS || counts.has(key)) counts.set(key, client);
     return { client, total };
   };
@@ -69,8 +74,8 @@ function eventOf(item: ClientReportItem): readonly ["browser.error" | "browser.v
 }
 
 export function clientReportRoutes(deps: ClientReportDeps) {
-  const { clientOf, perClient = 30, inTotal = 600, now = Date.now } = deps;
-  const count = windowCounter(now);
+  const { clientOf, perClient = 30, inTotal = 600, now = () => performance.now() } = deps;
+  const count = windowCounter(now, perClient);
   return new Hono<RequestEventEnv>().post(
     "/",
     async (c, next) => {
@@ -79,8 +84,11 @@ export function clientReportRoutes(deps: ClientReportDeps) {
         throw new ApiError(403, "forbidden", "Reports come from the pages of this site");
       }
       const seen = count(clientOf(c));
-      if (seen.total === inTotal + 1) c.var.log.warn("browser.reports_limited", { inTotal });
-      if (seen.client > perClient || seen.total > inTotal) {
+      const refused = seen.client > perClient;
+      if (!refused && seen.total === inTotal + 1) {
+        c.var.log.warn("browser.reports_limited", { inTotal });
+      }
+      if (refused || seen.total > inTotal) {
         throw new ApiError(429, "too_many_requests", "Too many reports");
       }
       await next();

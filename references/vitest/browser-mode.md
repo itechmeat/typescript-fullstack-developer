@@ -20,8 +20,8 @@ shell 161), `vitest-browser-react` 2.3.0, React 19.3 and Base UI 1.10.
 
 ## Why a real browser
 
-jsdom and happy-dom imitate the DOM in Node: no layout, no CSS cascade,
-no real focus order, simplified events. A component can pass there and be
+jsdom and happy-dom imitate the DOM in Node: no layout, a partial CSS
+cascade, no real focus order, simplified events. A component can pass there and be
 broken for users. Browser mode runs the test file inside Chromium through
 Playwright, with the app's Vite pipeline, so CSS Modules, `:focus-visible`,
 `data-*` state attributes of Base UI parts and pointer events behave as in
@@ -140,8 +140,8 @@ Rules:
    `toHaveAccessibleName`, `toHaveAttribute`, `toHaveFocus`, `toHaveValue`.
 4. **A missing element waits until the test times out.** Measured in
    5.1.2: `expect.element(locator)` on a locator that matched nothing
-   waited about 15 s, the browser test timeout, and failed with
-   `TestTimeoutError`. Pass `{ timeout: 1000 }` to `expect.element` when
+   waited about 15 s, the browser test timeout, and failed with `Cannot
+   find element with locator` and the ARIA tree. Pass `{ timeout: 1000 }` to `expect.element` when
    the element may legitimately be absent, and assert absence with
    `.not.toBeInTheDocument()`.
 5. Assert the callback a component reports (`onCheckedChange` called once
@@ -193,7 +193,7 @@ Do not test:
 | A browser window opens on a dev machine | `headless` defaults to `true` only in CI | `headless: true` in the config |
 | `Cannot find element with locator: page.getByText('Item')` | Exact matching since 5.0 | Full text or a regular expression |
 | `toHaveTextContent` fails on a part of the text | Exact since 5.0 | `toMatchTextContent` |
-| Test runs 15 s, then `TestTimeoutError ... expect.element()` | Element never appears | Read the ARIA tree; set `timeout` on `expect.element` |
+| Test runs 15 s, then `Cannot find element with locator` or `TestTimeoutError ... expect.element()` | Element never appears | Read the ARIA tree; set `timeout` on `expect.element` |
 | `vitest/browser can be imported only inside the Browser Mode` | A browser test ran on Node or under `bun test` | Fix the project `include`; run `bun run test` |
 | `vi.spyOn` on a module namespace throws | Sealed namespace in the browser | `vi.mock(path, { spy: true })` |
 | Element found, click does nothing | Covered or disabled | Read the trace; fix the component, not `force` |

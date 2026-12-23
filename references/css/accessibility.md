@@ -46,7 +46,8 @@ break or fix.
    outline in a system colour (checked), so the ring survives only through
    the outline.
 3. **Check the ring on every surface**: the page, a card, the primary
-   button, a popup. `--ring` must reach 3:1 against each.
+   button, a popup. `--ring` must reach 3:1 against each surface it touches; with
+   an offset that is the one around the control.
 4. **Sticky headers must not cover the focused element.** Set
    `scroll-padding-block-start` on `html` to the header's height (the reset
    reads `--header-height`), so focus and in-page links stop below it.
@@ -61,7 +62,8 @@ and graphics needed to use them. Details and checking: see
 1. **Check pairs in every theme**, light, dark and more contrast. A token
    that passes in light can fail in dark.
 2. **Text over images needs a scrim** (a gradient or a surface behind the
-   text) and is checked against the lightest part of the image behind it.
+   text) and is checked against the part of the image closest to it: the
+   lightest for light text, the darkest for dark text.
 3. **State is never colour alone**: an error has text, a selected tab has
    a bar or weight, a link in text is underlined.
 
@@ -98,7 +100,7 @@ scroll-driven motion needs its own query. See [motion.md](motion.md).
 | Criterion | Level | Asks |
 | --- | --- | --- |
 | 1.4.4 Resize Text | AA | Text resizes to 200% without loss |
-| 1.4.10 Reflow | AA | No scrolling in two directions at 320 CSS px wide (or 256 px tall for horizontal text) |
+| 1.4.10 Reflow | AA | No scrolling in two directions at 320 CSS px wide (or 256 px tall for content that scrolls sideways, such as vertical text) |
 | 1.4.12 Text Spacing | AA | Nothing is lost when line height is 1.5, paragraph spacing 2, letter spacing 0.12 and word spacing 0.16 times the font size |
 
 1. **Font sizes in `rem`** follow the reader's default font size; `px`
@@ -157,7 +159,8 @@ stronger edges and text. Repair in the token file, not in modules:
 WCAG 2.2 1.4.13 (AA): content that appears on hover or focus can be
 dismissed without moving the pointer or focus (Escape), can be hovered
 itself without disappearing, and stays until it is dismissed or no longer
-relevant. A CSS-only `:hover` tooltip fails the first two: use a popover or
+relevant. A CSS-only `:hover` tooltip cannot be dismissed, and with a
+gap to its trigger it cannot be hovered: use a popover or
 the component library's tooltip, and never put the only name of a control
 in it.
 

@@ -25,19 +25,17 @@ bun add -d @vitest/coverage-v8                              # coverage
 bun add -d @vitest/browser-playwright playwright vitest-browser-react  # components
 ```
 
-1. **Every `vitest` and `@vitest/*` package has the same version.** Each
-   `@vitest/*` package of 5.1.2 declares `vitest` 5.1.2 exactly as a peer.
-   Upgrade them together; `scripts/vitest/vitest-audit.ts` reports a
-   mismatch.
+1. **`vitest` and its coverage, browser and `ui` packages have one version.**
+   Each declares `vitest` 5.1.2 exactly as a peer; the lint plugin does not.
+   Upgrade them together; `scripts/vitest/vitest-audit.ts` reports a mismatch.
 2. **`vite` is a peer dependency since 5.0** (Vite 6.4, 7 or 8). Bun
    installs peers on its own; list `vite` anyway, so the app and the tests
    use the version the project chose.
 3. **Node 22.12 or newer** runs Vitest 5.1; its `engines` field accepts
    `^22.12.0 || ^24.0.0 || >=26.0.0`, so the odd releases 23 and 25 are
    outside it. Pin the Node version in CI.
-4. Install the coverage provider and the browser provider explicitly.
-   Vitest offers to install a missing one with a prompt, which an agent or
-   a CI job cannot answer.
+4. Install the coverage and the browser provider explicitly. For a missing
+   one Vitest shows a prompt, which an agent or a CI job cannot answer.
 
 ## Where Vitest runs
 
@@ -46,21 +44,20 @@ bun add -d @vitest/browser-playwright playwright vitest-browser-react  # compone
    runtime Vitest 5 is built and documented for.
 2. **`bun test` is a different runner.** It ignores `vitest.config.ts`,
    maps `vitest` imports onto Bun's runner and runs most Vitest files
-   under other rules; browser files fail. Copy
-   `templates/vitest/bun-test-guard.ts` to the project root and add it to
-   `bunfig.toml`:
+   under other rules; browser files fail. Copy the guard
+   `templates/vitest/bun-test-guard.ts` to the root and add to `bunfig.toml`:
 
    ```toml
    [test]
    preload = ["./bun-test-guard.ts"]
    ```
 
-   Every `bun test` then stops with "Run `bun run test`". `bun run test` is
-   not affected.
+   A `bun test` started in that folder then stops with "Run `bun run
+   test`". Bun reads `bunfig.toml` only from the folder it starts in, so a
+   run from a sub-folder or from the root of a monorepo is not stopped.
 3. `bunx --bun vitest` runs Vitest on Bun. Do not use it: Vitest's
-   `engines` field names Node only, its documentation says v8 coverage
-   does not work on Bun (a small run on Bun 1.5.0 did report numbers; do
-   not rely on that), and the rules of this folder were checked on Node.
+   `engines` field names Node only, its documentation says v8 coverage does
+   not work on Bun, and the rules of this folder were checked on Node.
 4. Code that imports `bun:*` modules or uses `Bun.*` cannot be tested by
    Vitest on Node. Test that package with Bun's runner (the topic `bun`).
 
@@ -79,6 +76,9 @@ bun add -d @vitest/browser-playwright playwright vitest-browser-react  # compone
 
    export default mergeConfig(viteConfig, defineConfig({ test: { /* ... */ } }));
    ```
+
+   When it exports a function, `mergeConfig` refuses it; call it:
+   `defineConfig(async (env) => mergeConfig(await viteConfig(env), { test: {} }))`.
 
    A project without a Vite config starts from
    `templates/vitest/vitest.config.ts`, which declares its plugins itself.
@@ -125,7 +125,8 @@ tests in a browser, or one project per package of a monorepo.
    options in its types. Never merge the root config itself: since 5.0 its
    `projects` field turns the project into a container of nested projects.
 3. **Root-only options**: `coverage`, `reporters`, `resolveSnapshotPath`,
-   `attachmentsDir`. In a project they are not applied.
+   `attachmentsDir`. In a project they are not applied; the types refuse
+   the first three, `attachmentsDir` is ignored without a message.
 4. Every project needs a unique `name`. Inline projects that do not change
    the Vite config share one Vite server (`sharedViteServer`, on by
    default), so shared files are transformed once.
@@ -144,8 +145,8 @@ tests in a browser, or one project per package of a monorepo.
 | Components, anything that renders, CSS, focus, layout | Browser mode ([browser-mode.md](browser-mode.md)) |
 | Code written for an edge runtime | `edge-runtime` |
 
-`jsdom` and `happy-dom` emulate a DOM in Node. They have no layout, no
-CSS cascade and no real events; a component that passes there can still
+`jsdom` and `happy-dom` emulate a DOM in Node. They have no layout, a
+partial CSS cascade and no real events; a component that passes there can still
 be broken in a browser. Use one only for a small amount of DOM-touching
 code in a package that has no browser project, and only when the test
 asserts no layout or style. One file can opt in with a
@@ -160,8 +161,8 @@ asserts no layout or style. One file can opt in with a
    its `teardown` after the run. It shares nothing with tests except
    values passed through `provide`; see
    [fixtures-and-hooks.md](fixtures-and-hooks.md).
-3. Modules imported by a setup file are cached before the test file runs,
-   so `vi.mock` in a test file cannot replace them.
+3. Do not import the code under test in a setup file: it keeps the real
+   modules it was loaded with, whatever a test file mocks.
 
 ## The time zone and other state of the run
 

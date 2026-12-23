@@ -20,7 +20,7 @@ Script: `scripts/zod/contract-diff.ts`.
 ## One contract module
 
 Put the schemas both sides use in one module (or one package of the
-workspace) that imports only Zod:
+workspace, with `isolatedDeclarations` off) that imports only Zod:
 
 1. No database client, no environment, no server framework, no browser
    API. A client bundle that imports the contract then pulls in nothing
@@ -58,13 +58,13 @@ must work with both versions on the other side.
 
 | Change | Safe in one release | How to do it |
 | --- | --- | --- |
-| Add an optional request field | yes | |
+| Add an optional request field | when the server is released first | A strict request schema of an old server refuses the new key |
 | Add a required request field | no | Add it optional with a default, make clients send it, then require it |
-| Add a response field | yes, with stripping clients | Strict clients break: another reason responses strip |
+| Add a response field | yes, with stripping clients | New clients read it as optional until every server sends it. Strict clients break: another reason responses strip |
 | Remove a response field | no | Stop reading it in clients first, release, then remove it |
 | Change a type (a number becomes text) | no | Accept both: `z.union([z.int(), centsText])`, where `centsText` is checked text piped to a number. Senders move one by one, and retries bring the old form back |
 | Tighten a check (shorter max, new pattern) | no | Old clients send what is now refused; accept both for a period |
-| Add an enum value to a response | no for clients that switch on every value | Clients handle an unknown value first |
+| Add an enum value to a response | no | The `z.enum` of an old client refuses the whole response. Release clients that accept an unknown value first |
 | Rename a field | no | Add the new one, write both, read the new one, remove the old one |
 
 Save a snapshot of the contract with
@@ -72,8 +72,8 @@ Save a snapshot of the contract with
 and keep it in the repository. Before merging a change, run
 `check ... --against contract.snapshot.json`: it lists what breaks old
 data (direction `data`) and what breaks old readers (direction
-`readers`). Refinements are not compared; a clean result covers the
-shape only.
+`readers`). Refinements, the flags of a regular expression and the protocol
+of `z.httpUrl()` are not compared; a clean result covers the shape only.
 
 ## Versioned stored data
 

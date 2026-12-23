@@ -26,11 +26,14 @@ const SORTS = ["name", "-name"] as const;
 /** Written once: the schema fills these in, the route strips them from the address. */
 export const SUBJECT_SEARCH_DEFAULTS = { q: "", sort: "name", page: 1 } as const;
 
+/** The field on the page has the same limit: longer text falls back to no filter. */
+export const SUBJECT_SEARCH_MAX = 80;
+
 export const SubjectSearch = z.object({
   q: z.coerce
     .string<string>()
     .trim()
-    .max(80)
+    .max(SUBJECT_SEARCH_MAX)
     .default(SUBJECT_SEARCH_DEFAULTS.q)
     .catch(SUBJECT_SEARCH_DEFAULTS.q),
   sort: z.enum(SORTS).default(SUBJECT_SEARCH_DEFAULTS.sort).catch(SUBJECT_SEARCH_DEFAULTS.sort),

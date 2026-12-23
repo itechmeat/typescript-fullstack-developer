@@ -74,7 +74,8 @@ it (run: 0 ms with a timeout of 3000 ms).
 3. Under REPEATABLE READ and SERIALIZABLE, a conflicting transaction fails
    with SQLSTATE `40001` (serialization failure). The documentation says
    the application must retry the whole transaction. A deadlock is
-   `40P01`; retry it the same way.
+   `40P01`; retry it the same way. A conflict found at COMMIT has no `cause`:
+   read the code as [postgres.md](postgres.md) says, or it is never retried.
 4. A retry wrapper runs the whole callback again, a bounded number of
    times (three is common), with a short random delay. It retries only
    `40001` and `40P01`, never a constraint error.

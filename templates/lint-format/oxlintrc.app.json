@@ -54,7 +54,7 @@
       }
     },
     {
-      "files": ["**/*.d.ts"],
+      "files": ["**/*.d.{ts,mts,cts}"],
       "rules": {
         // `export {}` is how a declaration file becomes a module, so that `declare module` adds to
         // the types of a package instead of replacing them. There is nothing to put in the braces.
@@ -68,6 +68,7 @@
       }
     }
   ],
-  // SUBJECT: add the folders of generated code. Never hand-written code.
+  // SUBJECT: add the folders of generated code. Never hand-written code. Patterns start at the
+  // folder of this file: a monorepo adds "packages/*/dist/**" and "packages/*/coverage/**".
   "ignorePatterns": ["dist/**", "coverage/**"]
 }

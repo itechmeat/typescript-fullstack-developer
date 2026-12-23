@@ -10,7 +10,7 @@
  *   `authClient.useSession()`: two copies of "who is signed in" drift apart.
  *
  * SUBJECT: the plugins. Reading: references/auth/react-client.md
- * Checked against better-auth 1.7.31.
+ * Checked against better-auth 1.7.32.
  */
 import { passkeyClient } from "@better-auth/passkey/client";
 import { twoFactorClient } from "better-auth/client/plugins";

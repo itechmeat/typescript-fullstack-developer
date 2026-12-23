@@ -611,7 +611,12 @@
         { "property": "view-timeline-name" },
         { "property": "scroll-timeline" },
         { "property": "scroll-timeline-name" },
-        { "property": "timeline-scope" }
+        { "property": "timeline-scope" },
+        { "property": "animation-range-start" },
+        { "property": "animation-range-end" },
+        { "property": "view-timeline-axis" },
+        { "property": "view-timeline-inset" },
+        { "property": "scroll-timeline-axis" }
       ],
       "status": {
         "name": "Scroll-driven animations",
@@ -638,6 +643,8 @@
         { "property": "position-try" },
         { "property": "position-try-fallbacks" },
         { "property": "anchor-scope" },
+        { "property": "position-visibility" },
+        { "property": "position-try-order" },
         { "value": "\\banchor(-size)?\\(" },
         { "at": "^@position-try\\b" }
       ],

@@ -24,7 +24,7 @@ out of the process and stay harmless.
       and take the lines of the start block of the topic hono (server.ts) out: they use console
 - [ ] 4. Replace console calls; add facts to the event instead of lines
 - [ ] 5. Wrap jobs, timers and queue handlers in runJob
-- [ ] 6. Run log-scan.ts, exit 0
+- [ ] 6. Run log-scan.ts: exit 0, and no console-call left among its warnings
 - [ ] 7. Run the program, send a good, a refused and a failing request, run log-lines-check.ts on its output
 - [ ] 8. Copy templates/observability/web/src; wire the reporter before the app renders
 - [ ] 9. Keep the source maps of the release; try symbolicate.ts once

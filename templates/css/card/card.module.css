@@ -21,7 +21,8 @@
 
 @layer components {
   .root {
-    /* Component tokens: a variant or a caller's class changes these. */
+    /* Component tokens. A variant changes these, or a caller's class with one
+       more class than .root (.wide.wide): both are in `components`. */
     --card-padding: var(--space-m);
     --card-gap: var(--space-s);
     --card-radius: var(--radius-lg);

@@ -12,8 +12,9 @@
  *
  * - `onError` must not log. Hono keeps the thrown error in `c.error`, and this
  *   middleware writes it, once.
- * - The path is written only when no route matched. The path of a known route
- *   can hold a token (`/reset/<token>`); its pattern cannot.
+ * - The path is written only for a 404. The path of a known route can hold a
+ *   token (`/reset/<token>`); its pattern cannot. A 404 can be a known address
+ *   with a slash too many, so long parts with a digit are written as `*`.
  * - The duration ends when the handler returns. A stream runs on after that:
  *   log its end inside the stream callback.
  *
@@ -89,18 +90,29 @@ const roundMs = (ms: number): number => Math.round(ms * 10) / 10;
  * The pattern of the route that answered, or undefined when none matched.
  * `routePath(c)` of Hono returns the pattern of the middleware that asks, `/*`.
  * Middleware is registered for the method ALL, so a route of `app.all()` is
- * not seen here: name its methods with `app.on([...], path, handler)`.
+ * not seen here: name its methods with `app.on([...], path, handler)`. Register
+ * middleware with `app.use()`: with `app.get()` it is taken for the route.
  */
 export const routeOf = (c: Context): string | undefined =>
-  matchedRoutes(c).findLast((route) => route.method !== "ALL")?.path;
+  matchedRoutes(c).find((route) => route.method !== "ALL")?.path;
 
-/** A cancelled call or an answer for a used-up time budget is an outcome, not a defect. */
-const isTimeout = (thrown: unknown, status: number): boolean =>
-  status === 504 || (thrown instanceof DOMException && thrown.name === "AbortError");
+// Enough to find a broken link, without the token: a long part with a digit becomes `*`.
+const pathWithoutIds = (path: string): string =>
+  path
+    .split("/")
+    .map((part) => (part.length >= 16 && /\d/.test(part) ? "*" : part))
+    .join("/")
+    .slice(0, 200);
+
+/**
+ * Work that the request itself stopped is an outcome, not a defect. `onError` answers 504 only
+ * then; an abort for another reason is a 500 like any other defect.
+ */
+const isTimeout = (status: number): boolean => status === 504;
 
 /** `aborted` is a client that left. A defect that shows up after that is still a defect. */
 function outcomeOf(status: number, aborted: boolean, thrown: unknown): Outcome {
-  const defect = status >= 500 && thrown !== undefined && !isTimeout(thrown, status);
+  const defect = status >= 500 && thrown !== undefined && !isTimeout(status);
   if (aborted && !defect) return "aborted";
   if (status >= 500) return "failed";
   return status >= 400 ? "refused" : "ok";
@@ -127,7 +139,7 @@ export function requestEvent({ log, reporter, quietRoutes = [] }: RequestEventOp
       requestId,
       method: c.req.method,
       route: route ?? "unmatched",
-      ...(route === undefined ? { path: c.req.path.slice(0, 200) } : {}),
+      ...(route === undefined && status === 404 ? { path: pathWithoutIds(c.req.path) } : {}),
       status,
       outcome,
       durationMs: roundMs(performance.now() - start),
@@ -135,7 +147,7 @@ export function requestEvent({ log, reporter, quietRoutes = [] }: RequestEventOp
     };
     if (outcome !== "failed") {
       log.info("http.request", fields);
-    } else if (thrown === undefined || isTimeout(thrown, status)) {
+    } else if (thrown === undefined || isTimeout(status)) {
       log.error("http.request", fields);
     } else {
       log.error("http.request", fields, thrown);

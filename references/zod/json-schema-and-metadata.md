@@ -79,8 +79,8 @@ const Email = z.email().meta({ id: "Email", title: "Email address", description:
    instance and returns it; `.meta()` with no argument reads it. Every
    field is copied into the JSON Schema and wins over generated keywords.
 2. Metadata belongs to one schema instance. Checks keep it on Zod 4.6.7,
-   wrappers do not: `Email.optional().meta()` is `undefined`. Call `.meta()`
-   last in the chain.
+   wrappers do not: `Email.optional().meta()` is `undefined`, though the
+   exported JSON Schema keeps it. Call `.meta()` last when code reads it.
 3. `.register(registry, data)` returns the same instance; it is the only
    method that does.
 4. `id` must be unique per conversion: two different schemas with the same
@@ -147,6 +147,6 @@ Schema from them. Since Zod 4.6 it enforces `minProperties`,
 | --- | --- | --- |
 | Exporting the output side of a schema with a date codec | Throws, or with `"any"` the field is undocumented | `io: "input"` |
 | A rule written as `.refine` that clients must follow | It is missing from the published schema | A built-in check or `z.stringFormat` |
-| `.meta()` before `.optional()` | The metadata is lost | `.meta()` last |
+| `.meta()` before `.optional()` | `.meta()` of the wrapper reads `undefined`; `toJSONSchema` still exports it | `.meta()` last when code reads it |
 | `.optional()` fields in a model schema | The provider refuses the schema, or the model leaves fields out | `.nullable()` and every key required |
 | A hand-written JSON Schema next to the Zod schema | The two drift apart | Generate it with `z.toJSONSchema` |

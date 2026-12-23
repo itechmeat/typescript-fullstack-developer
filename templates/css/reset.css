@@ -43,11 +43,6 @@
   :where(p, h1, h2, h3, h4, h5, h6, li, dd, figcaption) {
     overflow-wrap: break-word;
   }
-
-  /* The hidden attribute wins over any display a component sets. */
-  [hidden]:not([hidden="until-found"]) {
-    display: none;
-  }
 }
 
 @layer base {

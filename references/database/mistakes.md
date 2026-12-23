@@ -32,7 +32,7 @@ PostgreSQL 19.0 on PGlite). The fix links the file that explains it.
 | Editing a migration that was applied somewhere | The migrator never runs it again; databases differ silently | A new migration; `migration-audit.ts --db`, `--base` |
 | Taking exit 0 of `drizzle-kit generate` as success | Without a terminal it stopped at a rename question and wrote nothing | Check that a file appeared; `schema-drift.ts` |
 | Two statements in one hand-written chunk | The `bun:sqlite` migrator runs the first, records the migration as applied | `--> statement-breakpoint` between statements |
-| Keeping a branch's migration with an older time after merging | The 0.45 migrator skips it on every database that applied the newer one | Delete it and generate again after the merge |
+| Keeping a branch's migration with an older time after merging | The 0.45 migrator skips it on every database that applied the newer one | Delete it and generate again after the merge; keep hand-written SQL first |
 | `CREATE INDEX CONCURRENTLY` in a migration | Postgres refuses it in the migrator's transaction; the whole batch rolls back | A separate step ([zero-downtime.md](zero-downtime.md)) |
 | A table declared but not exported | Left out of the migration without a warning | Export every table ([schema-and-types.md](schema-and-types.md)) |
 | `migrate()` at import or in every instance's startup | Every test and script migrates; instances race (no lock) | One deploy step |
@@ -81,7 +81,7 @@ PostgreSQL 19.0 on PGlite). The fix links the file that explains it.
 
 | Mistake | What happens | Do instead |
 | --- | --- | --- |
-| Reading `error.code` of a `Bun.SQL` error for the SQLSTATE | It is `ERR_POSTGRES_SERVER_ERROR`; the SQLSTATE is in `errno` | `cause.errno ?? cause.code` ([postgres.md](postgres.md)) |
+| Reading `error.code` of a `Bun.SQL` error for the SQLSTATE | It is `ERR_POSTGRES_SERVER_ERROR`; the SQLSTATE is in `errno` | `e = error.cause ?? error`, then `typeof e.errno === "string" ? e.errno : e.code` ([postgres.md](postgres.md)) |
 | Parsing the message to find a duplicate | Breaks with the driver | `ON CONFLICT DO NOTHING RETURNING` |
 | Sending or logging the message of `DrizzleQueryError` | Parameters, tokens included, leave the process | Log the code and the constraint name |
 | `logger: true` in production | Every parameter of every query in the log | Off, or a logger without parameters |

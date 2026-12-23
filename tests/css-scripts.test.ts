@@ -285,7 +285,8 @@ test("C4: every step meets its bounds at the two widths, and the zoom limit deci
         expect(result.code).toBe(broken ? 1 : 0);
       },
     ),
-    { numRuns: 40 },
+    // Just above the limit, and 2.5 in the report: the report and the exit code agree.
+    { numRuns: 40, examples: [[240, 200, 13, 1, 109, 20]] },
   );
 });
 

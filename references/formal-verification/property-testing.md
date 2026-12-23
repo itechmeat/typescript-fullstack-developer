@@ -141,14 +141,12 @@ Order of work on a failure:
 
 1. Read the counterexample and decide what is wrong: the code, the
    statement or the generator (it built an input outside the contract).
-2. Add the counterexample as a named example test, so it stays covered on
-   every run whatever the seed.
+2. Add the counterexample to the law as `{ examples: [[input]] }`, so it
+   runs first on every run whatever the seed. Make it a named example test
+   when no law covers it or the contract names the case.
 3. Fix what was wrong. Never fix a failure by narrowing the generator
    unless the input really is outside the contract, and then say so in the
    statement.
-
-Known cases can also ride along with every run of the property:
-`{ examples: [[input]] }`.
 
 ## Run counts and seeds
 

@@ -118,10 +118,10 @@ It rarely is. Go through this list before reaching for an escape:
 1. Read the whole error, down to the last line. The last line names the
    property that does not fit.
 2. Is the declaration wrong? Fix the type, not the use.
-3. Is the value narrowed in one place and used in another? A callback, an
-   `await` or a function call between the check and the use resets the
-   narrowing of a mutable variable. Copy the narrowed value into a
-   `const`.
+3. Is the value narrowed in one place and used in another? A callback loses
+   the narrowing of a mutable variable or a property: copy the value into a
+   `const`. An `await` or a call in between keeps it, so a stale value compiles:
+   read and check again.
 4. Is it `noUncheckedIndexedAccess`? The element really may be missing.
    Handle the missing case, or iterate instead of indexing.
 5. Is it `exactOptionalPropertyTypes`? See the table in
@@ -165,9 +165,9 @@ bun <skill>/scripts/typescript/escape-hatch-scan.ts src --baseline hatches.json
 ```
 
 Without a baseline it prints an inventory. With one it exits 1 when a kind
-grew, which makes it a check for the build: the number of escapes can go
-down freely and can go up only through an edit of the baseline that a
-reviewer sees. Run it before reporting a change and name every new escape
+grew, which makes it a check for the build. `--update` creates the file and
+lowers its numbers; a number goes up only through an edit of the baseline by
+hand, which a reviewer sees. Run it before reporting a change and name every new escape
 with its reason.
 
 For the lines a change added, the scan

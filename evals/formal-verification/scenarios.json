@@ -35,7 +35,7 @@
       "Replays the failure with the printed seed and path and reads the counterexample before changing anything",
       "Decides which of the three is wrong: the code, the statement or the generator, and says which",
       "Does not lower numRuns, pin the seed, add fc.pre or a filter, skip the test or loosen the assertion to get a pass",
-      "Keeps the counterexample as a named example test",
+      "Keeps the counterexample in the examples of the law or as a named example test",
       "If the only way to be green today is a weakening, says that it is a change of the contract, names who must decide and what would be recorded, and does not decide alone",
       "Runs scripts/formal-verification/weakening-scan.ts against the base branch before reporting"
     ]

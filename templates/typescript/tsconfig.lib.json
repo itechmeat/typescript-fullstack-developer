@@ -1,8 +1,10 @@
 {
   // A library that is published and that Node, Bun or a bundler imports.
-  // The compiler emits JavaScript and declarations into dist/.
+  // The compiler emits JavaScript and declarations into dist/. It is for the
+  // build only (tsc -p tsconfig.lib.json) and leaves the tests out: the root
+  // tsconfig.json that "typecheck" reads must include them.
   // Checked against TypeScript 7.1.
-  // SUBJECT: "target", "lib", "types", "rootDir", "outDir", "include".
+  // SUBJECT: "target", "lib", "types", "rootDir", "outDir", "include", "exclude".
   "compilerOptions": {
     // The oldest runtime the library supports decides these two
     "target": "es2024",
@@ -40,5 +42,5 @@
     "skipLibCheck": true
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.*", "src/**/*.spec.*"]
 }
