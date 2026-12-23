@@ -30,9 +30,9 @@ Copy this list into the working notes.
 - [ ] 2. Copy templates/pwa/ (manifest, worker, tsconfigs, update flow, outbox) where they are missing
 - [ ] 3. Fill manifest.ts; until the real art exists: bun <skill>/scripts/pwa/placeholder-images.ts --manifest src/pwa/manifest.ts --out public --write
 - [ ] 4. bun run typecheck (four programs), bun run test (Vitest); in server/: bun run typecheck, bun run test (bun test)
-- [ ] 5. vite build; bun <skill>/scripts/pwa/manifest-audit.ts --dist dist
+- [ ] 5. bun run build; bun <skill>/scripts/pwa/manifest-audit.ts --dist dist
 - [ ] 6. bun <skill>/scripts/pwa/precache-audit.ts --dist dist
-- [ ] 7. vite preview in a real browser: install, reload offline, deep link offline, ship a second build and see the update prompt
+- [ ] 7. bun run preview in a real browser: install, reload offline, deep link offline, ship a second build and see the update prompt
 - [ ] 8. Each capability: detection, permission in context, fallback, checked on the engines that matter
 - [ ] 9. Report versions, commands and results, and what was checked only by reading
 ```

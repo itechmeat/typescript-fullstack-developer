@@ -36,7 +36,7 @@ suite is slow, the signal is weak and nobody reads a failure any more.
 - [ ] 4. Evidence plan: for each requirement, the strongest cheap evidence and what is left for examples
 - [ ] 5. Evidence first: write the check, run it, read the failure, confirm it fails for the named reason
 - [ ] 6. Code: the least that makes the checks pass
-- [ ] 7. Refactor with the checks green; move nothing and change behaviour in one step
+- [ ] 7. Refactor with the checks green; keep the behaviour, and move code in a step of its own
 - [ ] 8. Challenge the evidence: a seeded fault per law, a mutation sample over the changed lines
 - [ ] 9. Prune: delete tests that the new evidence made redundant
 - [ ] 10. Report: each requirement with its evidence, what was run, what was not verified

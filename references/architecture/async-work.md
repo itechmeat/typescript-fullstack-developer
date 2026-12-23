@@ -83,8 +83,7 @@ RETURNING id, kind, payload, attempts;
   Writing it a second time does nothing (`ON CONFLICT DO NOTHING`).
 
 This form is for SQLite, which has one writer. On Postgres two workers need
-`FOR UPDATE SKIP LOCKED` in the inner `SELECT`
-([../database/postgres.md](../database/postgres.md)). Claims, leases and
+`FOR UPDATE SKIP LOCKED` in the inner `SELECT`. Claims, leases and
 crashes are a protocol between actors: the topic `formal-verification` says how
 to check yours, and
 [../observability/background-work.md](../observability/background-work.md) how

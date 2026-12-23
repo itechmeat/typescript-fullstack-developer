@@ -136,7 +136,7 @@ const cached = await redis.get("session:1"); // string or null
 3. Commands are methods (`get`, `set`, `del`, `incr`, `expire`, `hget`,
    `hmset`); `exists` returns a boolean. Anything else goes through
    `redis.send("LPUSH", ["list", "a"])`. An `undefined` argument throws.
-4. Transactions need `send("MULTI")` ... `send("EXEC")`.
+4. Transactions need `send("MULTI", [])` ... `send("EXEC", [])`.
 5. **A client that subscribed can only run subscription commands.** Use
    `const sub = await redis.duplicate()` for subscriptions. Pub/sub is
    marked experimental; it resubscribes after a reconnect by itself.

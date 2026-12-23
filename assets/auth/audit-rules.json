@@ -60,7 +60,7 @@
       "id": "provider-trusted",
       "severity": "error",
       "kind": "text",
-      "pattern": "\\btrustedProviders\\s*:",
+      "pattern": "\\btrustedProviders\\s*:(?!\\s*\\[\\s*\\])",
       "message": "A trusted provider may link an account by an address it never verified. Whoever sets that address there owns the account here.",
       "fix": "Remove trustedProviders. Accounts with a verified address on both sides are linked by default.",
       "reference": "references/auth/social-and-linking.md"
@@ -103,9 +103,19 @@
       "kind": "call",
       "callee": "betterAuth",
       "when": "\\bemailAndPassword\\s*:",
-      "requireAll": ["\\brequireEmailVerification\\s*:\\s*true\\b"],
+      "requireAll": ["\\brequireEmailVerification\\b(?!\\s*:\\s*false\\b)"],
       "message": "Without required verification a sign-up with a known address answers 422 and tells that the account exists.",
       "fix": "emailAndPassword.requireEmailVerification: true, and onExistingUserSignUp to tell the owner of the address.",
+      "reference": "references/auth/passwords-and-recovery.md"
+    },
+    {
+      "id": "sign-up-verification-unread",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "betterAuth",
+      "when": "\\brequireEmailVerification\\b(?!\\s*:\\s*(true|false)\\b)",
+      "message": "requireEmailVerification comes from a value that this audit cannot read. When it is false, a sign-up with a known address tells that the account exists.",
+      "fix": "Check by hand that it is true in production.",
       "reference": "references/auth/passwords-and-recovery.md"
     },
     {

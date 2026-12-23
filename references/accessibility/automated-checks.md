@@ -70,7 +70,7 @@ Each of these gave no violation:
 
 | Fault | What finds it |
 | --- | --- |
-| A `div` with a click handler | Lint; `page-audit.ts` lists it under `pointer` |
+| A `div` with a click handler | Lint; `page-audit.ts` lists it under `pointer` when its cursor is `pointer` |
 | `outline: none` everywhere | `page-audit.ts`, `ring`; `scripts/css/css-audit.ts` |
 | A field with only a placeholder, a button with only a `title` | A person: both count as a name for axe |
 | An error text not tied to its field | Test: `toHaveAccessibleDescription` |

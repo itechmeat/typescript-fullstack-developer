@@ -17,7 +17,7 @@ import * as z from "zod";
 
 import { consoleReporter } from "./error-reporter.ts";
 import { createLogger } from "./logger.ts";
-import { observabilityShape } from "./observability-config.ts";
+import { intText, observabilityShape, withoutEmpty } from "./observability-config.ts";
 import { createObservedApp, type Note } from "./observed-app.ts";
 import { exitOnUnhandledErrors } from "./process-errors.ts";
 import { startTelemetry } from "./telemetry.ts";
@@ -30,10 +30,10 @@ const IDLE_SECONDS = 15;
 // SUBJECT: the other settings of the project join the same schema.
 const Settings = z.object({
   ...observabilityShape,
-  PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  PORT: intText.pipe(z.int().min(0).max(65_535)).default(3000),
   TRANSLATOR_URL: z.url().default("http://127.0.0.1:9/translate"),
 });
-const config = Settings.parse(process.env);
+const config = Settings.parse(withoutEmpty(process.env));
 const identity = {
   service: "notes-api", // SUBJECT
   release: config.RELEASE,

@@ -46,7 +46,7 @@ checked on Bun 1.5.0.
 | `which`, `string-width`, `strip-ansi`, `wrap-ansi`, `escape-html`, `fast-deep-equal` | `Bun.which`, `Bun.stringWidth`, `Bun.stripANSI`, `Bun.wrapAnsi`, `Bun.escapeHTML`, `Bun.deepEquals` | - |
 | `dotenv`, `ts-node`, `tsx` | Built into the runtime | - |
 | `execa`, `zx`, `shelljs`, `cross-env`, `rimraf` | `Bun.$`, `Bun.spawn` ([files-and-processes.md](files-and-processes.md)) | - |
-| `node-fetch`, `undici`, `ws`, `cookie` | `fetch`, `Bun.serve` WebSockets, `Bun.CookieMap` ([websockets-and-fetch.md](websockets-and-fetch.md)) | - |
+| `node-fetch`, `undici`, `ws`, `cookie` | `fetch`, `Bun.serve` WebSockets, `Bun.CookieMap` ([websockets-and-fetch.md](websockets-and-fetch.md), cookies in [http-responses.md](http-responses.md)) | - |
 
 A library that must run on Node as well keeps the package or ships a
 `bun` export condition: the `Bun` global does not exist there.

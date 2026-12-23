@@ -175,7 +175,8 @@ A native button that turns `disabled` while it has the focus loses it.
 2. **Sign-in works without memory** (3.3.8, AA): paste is never blocked, the
    right `autocomplete` lets a password manager fill in, a one-time code
    field takes the whole code at once. A puzzle needs an alternative. Fields
-   and passkeys: `references/auth/react-client.md`.
+   `references/auth/react-client.md`; passkeys:
+   `references/auth/passkeys-and-two-factor.md`.
 3. **A time limit warns and can be extended** with a simple action, at least
    20 seconds before the end and at least ten times (2.2.1, A). What was
    typed survives a new sign-in.

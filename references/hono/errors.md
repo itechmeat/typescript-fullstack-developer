@@ -148,11 +148,15 @@ Hono answers a known path with a wrong method with 404 (checked). Register
 
 ```ts
 const base = new Hono();
-const app = base.use(requestId()).use(methodNotAllowed({
-  app: base,
-  onMethodNotAllowed: (c, methods) =>
-    c.json(errorBody("method_not_allowed", `Use ${methods.join(", ")}`), 405, { Allow: methods.join(", ") }),
-}));
+const app = base.use(requestId()).use(
+  methodNotAllowed({
+    app: base,
+    onMethodNotAllowed: (c, methods) =>
+      c.json(errorBody("method_not_allowed", `Use ${methods.join(", ")}`), 405, {
+        Allow: methods.join(", "),
+      }),
+  }),
+);
 ```
 
 It reads `app.routes` at the first 404, so routes added later count. `Allow`

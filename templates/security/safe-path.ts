@@ -13,7 +13,7 @@
  * only names that the server made reach the disk.
  */
 
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
 /** Compares whole parts and the exact letters: `relative` takes `Files` and `files` for one folder on Windows. */
@@ -21,7 +21,7 @@ const isInside = (root: string, path: string): boolean =>
   path !== root && path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 
 /**
- * The real path of `name` under `root`, or null when it is not inside. For a
+ * For writing: the real path of `name` under `root`, or null when it is not inside. For a
  * file that does not exist yet, its folder must exist.
  */
 export async function pathInside(root: string, name: string): Promise<string | null> {
@@ -43,4 +43,16 @@ export async function pathInside(root: string, name: string): Promise<string | n
   } catch {
     return null;
   }
+}
+
+/**
+ * For reading: the real path of a regular file under `root`, or null for
+ * everything else: outside, missing, a folder, a name that is too long. The
+ * caller answers null with 404.
+ */
+export async function fileInside(root: string, name: string): Promise<string | null> {
+  const path = await pathInside(root, name);
+  if (path === null) return null;
+  const found = await stat(path).catch(() => null);
+  return found?.isFile() === true ? path : null;
 }

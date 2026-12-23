@@ -55,7 +55,8 @@ own.
    for each border is in [borders.md](borders.md).
 5. **No `z.coerce` on text you can parse exactly.** `z.coerce.number()`
    reads `""` as `0`, `z.coerce.boolean()` reads `"false"` as `true`.
-   Use `z.stringbool()` and a pipe from a checked string.
+   Use `z.stringbool()` and a pipe from a checked string. The one exception is a
+   query number with a minimum of 1.
    [coercion-and-defaults.md](coercion-and-defaults.md).
 6. **Refinements and transforms never throw.** A thrown error escapes
    `safeParse` and becomes a 500. Report a problem as an issue.

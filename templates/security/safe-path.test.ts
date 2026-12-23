@@ -4,6 +4,7 @@
  *   P1  Whatever the name is, the answer is null or a path whose real place is
  *       under the root.
  *   P2  A plain name inside is found.
+ *   P3  For reading, only a regular file is found.
  *
  * The seeded faults that the law catches: `startsWith(root)` in place of
  * `isInside`, and no look at symbolic links.
@@ -16,7 +17,7 @@ import { join, sep } from "node:path";
 
 import * as fc from "fast-check";
 
-import { pathInside } from "./safe-path.ts";
+import { fileInside, pathInside } from "./safe-path.ts";
 
 let home = "";
 let root = "";
@@ -72,4 +73,19 @@ test("P2: a name inside is found, also before the file exists", async () => {
   expect(await pathInside(root, "a/b")).toBe(join(root, "a", "b"));
   expect(await pathInside(root, "a/new")).toBe(join(root, "a", "new"));
   expect(await pathInside("/", "tmp")).toBe(await realpath("/tmp"));
+});
+
+test("P3: for reading, everything but a regular file is null", async () => {
+  expect(await fileInside(root, "a/b")).toBe(join(root, "a", "b"));
+  for (const name of [
+    "a",
+    "a/new",
+    "x".repeat(5000),
+    "x".repeat(300),
+    "a/b/c",
+    "\0",
+    "",
+    "../files-private/b",
+  ])
+    expect(await fileInside(root, name)).toBeNull();
 });

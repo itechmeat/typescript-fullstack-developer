@@ -15,8 +15,10 @@
  *            deprecated (removed and deprecated fail, legacy is listed).
  * --rules    the rule list. Default: assets/zod/legacy-api.json of this
  *            skill. Each rule has id, severity, pattern, an optional
- *            lineAlso pattern the same line must also match, message and
- *            replacement.
+ *            lineAlso pattern the same line must also match, an optional
+ *            insideCall pattern (the match counts only inside the arguments
+ *            of a call of such a method, or in a file that names
+ *            RefinementCtx), message and replacement.
  * --json     print one JSON object instead of text.
  *
  * The scan matches regular expressions line by line after blanking
@@ -67,6 +69,7 @@ interface Rule {
   readonly severity: Severity;
   readonly pattern: RegExp;
   readonly lineAlso: RegExp | undefined;
+  readonly insideCall: RegExp | undefined;
   readonly message: string;
   readonly replacement: string;
 }
@@ -158,7 +161,7 @@ function loadRules(path: string): Rule[] {
   return list.map((entry: unknown, index): Rule => {
     if (!isRecord(entry))
       throw new InputError(`${path}: rule ${index + 1} needs id, pattern, message and replacement`);
-    const { id, severity, pattern, lineAlso, message, replacement } = entry;
+    const { id, severity, pattern, lineAlso, insideCall, message, replacement } = entry;
     if (
       typeof id !== "string" ||
       typeof pattern !== "string" ||
@@ -174,6 +177,10 @@ function loadRules(path: string): Rule[] {
         severity,
         pattern: new RegExp(pattern, "g"),
         lineAlso: typeof lineAlso === "string" ? new RegExp(lineAlso) : undefined,
+        insideCall:
+          typeof insideCall === "string"
+            ? new RegExp(`\\.(?:${insideCall})\\s*\\(|\\bz\\.(?:${insideCall})\\s*\\(`, "g")
+            : undefined,
         message,
         replacement,
       };
@@ -183,10 +190,39 @@ function loadRules(path: string): Rule[] {
   });
 }
 
+/** The spans of the arguments of every call that `call` matches. Brackets in strings do not count. */
+function argumentSpans(code: string, call: RegExp): [number, number][] {
+  return [...code.matchAll(call)].map((match) => {
+    const start = match.index + match[0].length;
+    let depth = 1;
+    let quote: string | undefined;
+    let index = start;
+    for (; index < code.length && depth > 0; index += 1) {
+      const char = code.charAt(index);
+      if (char === "\\") index += 1;
+      else if (quote !== undefined) quote = char === quote ? undefined : quote;
+      else if (char === '"' || char === "'" || char === "`") quote = char;
+      else if (char === "(") depth += 1;
+      else if (char === ")") depth -= 1;
+    }
+    return [start, index];
+  });
+}
+
 function scanFile(file: string, shown: string, rules: readonly Rule[]): Finding[] {
   const original = readFileSync(file, "utf8");
   if (!IMPORTS_ZOD.test(original)) return [];
-  const lines = blankComments(original).split("\n");
+  const code = blankComments(original);
+  const lines = code.split("\n");
+  const starts = [0];
+  for (const line of lines) starts.push((starts.at(-1) ?? 0) + line.length + 1);
+  const spans = new Map(
+    rules.flatMap((rule) =>
+      rule.insideCall === undefined || /\bRefinementCtx\b/.test(code)
+        ? []
+        : [[rule, argumentSpans(code, rule.insideCall)] as const],
+    ),
+  );
   const originalLines = original.split("\n");
   const findings: Finding[] = [];
   lines.forEach((line, index) => {
@@ -194,6 +230,8 @@ function scanFile(file: string, shown: string, rules: readonly Rule[]): Finding[
       if (rule.lineAlso !== undefined && !rule.lineAlso.test(line)) continue;
       rule.pattern.lastIndex = 0;
       for (const match of line.matchAll(rule.pattern)) {
+        const at = (starts[index] ?? 0) + match.index;
+        if (spans.get(rule)?.some(([from, to]) => at >= from && at < to) === false) continue;
         findings.push({
           file: shown,
           line: index + 1,

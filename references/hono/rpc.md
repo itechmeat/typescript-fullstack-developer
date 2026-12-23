@@ -84,7 +84,8 @@ Nothing else: not `onError`, not `notFound`, not middleware.
 5. `parseResponse(client.x.$get())` parses by content type and rejects on
    a non-2xx status with a `DetailedError`.
 6. **Tests call the client against the app without a server** by passing
-   `fetch: (input, init) => app.request(input, init)` in the options
+   `fetch: (input: RequestInfo | URL, init?: RequestInit) => app.request(input, init)`
+   in the options; without the types the strict configuration refuses it
    (checked), or use `testClient(app)` ([testing.md](testing.md)).
 7. A typed response from the client is not assignable to Bun's `Response`
    type, which has members the client type lacks (checked:

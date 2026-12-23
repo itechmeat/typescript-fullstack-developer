@@ -64,8 +64,8 @@ these versions. What was only read in documentation says so.
    of another tenant the answer is no, and the law is seen to fail on a
    seeded fault.
 9. **Sign-out removes the user from the device:** the session on the
-   server, the query cache, stored drafts, queues, caches and the push
-   subscription.
+   server, the query cache, stored drafts, caches and the push
+   subscription. Unsent writes stay for their owner ([pwa-and-shared-devices.md](pwa-and-shared-devices.md)).
 10. **Evidence is about the session, not about the account.** A dangerous
     action asks how this session was made. That the account has a second
     factor says nothing about who holds the cookie.

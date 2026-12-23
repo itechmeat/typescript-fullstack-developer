@@ -2,7 +2,7 @@
 
 Read this when a platform asks whether a process lives, when a restart loop
 or lost requests during a deployment must be explained, or when writing the
-entry of a server. Checked on Bun 1.5.0 and Hono 5.0.4.
+entry of a server. Checked on Bun 1.5.0 and Hono 5.0.5.
 
 ## Contents
 

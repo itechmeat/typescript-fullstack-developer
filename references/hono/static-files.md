@@ -8,7 +8,10 @@ Read this when a Hono app serves files or a front end. Facts checked on Hono
 `serveStatic` from `@hono/bun` (it moved out of `hono` in version 5).
 
 ```ts
-app.use("/assets/*", serveStatic({ root: "./public", rewriteRequestPath: (p) => p.replace(/^\/assets/, "") }));
+app.use(
+  "/assets/*",
+  serveStatic({ root: "./public", rewriteRequestPath: (p) => p.replace(/^\/assets/, "") }),
+);
 ```
 
 1. **`root` is resolved against the working directory of the process,**

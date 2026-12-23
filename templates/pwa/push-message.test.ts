@@ -27,4 +27,6 @@ test("anything unusable still yields a notification", () => {
 test("a link to another site is replaced by the app root", () => {
   expect(readPushMessage({ title: "x", url: "https://evil.example/" }).url).toBe("/");
   expect(readPushMessage({ title: "x", url: "//evil.example/" }).url).toBe("/");
+  expect(readPushMessage({ title: "x", url: "/\\evil.example" }).url).toBe("/");
+  expect(readPushMessage({ title: "x", url: "/\t/evil.example" }).url).toBe("/");
 });

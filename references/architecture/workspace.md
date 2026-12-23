@@ -88,6 +88,7 @@ younger than three days. Wait, or pin the version before it.
 | `templates/architecture/workspace/apps/api/src/features/subjects/adapters/memory-subject-store.ts` | The first adapter of the port |
 | `templates/architecture/workspace/apps/api/src/features/subjects/adapters/subject-routes.ts` | HTTP, and the table from refusal to code |
 | `templates/architecture/workspace/apps/api/src/features/subjects/test/store-law.ts` | The law that every adapter of the port keeps |
+| `templates/architecture/workspace/apps/api/src/platform/config.test.ts` | An empty setting means the default |
 | `templates/architecture/workspace/apps/api/src/features/subjects/test/memory-subject-store.test.ts` | The law on the store in memory, with two seeded faults |
 | `templates/architecture/workspace/apps/api/src/features/subjects/test/subjects.test.ts` | The slice over HTTP, answers parsed with the contract |
 

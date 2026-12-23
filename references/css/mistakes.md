@@ -84,7 +84,7 @@ element's token: `calc(var(--header-height) + var(--space-s))`.
 `!important` wins today and starts a race: the next fix needs one too, and
 in layers an important declaration of an earlier layer beats a later one,
 so the reset ends up winning. CSS from a package goes into the `reset`
-layer (see [architecture.md](architecture.md)).
+layer (see [overview.md](overview.md)).
 
 ## Fixed heights
 
@@ -166,7 +166,7 @@ moves every style into scripts and is not used (see
 <button class="row center gap-8 pad-16 round bg-primary text-light">Save</button>
 
 <!-- Rewrite -->
-<button class={styles.button} data-variant="primary">Save</button>
+<button class="{styles.button}" data-variant="primary">Save</button>
 ```
 
 Strings of utility classes repeat the design in every file, cannot use

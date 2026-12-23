@@ -126,9 +126,8 @@ the ones that are already in a codebase.
 1. Oxlint 1.99.0 switched to the `agent` format by itself when it found a
    coding agent in the environment variables. Pass `-f` explicitly when a
    program parses the output.
-2. A build that keeps a report writes it in addition to the human
-   output, from the same run, for example
-   `bunx oxlint -f sarif > reports/oxlint.sarif`. The exit code is the
+2. A build that keeps a report runs the linter once more for it:
+   `bunx oxlint -f sarif > reports/oxlint.sarif` prints nothing for people. The exit code is the
    same in every format.
 3. `--debug timings` prints the cost of each rule, with the `default`
    format.

@@ -34,7 +34,9 @@ Each line was run:
    reaches the disk.
 2. **Where a name must be used**, copy `templates/security/safe-path.ts`. It
    compares real paths, so it answers for `..`, absolute paths, neighbours and
-   links. It returns null, and the caller answers 404.
+   links. For reading take `fileInside`: it returns null for everything that is no
+   regular file (missing, a folder, a name that is too long), and the caller answers 404. `pathInside` is for writing: it also returns the path of a folder or of a
+   file that is not there yet.
 3. Between the check and the use somebody could swap a folder for a link. In a
    folder where strangers can create links, names from outside have no place.
 

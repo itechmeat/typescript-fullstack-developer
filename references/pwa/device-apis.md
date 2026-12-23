@@ -38,7 +38,7 @@ answering a prompt.
 4. Every API needs a fallback that keeps the task possible: typing an
    address instead of location, a file input instead of the camera, a
    password instead of a passkey.
-5. Hardware APIs (Bluetooth, USB, NFC, serial, HID) are Chromium only.
+5. Hardware APIs (Bluetooth, USB, NFC, serial, HID) are Chromium only, except Web Serial, which Firefox has on the desktop behind an add-on.
    WebKit lists Web Bluetooth, Web NFC, WebUSB, WebHID, Web Serial,
    Magnetometer and others as "decided to not yet implement". Do not
    build a product on them unless Chromium-only is acceptable.

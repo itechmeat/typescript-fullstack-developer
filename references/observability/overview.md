@@ -68,7 +68,7 @@ only read in documentation says so.
 
 | Decision | Default | Instead only when |
 | --- | --- | --- |
-| Unit of the log | One wide event per request, per job run, per crash | A stream or a long job: one more event at its end |
+| Unit of the log | One wide event per request, per job run, per crash | A stream: one more event at its end; a long job: progress once a minute |
 | Logger | Pino behind the small `Log` port of `logger.ts` | Never `console` in the code of the application |
 | Output | JSON lines on standard output, written synchronously | Never a file, a network call or a worker thread of the logger |
 | Collection | The platform reads standard output | Never the application |
@@ -119,7 +119,7 @@ the workspace of the topic `architecture` they go into `src/platform/`:
 | `templates/observability/server/src/health.ts` and `templates/observability/server/src/health.test.ts` | `/health` and `/ready` |
 | `templates/observability/server/src/telemetry.ts` | OpenTelemetry started by hand, off without an endpoint |
 | `templates/observability/server/src/tracing.ts` | Spans for the request, a query and `fetch`; the duration metric |
-| `templates/observability/server/src/observability-config.ts` | The settings, as fields for the schema of the environment |
+| `templates/observability/server/src/observability-config.ts` and `templates/observability/server/src/observability-config.test.ts` | The settings, as fields for the schema of the environment |
 | `templates/observability/server/src/client-report.ts` | The contract between the browser and the API |
 | `templates/observability/server/src/client-report-routes.ts` and `templates/observability/server/src/client-report-routes.test.ts` | The route that takes reports from the browser |
 | `templates/observability/server/src/observed-app.ts` | The order of all of it in one app |

@@ -1,12 +1,14 @@
-# typescript-fullstack-developer
+# TypeScript FullStack Developer skill
 
 [![Checks](https://github.com/itechmeat/typescript-fullstack-developer/actions/workflows/ci.yml/badge.svg)](https://github.com/itechmeat/typescript-fullstack-developer/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-An agent skill for full-stack development in TypeScript. It gives a coding
-agent rules with their reasons, templates that pass their own checks and
-scripts that find what a review misses, for 21 sides of the work: from the
-compiler options to authentication, migrations and offline use.
+An agent skill for full-stack development in TypeScript that asks for evidence
+before code: types first, then laws that hold for every input, and formal
+verification where a mistake is expensive. It gives a coding agent rules with
+their reasons, templates that pass their own checks and scripts that find what a
+review misses, for 21 sides of the work: from the compiler options to
+authentication, migrations and offline use.
 
 It follows the [Agent Skills format](https://agentskills.io/specification),
 so any agent that reads the format can use it.

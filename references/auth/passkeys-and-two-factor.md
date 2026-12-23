@@ -150,7 +150,7 @@ The library does not record how a session was made. The template does, in
    set it (`input: false`, checked).
 2. `loadActor` passes it to the policy as a part of the actor. The policy stays a pure
    function: `NEEDS_TWO_FACTORS` names the actions, and `decisionOn` answers
-   `two-factor-required` where only the evidence is missing.
+   `needs-second-factor` where only the evidence is missing.
 3. The route answers 403 `two_factor_required`, and the page offers to sign in again.
    There is no other way up: a new sign-in makes a new session.
 4. The endpoints of the library that give rights are guarded by path in

@@ -154,6 +154,7 @@ repository, with `overrides` for the packages that differ:
 ```json
 {
   "overrides": [
+    // The command line tool prints its results.
     { "files": ["packages/cli/**"], "rules": { "eslint/no-console": "off" } }
   ]
 }
@@ -193,8 +194,8 @@ governs.
    of Oxlint.
 3. Fix the findings in the same change, or adopt a noisy new rule by the
    procedure in [discipline.md](discipline.md). Never set it to `warn`.
-4. A new Oxfmt version can change output. Format the whole repository in
-   that change and nothing else, so the reformatting is one reviewable
+4. A new Oxfmt version can change output. Raise the version and format the whole repository in
+   one change, with nothing else in it, so the reformatting is one reviewable
    commit. List that commit in `.git-blame-ignore-revs`.
 
 ## Checking the setup

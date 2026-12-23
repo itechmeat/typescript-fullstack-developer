@@ -36,31 +36,36 @@ All three stream helpers come from `hono/streaming` and take
 ```ts
 .get("/events", (c) =>
   streamSSE(c, async (stream) => {
-    while (!stream.aborted && !shutdown.aborted) {
-      await stream.writeSSE({ id: String(++id), event: "tick", data: JSON.stringify(payload) });
-      await stream.sleep(1000);
+    try {
+      while (!stream.aborted && !shutdown.aborted) {
+        await stream.writeSSE({ id: String(++id), event: "tick", data: JSON.stringify(payload) });
+        await stream.sleep(1000);
+      }
+    } catch (error) {
+      console.error("event stream failed", error);
+      await stream.writeSSE({ event: "error", data: JSON.stringify({ code: "stream_failed" }) });
     }
-  }, async (error, stream) => {
-    console.error("event stream failed", error);
-    await stream.writeSSE({ event: "error", data: JSON.stringify({ code: "stream_failed" }) });
   }),
 )
 ```
 
-1. `streamSSE` sets `Content-Type: text/event-stream`, `Cache-Control:
+1. **Catch inside the callback.** With an error handler as the third argument
+   `streamSSE` sends `error.message` to the browser after the handler ran (run with
+   Hono 5.0.5); without one it only prints the error and the browser learns nothing.
+2. `streamSSE` sets `Content-Type: text/event-stream`, `Cache-Control:
    no-cache` and `Transfer-Encoding: chunked` (checked).
-2. **`data` is a string.** Send JSON with `JSON.stringify`. A value with
+3. **`data` is a string.** Send JSON with `JSON.stringify`. A value with
    line breaks is split into several `data:` lines (checked), which the
    browser joins again, so text is safe too.
-3. **Give every event an `id`, and read `Last-Event-ID` on connect.** A
+4. **Give every event an `id`, and read `Last-Event-ID` on connect.** A
    browser that reconnects sends the last id it saw; without ids it
    starts from nothing and misses what happened between. `retry` (in
    milliseconds) tells the browser how long to wait before reconnecting.
-4. **Send a heartbeat comment** (`await stream.write(": keep-alive\n\n")`)
+5. **Send a heartbeat comment** (`await stream.write(": keep-alive\n\n")`)
    more often than Bun's `idleTimeout`. A stream that is quiet for longer
    is cut with a connection reset (checked with `idleTimeout: 2`); proxies
    in front of the server have idle limits of their own.
-5. The browser's `EventSource` sends only GET without custom headers, so
+6. The browser's `EventSource` sends only GET without custom headers, so
    an event route authenticated with a bearer token cannot be read by it.
    Use a cookie session for event routes, or read the stream with `fetch`
    on the client.
@@ -96,10 +101,11 @@ behind, without a client. Use 5.0.5 or newer on a server that streams.
 status line and headers are already sent, so nothing can be replaced
 (checked: the client got 200 and the events written before the error).
 
-1. Pass the third argument. It gets the error and the stream: log the
-   error there and write a last event the client understands
-   (`event: error`).
-2. Without it, Hono prints the error to the console and closes the
+1. In `streamSSE`, catch inside the callback, log the error and write a last
+   event the client understands (`event: error`), as in the example above. In
+   `stream` and `streamText` the third argument does the same job: it gets the
+   error and the stream, and Hono adds nothing to it.
+2. Without either, Hono prints the error to the console and closes the
    stream (checked); the client sees a stream that just ended.
 3. Validate and authorize before calling `streamSSE`, in validators and
    middleware, so that every refusal is still an ordinary response in the

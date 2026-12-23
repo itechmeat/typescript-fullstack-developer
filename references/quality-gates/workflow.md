@@ -24,7 +24,7 @@ what cannot be checked stays prose.
 - [ ] 2. Choose the cheapest form from the table in overview.md
 - [ ] 3. Decide where the list of items comes from: a declaration, not what happens to be on disk
 - [ ] 4. Write the check from templates/quality-gates/small-check.ts: one file, no options
-- [ ] 5. Only when a program reads its findings: templates/quality-gates/check.ts and its tests instead
+- [ ] 5. Only when a program reads its findings or several rules share one run: templates/quality-gates/check.ts and its tests instead
 - [ ] 6. Break the rule in the real repository and see the check go red; restore. See it red on nothing to check and on an item it cannot read
 - [ ] 7. Run it on the real repository; record existing violations as dated exceptions or fix them
 - [ ] 8. Wire it into the one script that the hook and the pipeline both call; where there is none, one step in the pipeline

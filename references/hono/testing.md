@@ -25,7 +25,10 @@ and `notFound`, as in production, in about a millisecond, with no port.
 ```ts
 const app = createApp({ config: testConfig, notes: createMemoryNoteStore() });
 const client = testClient(app);
-const res = await client.api.notes.$post({ json: { text: "x" } }, { headers: { Authorization: `Bearer ${token}` } });
+const res = await client.api.notes.$post(
+  { json: { text: "x" } },
+  { headers: { Authorization: `Bearer ${token}` } },
+);
 expect(res.status).toBe(201);
 ```
 
@@ -48,8 +51,8 @@ without a server.
 3. Narrow on the status before reading the body: inside
    `if (res.status !== 201) throw ...` the body is the 201 type.
 4. To test the real client module with its error types, pass the app as
-   its fetch: `createClient("http://test", { fetch: (input, init) =>
-   app.request(input, init) })`.
+   its fetch: `createClient("http://test", { fetch: (input: RequestInfo | URL,
+   init?: RequestInit) => app.request(input, init) })`.
 
 ## `app.request`
 

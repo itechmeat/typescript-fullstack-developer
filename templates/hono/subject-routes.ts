@@ -77,6 +77,7 @@ const oneOrMany = z
   .transform((value) => (value === undefined ? [] : Array.isArray(value) ? value : [value]));
 
 const NoteListQuery = z.object({
+  // Coerced, so that the OpenAPI document says integer; the minimum of 1 refuses the 0 of `?limit=`.
   limit: z.coerce.number().int().min(1).max(100).default(20),
   tag: oneOrMany,
 });

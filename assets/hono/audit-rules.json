@@ -1,8 +1,9 @@
 {
-  "$comment": "Rules read by scripts/hono/hono-audit.ts. kind 'line': a regular expression tested on each line of code with comments removed. kind 'call': the arguments of every call of 'callee' are checked: 'maxArgs' finds calls with at most that many arguments, 'requireAll' lists patterns that must all appear in the arguments. kind 'project': checked by the script over the whole project; only the text lives here. files: 'source' skips test files, 'all' checks every file. Checked against Hono 5.0.4.",
+  "$comment": "Rules read by scripts/hono/hono-audit.ts. kind 'line': a regular expression tested on each line of code with comments removed. kind 'call': the arguments of every call of 'callee' are checked: 'maxArgs' finds calls with at most that many arguments, 'requireAll' lists patterns that must all appear in the arguments. 'minMajor' skips the rule when package.json names an older major version of hono. kind 'project': checked by the script over the whole project; only the text lives here. files: 'source' skips test files, 'all' checks every file. Checked against Hono 5.0.5.",
   "rules": [
     {
       "id": "v4-adapter-import",
+      "minMajor": 5,
       "severity": "error",
       "kind": "line",
       "pattern": "from\\s+[\"']hono/(bun|deno|cloudflare-workers|cloudflare-pages|aws-lambda|lambda-edge|netlify|service-worker|vercel)[\"']",
@@ -13,6 +14,7 @@
     },
     {
       "id": "v4-app-mount",
+      "minMajor": 5,
       "severity": "error",
       "kind": "line",
       "pattern": "\\.mount\\(\\s*[\"'`]",
@@ -23,6 +25,7 @@
     },
     {
       "id": "v4-app-fire",
+      "minMajor": 5,
       "severity": "error",
       "kind": "line",
       "pattern": "\\.fire\\(\\s*\\)",
@@ -33,6 +36,7 @@
     },
     {
       "id": "v4-route-path",
+      "minMajor": 5,
       "severity": "error",
       "kind": "line",
       "pattern": "\\.req\\.(routePath|matchedRoutes)\\b",
@@ -48,11 +52,12 @@
       "pattern": "\\bContextVariableMap\\b",
       "files": "all",
       "message": "Augmenting ContextVariableMap types a variable in every handler, also where no middleware set it",
-      "fix": "Declare the variable in the Env of the middleware that sets it (defineMiddleware<{ Variables: ... }>)",
+      "fix": "Declare the variable in the Env type of the middleware that sets it ({ Variables: ... })",
       "reference": "references/hono/context-and-middleware.md"
     },
     {
       "id": "deprecated-factory-helpers",
+      "minMajor": 5,
       "severity": "warning",
       "kind": "line",
       "pattern": "\\bcreateMiddleware\\s*[<(]|\\.createHandlers\\s*\\(",
@@ -63,6 +68,7 @@
     },
     {
       "id": "deprecated-bun-websocket",
+      "minMajor": 5,
       "severity": "warning",
       "kind": "line",
       "pattern": "\\bcreateBunWebSocket\\s*[<(]",
@@ -214,11 +220,22 @@
       "id": "stream-without-on-error",
       "severity": "warning",
       "kind": "call",
-      "callee": "streamSSE|streamText|stream",
+      "callee": "streamText|stream",
       "maxArgs": 2,
       "files": "source",
       "message": "An error inside a stream never reaches app.onError; without the third argument it is only printed",
       "fix": "Pass the third argument: log the error and write a last event",
+      "reference": "references/hono/streaming-and-websockets.md"
+    },
+    {
+      "id": "sse-without-catch",
+      "severity": "warning",
+      "kind": "call",
+      "callee": "streamSSE",
+      "requireAll": ["\\bcatch\\b"],
+      "files": "source",
+      "message": "An error that leaves the callback of streamSSE is only printed, or, with an error handler as the third argument, its message is sent to the browser",
+      "fix": "Catch inside the callback, log the error and write a last event with a code",
       "reference": "references/hono/streaming-and-websockets.md"
     },
     {

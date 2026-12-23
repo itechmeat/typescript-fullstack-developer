@@ -23,7 +23,7 @@ Copy this list into the working notes for a task in a Bun project.
 ```
 - [ ] 1. Check the Bun version: bun --version (and the pinned one in CI and the image)
 - [ ] 2. Run scripts/bun/audit-project.ts on the project and read every finding
-- [ ] 3. Install with the lockfile as it is: bun install (bun ci in CI)
+- [ ] 3. Install with the lockfile as it is: bun ci
 - [ ] 4. Before adding a package, check for a built-in: scripts/bun/builtin-scan.ts
 - [ ] 5. Write the code and its tests; start from templates/bun/ where one fits
 - [ ] 6. Type check: bun run typecheck (the script holds bun check)

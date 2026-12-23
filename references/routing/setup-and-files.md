@@ -59,8 +59,8 @@ layout it must keep.
 | `script[.]js.tsx` | Brackets escape: `/script.js` |
 | `-table.tsx`, `-parts/` | Ignored: helpers next to a route |
 
-Use folders, not dots, so that a page and its helpers sit together. Pick
-one of the two per project.
+Use folders, not dots, so that a page and its helpers sit together. A
+project that already uses dots keeps them.
 
 1. **A helper in `src/routes` starts with `-`.** Without it the generator
    warns that the file exports no `Route` and leaves it out.

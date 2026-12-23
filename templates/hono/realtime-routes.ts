@@ -37,9 +37,9 @@ export function realtimeRoutes(options: RealtimeOptions = {}) {
 
   return new Hono()
     .get("/clock", (c) =>
-      streamSSE(
-        c,
-        async (stream) => {
+      streamSSE(c, async (stream) => {
+        // Caught here: the error handler of streamSSE sends error.message to the browser.
+        try {
           // A reconnecting browser sends the id of the last event it saw.
           let id = Number(c.req.header("Last-Event-ID") ?? 0) || 0;
           let nextTick = 0;
@@ -58,15 +58,14 @@ export function realtimeRoutes(options: RealtimeOptions = {}) {
             }
             await stream.sleep(Math.min(heartbeatMs, Math.max(0, nextTick - Date.now())));
           }
-        },
-        async (error, stream) => {
+        } catch (error) {
           console.error("event stream failed", error);
           await stream.writeSSE({
             event: "error",
             data: JSON.stringify({ code: "stream_failed" }),
           });
-        },
-      ),
+        }
+      }),
     )
     .get(
       "/echo",

@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-23
+
+### Security
+
+- `pwa`: `push-message.ts` accepted a link such as `/\evil.example`, which a browser opens
+  on another site. It asks the URL parser now.
+- `hono`: the event stream of `realtime-routes.ts` and the example in the reference sent the
+  text of an internal error to the browser. The error is caught inside the callback now, and
+  `hono-audit.ts` reports a `streamSSE` without a catch.
+
+### Fixed
+
+- `hono`, `architecture`, `observability`: an empty variable (`PORT=`) gave 0 in place of the
+  default. The settings match the text first and drop empty values, as `zod` asks.
+- `security`: `fileInside` in `safe-path.ts` finds only a regular file, so that a folder, a
+  missing file and a name that is too long are a 404 and not a 500. `pathInside` is for writing.
+- `zod`: the advice for a deployment with `DEBUG=` drops empty values first; one rule in `zod`
+  and `hono` says when a query number may be coerced.
+- `legacy-scan.ts` reports `ctx.path` only inside a refinement, `auth-audit.ts` accepts an empty
+  `trustedProviders` and only warns about a verification setting it cannot read, `hono-audit.ts`
+  skips the rules for Hono 5 in a project on an older version, and `test-smells.ts` leaves a
+  function of the project named `fit` alone.
+- `auth`: the answer of `decisionOn` is `needs-second-factor` everywhere; unsent writes stay for
+  their owner at sign-out.
+- `hono`, `react`: the examples with a typed `fetch` and with a ref callback compile under the
+  strict configuration.
+- Contradictions and links to the wrong file in `accessibility`, `architecture`, `bun`, `css`,
+  `database`, `formal-verification`, `lint-format`, `methodology`, `observability`, `pwa`,
+  `quality-gates` and `routing`.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
@@ -177,6 +207,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.3.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.1.0...v0.1.1

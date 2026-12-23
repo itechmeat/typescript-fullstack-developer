@@ -50,7 +50,7 @@ source; the precache list and the offline start were run in Chromium.
 | Avatars, previews that may change | `StaleWhileRevalidate` | Fast, and fresh on the next view |
 | API reads of shared, public data | `NetworkFirst` with `networkTimeoutSeconds` | Fresh when online, old data offline; only for data that is the same for every user |
 | API reads of a user's data | Network only; offline copy in IndexedDB | The Cache API keys by URL, not by user |
-| Writes (POST, PUT, PATCH, DELETE) | Network only; the outbox when it fails | Workbox routes GET by default; a write must never be answered from a cache |
+| Writes (POST, PUT, PATCH, DELETE) | Network only; a write that must survive offline goes into the outbox first | Workbox routes GET by default; a write must never be answered from a cache |
 | Auth endpoints, payment pages | Network only, excluded from the navigation route | A cached sign-in page or token is a security bug |
 
 1. The Cache API ignores `Cache-Control`: a response with `no-store` is

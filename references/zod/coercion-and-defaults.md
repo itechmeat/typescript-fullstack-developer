@@ -104,10 +104,11 @@ Rules:
    `z.coerce.boolean()` reads `""`, and `undefined` given under the key, as
    `false` (run), so a plain exchange of the two stops a deployment that has
    `DEBUG=` or a schema fed with `{ DEBUG: process.env.DEBUG }`.
-   Write `z.stringbool().default(false)` there. A repair of one variable
+   Write `z.stringbool().default(false)`, which covers only the missing key, and drop
+   empty values before the parse (rule 5). A repair of one variable
    leaves the schemas of the others as they are.
-2. `z.coerce.number()` is acceptable only when the input is never empty
-   and hex or exponent forms are acceptable. Prefer the parse below.
+2. `z.coerce.number()` is acceptable only for a query value whose minimum is 1
+   or more: it refuses the `0` of an empty text, and OpenAPI shows an integer. Prefer the parse below.
 3. Never `z.coerce.date()` on input from outside. Use `z.iso.datetime()`
    or `z.iso.date()` and, if a `Date` is needed, a codec
    ([refinements-transforms-codecs.md](refinements-transforms-codecs.md)).
@@ -152,7 +153,7 @@ so `z.encode` works.
 
 | Mistake | What happens | Instead |
 | --- | --- | --- |
-| `debug: z.coerce.boolean()` for an env variable | `DEBUG=false` turns debugging on | `z.stringbool().default(false)` |
+| `debug: z.coerce.boolean()` for an env variable | `DEBUG=false` turns debugging on | `z.stringbool().default(false)`, empty values dropped first |
 | `page: z.coerce.number().default(1)` | `?page=` gives `0`, not 1 | a checked integer text with `.default(1)`, and a minimum |
 | `.optional()` for a nullable database column | Every row with `NULL` fails | `.nullable()` |
 | `.catch(default)` on user input | Bad input is accepted silently | Refuse it with an issue |

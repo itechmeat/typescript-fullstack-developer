@@ -91,9 +91,11 @@ optional.
    `z.array(z.string())` refuses `?tag=a` with 400). Accept both and
    normalise: `z.union([z.string(), z.array(z.string())]).transform(...)`,
    as `oneOrMany` in `templates/hono/subject-routes.ts`.
-2. **Numbers need coercion:** `z.coerce.number()`. Note that it turns an
-   empty string into `0` (checked); add `.min(1)` or a refinement where
-   `0` is not a valid value.
+2. **Numbers arrive as text.** `z.coerce.number()` turns an empty string into
+   `0` (checked). Use it for a query value with a minimum of 1 or more, which
+   refuses that `0`: the OpenAPI document then says `integer`. Where `0` is
+   valid, match the text first (`intText` in
+   `references/zod/coercion-and-defaults.md`).
 3. **Booleans: never `z.coerce.boolean()`**, which turns `"false"` into
    `true` (checked). Use `z.stringbool()`.
 4. Give limits a default and a maximum: `limit: z.coerce.number().int().min(1).max(100).default(20)`.
@@ -118,7 +120,7 @@ optional.
 6. The body is cached: after validation `c.req.json()` still works.
    `cloneRawRequest(c.req)` from `hono/request` gives a fresh `Request` for
    forwarding. Do not rely on `c.req.json()` returning the same object
-   twice: the migration guide says it does in version 5, but in 5.0.4 two
+   twice: the migration guide says it does in version 5, but in 5.0.5 two
    calls gave two objects (checked).
 
 ## Headers and cookies
@@ -152,7 +154,7 @@ shape, thrown as `HTTPException(400)` with the issues in `err.cause`.
 
 The best-practices page of the documentation recommends
 `defineHandler()` for every handler. This skill does not follow it yet:
-in 5.0.4 the type definitions mark it `@experimental` ("The API might be
+in 5.0.5 the type definitions mark it `@experimental` ("The API might be
 changed"), its 400 is a third error shape, and a status set with
 `c.status()` is not in the RPC types. A `response` schema validates what
 the handler returns and answers 500 on a mismatch.

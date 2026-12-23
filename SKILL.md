@@ -4,7 +4,7 @@ description: 'Working order and traps for full-stack TypeScript (tfd). Use when 
 license: MIT
 compatibility: Scripts need Bun and git. Model checking needs Quint (npm) and Java 17 or newer.
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
 ---
 
 # TypeScript full-stack developer (tfd)
@@ -45,7 +45,7 @@ Read a script's header before you run it. Copy only needed lines of a template.
   `null` into numbers: match the text first. `fetch` does not throw on 500: check
   `ok`.
 - **Zod 4.** `z.coerce.boolean()` reads "false" as true: use `z.stringbool()`, with a
-  default if optional; empty counts as missing. `error.issues`, not `error.errors`; no
+  default if optional; drop empty values first. `error.issues`, not `error.errors`; no
   `ctx.path`; `extend`, not `merge`.
 - **Files.** Route parameters come decoded, `%2F` too. Any name that is no regular
   file is a 4xx: a folder, a NUL, a separator, too long. Resolve, follow links,

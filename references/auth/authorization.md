@@ -33,7 +33,7 @@ list), and no scanner finds it: the answer is a correct 200.
 
 ```ts
 can(actor, "document.update", { organizationId, authorId }): boolean
-decisionOn(actor, "document.delete", target): "allowed" | "two-factor-required" | "refused"
+decisionOn(actor, "document.delete", target): "allowed" | "needs-second-factor" | "refused"
 ```
 
 `can` is `decisionOn(...) === "allowed"`. The third answer is for actions in
@@ -64,6 +64,9 @@ if (document === undefined || !can(actor, "document.read", document))
   throw notFoundError("Document");
 if (!can(actor, action, document)) throw new ApiError(403, "forbidden", "...");
 ```
+
+An action in `NEEDS_TWO_FACTORS` asks `decisionOn` instead, so that a missing second
+factor gets its own code ([passkeys-and-two-factor.md](passkeys-and-two-factor.md)).
 
 1. A middleware for a group of routes cannot do it: it does not have the
    record.

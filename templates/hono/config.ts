@@ -21,10 +21,13 @@ const list = z.string().transform((value) =>
     .filter((item) => item !== ""),
 );
 
+/** A decimal integer written as text. Not z.coerce: it reads "" as 0 and "0x10" as 16. */
+const intText = z.string().regex(z.regexes.integer).transform(Number).pipe(z.int());
+
 // SUBJECT: the settings --------------------------------------------------------
 
 const Schema = z.object({
-  PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  PORT: intText.pipe(z.int().min(0).max(65_535)).default(3000),
   HOST: z.string().min(1).default("127.0.0.1"),
   /** Origins of the browser apps that call the API with credentials. */
   CORS_ORIGINS: list.pipe(z.array(z.url()).min(1)),
@@ -32,13 +35,9 @@ const Schema = z.object({
   JWT_ISSUER: z.string().min(1),
   JWT_AUDIENCE: z.string().min(1),
   /** Largest accepted request body in bytes. */
-  BODY_LIMIT: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(1024 * 1024),
+  BODY_LIMIT: intText.pipe(z.int().positive()).default(1024 * 1024),
   /** Time budget of one API request in milliseconds. */
-  REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  REQUEST_TIMEOUT_MS: intText.pipe(z.int().positive()).default(10_000),
 });
 
 // ------------------------------------------------------------------------------
@@ -56,9 +55,20 @@ export class ConfigError extends Error {
   }
 }
 
+/** `NAME=` gives an empty string: treat it as unset, so that the default applies. */
+function withoutEmpty(
+  source: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [name, value] of Object.entries(source)) {
+    if (value !== undefined && value.trim() !== "") result[name] = value;
+  }
+  return result;
+}
+
 /** Throws `ConfigError` that names every bad variable. Values are never printed. */
 export function readConfig(source: ConfigSource): Config {
-  const result = Schema.safeParse(source);
+  const result = Schema.safeParse(withoutEmpty(source));
   if (result.success) return result.data;
   throw new ConfigError(
     result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),

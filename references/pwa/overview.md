@@ -71,7 +71,8 @@ fact of that date, not a promise.
    cannot share a program. See [vite-setup.md](vite-setup.md).
 7. **The manifest `id` and the service worker URL never change.** A new
    `id` is a second app on every device; a new worker URL leaves the old
-   worker running. See [manifest.md](manifest.md).
+   worker running. See [manifest.md](manifest.md) and
+   [service-worker.md](service-worker.md).
 8. **Check offline behaviour in a production build, in a real browser.**
    The dev server does not run the worker by default, and unit tests do
    not have one. See [testing-and-quality.md](testing-and-quality.md).

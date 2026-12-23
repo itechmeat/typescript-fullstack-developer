@@ -78,6 +78,7 @@
       "id": "refinement-ctx-path",
       "severity": "removed",
       "pattern": "\\bctx\\.path\\b",
+      "insideCall": "superRefine|refine|check|transform|preprocess",
       "message": "The refinement context has no path in Zod 4: the value is undefined",
       "replacement": "set path in the issue you push"
     },

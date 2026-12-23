@@ -11,6 +11,10 @@
  * folders are skipped), removes comments, and checks each rule. It also
  * reads the nearest package.json and the tsconfig*.json files of the root.
  *
+ * A rule about Hono 5 (`minMajor`) is skipped, and the number of skipped
+ * rules is printed to stderr, when package.json names an older version: its
+ * repair would not run there.
+ *
  * A finding is a question to answer, not a verdict: the scan reads text
  * with patterns and cannot see types. Read the reference a finding names.
  * It changes nothing.
@@ -43,6 +47,8 @@ interface Rule {
   readonly forbid?: readonly string[];
   readonly files?: "source" | "all";
   readonly skipFiles?: string;
+  /** The first major version of hono that the rule is true for. */
+  readonly minMajor?: number;
 }
 
 interface Finding {
@@ -123,7 +129,7 @@ function isStringList(value: unknown): value is readonly string[] {
 function isRule(value: unknown): value is Rule {
   if (!isRecord(value)) return false;
   const { id, severity, kind, message, fix, reference } = value;
-  const { pattern, callee, maxArgs, requireAll, forbid, files, skipFiles } = value;
+  const { pattern, callee, maxArgs, requireAll, forbid, files, skipFiles, minMajor } = value;
   return (
     typeof id === "string" &&
     (severity === "error" || severity === "warning") &&
@@ -137,7 +143,8 @@ function isRule(value: unknown): value is Rule {
     (requireAll === undefined || isStringList(requireAll)) &&
     (forbid === undefined || isStringList(forbid)) &&
     (files === undefined || files === "source" || files === "all") &&
-    (skipFiles === undefined || typeof skipFiles === "string")
+    (skipFiles === undefined || typeof skipFiles === "string") &&
+    (minMajor === undefined || typeof minMajor === "number")
   );
 }
 
@@ -294,6 +301,19 @@ function findPackageJson(root: string): string | undefined {
   }
 }
 
+/** The major version in the nearest package.json, or undefined when it cannot be read. */
+function installedMajor(root: string): number | undefined {
+  const file = findPackageJson(root);
+  if (file === undefined) return undefined;
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const digits = /\d+/.exec((isRecord(manifest) ? honoSpec(manifest) : undefined) ?? "");
+    return digits === null ? undefined : Number(digits[0]);
+  } catch {
+    return undefined; // checkProject reports the file.
+  }
+}
+
 function checkProject(
   root: string,
   files: readonly SourceFile[],
@@ -414,7 +434,13 @@ function main(): number {
   try {
     if (!existsSync(options.root) || !statSync(options.root).isDirectory())
       throw new InputError(`not a folder: ${options.root}`);
-    const rules = loadRules(options.rules);
+    const major = installedMajor(options.root);
+    const all = loadRules(options.rules);
+    const rules = all.filter((rule) => major === undefined || major >= (rule.minMajor ?? 0));
+    if (rules.length < all.length)
+      console.error(
+        `hono-audit: package.json names hono ${major}: ${all.length - rules.length} rule(s) for a newer version skipped`,
+      );
     const files: SourceFile[] = listFiles(options.root).map((path) => {
       const shown = relative(options.root, path);
       return {

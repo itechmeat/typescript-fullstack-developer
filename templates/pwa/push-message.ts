@@ -45,6 +45,12 @@ export function property(value: unknown, key: string): unknown {
 }
 
 /** Reads a decoded push payload. Never throws; unusable input gives the fallback. */
+/** A browser reads `/\evil.example` and `/<tab>/evil.example` as another site: ask its own parser. */
+function isAppPath(url: string): boolean {
+  const app = "https://app.invalid";
+  return url.startsWith("/") && URL.canParse(url, app) && new URL(url, app).origin === app;
+}
+
 export function readPushMessage(data: unknown): PushMessage {
   const title = text(property(data, "title"), 120);
   if (title === undefined) return FALLBACK_MESSAGE;
@@ -54,9 +60,6 @@ export function readPushMessage(data: unknown): PushMessage {
     body: text(property(data, "body"), 500) ?? "",
     tag: text(property(data, "tag"), 64) ?? FALLBACK_MESSAGE.tag,
     // Only same-app paths: a push must not open another site.
-    url:
-      url !== undefined && url.startsWith("/") && !url.startsWith("//")
-        ? url
-        : FALLBACK_MESSAGE.url,
+    url: url !== undefined && isAppPath(url) ? url : FALLBACK_MESSAGE.url,
   };
 }

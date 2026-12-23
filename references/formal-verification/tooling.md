@@ -71,7 +71,7 @@ bun <skill>/scripts/formal-verification/verify-models.ts --help
 bun <skill>/scripts/formal-verification/weakening-scan.ts --help
 ```
 
-Both need only Bun, and the second needs git. Add them to `package.json`
+The first needs Quint in the project and Java 17, the second needs git. Add them to `package.json`
 so that people and the build use the same commands:
 
 ```json
@@ -120,7 +120,7 @@ the files the checker wrote (Oxfmt 0.84.0).
 | A control is PASS | The rule under test is not what protects the statement | Rethink the rule or the statement |
 | A scripted run fails at random | The run uses steps that pick arguments with `nondet` | Name the arguments in the run |
 | A law fails only sometimes | A real counterexample that is rare | Replay it with the printed seed and path |
-| A seeded fault is not caught | The generator or the sequences are too weak | See [generators.md](generators.md) |
+| A seeded fault is not caught | The generator or the sequences are too weak | See [generators.md](generators.md); for sequences [stateful-and-races.md](stateful-and-races.md) |
 | A property test passes instantly whatever the code | `fc.assert` is not awaited | Add `await` |
 
 ## Other tools

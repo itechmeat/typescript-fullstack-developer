@@ -177,9 +177,9 @@ this method has.
 Two faster tools for the time of writing. Neither replaces the checker.
 
 ```bash
-quint typecheck model.qnt
-quint run --main model --invariant atMostOneHolder --max-samples 1000 model.qnt
-quint test --main model model.qnt
+bunx --bun quint typecheck model.qnt
+bunx --bun quint run --main model --invariant atMostOneHolder --max-samples 1000 model.qnt
+bunx --bun quint test --main model model.qnt
 ```
 
 - `quint run` executes random traces. It finds shallow violations in

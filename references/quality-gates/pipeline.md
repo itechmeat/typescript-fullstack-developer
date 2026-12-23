@@ -96,7 +96,7 @@ everything that is wrong.
 - When the standard tier outgrows its budget, make it faster or move the
   slow part to the full tier. Do not let it become something people skip.
 - Selecting tests by the files a change touches is an optimisation of the
-  fast tier only. The full tier runs everything.
+  tiers before the full one. The full tier runs everything.
 
 ## What runs where
 

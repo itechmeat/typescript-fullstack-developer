@@ -96,7 +96,7 @@ change to production, because it is one.
    second CREATE TABLE never happened); Postgres drivers refuse the chunk
    ("cannot insert multiple commands into a prepared statement", PGlite).
    Generated files are correct; hand-written SQL is where this happens.
-6. **A generated file may be edited until it is merged**: add the marker,
+6. **A generated file may be edited until it is merged or applied to a shared database**: add the marker,
    replace a rebuild by a shorter statement of the same effect. The snapshot describes the schema,
    not the data, and stays as it is.
 

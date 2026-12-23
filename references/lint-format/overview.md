@@ -8,7 +8,7 @@ applies, what always holds, and which other file of the folder to read.
 | Read | When |
 | --- | --- |
 | [setup.md](setup.md) | Installing, configuration files, the `package.json` scripts, the default for an application and for a library, monorepos and nested configuration |
-| [linter-config.md](linter-config.md) | Categories and severities, plugins, rule options, overrides per file kind, ignore patterns, `extends` |
+| [linter-config.md](linter-config.md) | Categories and severities, plugins, rule options, overrides per file kind, ignore patterns |
 | [type-aware.md](type-aware.md) | Rules that need types, the backend, what TypeScript 7 requires, type errors in the lint run, speed of the type-aware run |
 | [fixes-and-reports.md](fixes-and-reports.md) | Automatic fixes and which are unsafe, unused directives, denying warnings, output formats for a build, exit codes |
 | [formatter.md](formatter.md) | Oxfmt options and defaults, ignore files, check and write mode, import and `package.json` sorting, other languages, editor integration |

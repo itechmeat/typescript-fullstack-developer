@@ -85,7 +85,7 @@ const LINE_RULES: readonly LineRule[] = [
   {
     rule: "focused",
     severity: "error",
-    pattern: /\b(test|it|describe|suite|bench)\.only\b|\b(fit|fdescribe)\(/,
+    pattern: /\b(test|it|describe|suite|bench)\.only\b|^\s*(fit|fdescribe)\(\s*["'`]/,
   },
   {
     rule: "done-callback",

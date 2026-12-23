@@ -126,6 +126,11 @@ const LINES = [
     good: GOOD_AUTH,
   },
   {
+    rule: "sign-up-verification-unread",
+    bad: GOOD_AUTH.replace(/requireEmailVerification: true/, "requireEmailVerification: verify"),
+    good: GOOD_AUTH,
+  },
+  {
     rule: "secret-in-code",
     bad: 'o = { clientSecret: "0123456789abcdef" };',
     good: "o = { clientSecret: config.clientSecret };",

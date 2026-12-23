@@ -12,6 +12,7 @@
  */
 import { afterEach, expect, test } from "bun:test";
 
+import { realtimeRoutes } from "./realtime-routes.ts";
 import { startServer } from "./server.ts";
 
 const config = {
@@ -99,4 +100,15 @@ test("stopping ends open streams, so the drain finishes in time", async () => {
   const started = performance.now();
   await stop(5000);
   expect(performance.now() - started).toBeLessThan(2500);
+});
+
+test("a failing stream sends a code, never the text of the error", async () => {
+  const shutdown = new AbortController().signal;
+  Object.defineProperty(shutdown, "aborted", {
+    get() {
+      throw new Error("password of the database");
+    },
+  });
+  const res = await realtimeRoutes({ shutdown }).request("/clock");
+  expect(await res.text()).toBe('event: error\ndata: {"code":"stream_failed"}\n\n');
 });

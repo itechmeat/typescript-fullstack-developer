@@ -45,7 +45,7 @@ and `Cross-Origin-Resource-Policy: same-origin`, `Origin-Agent-Cluster`,
 3. The headers reach 404 and 500 responses too (checked).
 4. `Cross-Origin-Resource-Policy: same-origin` blocks another origin from
    embedding a response (an image, a file). A route that serves
-   embeddable bytes sets its own value.
+   embeddable bytes needs its own `secureHeaders()` with another value.
 
 ## CORS
 
@@ -54,13 +54,16 @@ and `Cross-Origin-Resource-Policy: same-origin`, `Origin-Agent-Cluster`,
 401).
 
 ```ts
-app.use("/api/*", cors({
-  origin: config.CORS_ORIGINS,            // a list, never "*" with credentials
-  credentials: true,
-  allowHeaders: ["Content-Type", "Authorization"],
-  exposeHeaders: ["Location", "X-Request-Id"],
-  maxAge: 600,
-}));
+app.use(
+  "/api/*",
+  cors({
+    origin: config.CORS_ORIGINS, // a list, never "*" with credentials
+    credentials: true,
+    allowHeaders: ["Content-Type", "Authorization"],
+    exposeHeaders: ["Location", "X-Request-Id"],
+    maxAge: 600,
+  }),
+);
 ```
 
 1. **The default origin is `*`.** With `credentials: true` and no `origin`
@@ -72,8 +75,8 @@ app.use("/api/*", cors({
    is missing, so the browser hides the response (checked). Authorization
    is the job of auth, not of CORS.
 3. A function origin must return the origin only after an exact match; a
-   suffix test such as `endsWith(".example.com")` also accepts
-   `evil-example.com` unless the dot is part of it.
+   suffix test such as `endsWith("example.com")` also accepts
+   `evil-example.com`.
 4. The default `allowMethods` is `GET, HEAD, PUT, POST, DELETE, PATCH,
    QUERY`; the default `allowHeaders` is empty, so a request with
    `Authorization` fails its preflight until the header is listed.

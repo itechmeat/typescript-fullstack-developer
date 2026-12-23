@@ -51,6 +51,7 @@ A function as `ref` runs with the node when it is attached. Since React
 ```tsx
 <div
   ref={(node) => {
+    if (node === null) return;
     const observer = new ResizeObserver(() => measure(node));
     observer.observe(node);
     return () => observer.disconnect();

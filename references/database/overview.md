@@ -31,7 +31,7 @@ on PGlite.
 | [queries.md](queries.md) | The builder against raw SQL, joins and relations, N+1, pages by key, upserts, batches, errors |
 | [transactions.md](transactions.md) | Transactions per driver, isolation, BEGIN IMMEDIATE, lost updates, retries |
 | [migrations.md](migrations.md) | generate, review, the migrator, running at deploy, going back, seeds in the order |
-| [zero-downtime.md](zero-downtime.md) | A rename in production, expand and contract, backfills, Postgres locks, irreversible steps |
+| [zero-downtime.md](zero-downtime.md) | A rename in production, expand and contract, backfills, Postgres locks |
 | [sqlite.md](sqlite.md) | SQLite in production: pragmas, WAL, one writer, backups, limits, libSQL, when to move |
 | [postgres.md](postgres.md) | Postgres facts that decide designs: DDL in transactions, pools, types, errors, PGlite |
 | [repositories.md](repositories.md) | The port and the adapter, mapping, refusals, the law of a repository |

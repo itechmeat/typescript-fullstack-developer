@@ -52,7 +52,7 @@ and Firefox 162 on 2026-12-21; support is from web-features 3.51.0.
 .auto-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--auto-grid-min, 16rem)), 1fr));
-  gap: var(--space-m);
+  gap: var(--auto-grid-gap, var(--space-m));
 }
 ```
 

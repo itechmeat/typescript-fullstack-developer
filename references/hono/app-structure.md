@@ -46,8 +46,12 @@ routes:
 ```ts
 export function noteRoutes(store: NoteStore, requireUser: MiddlewareHandler<AuthEnv>) {
   return new Hono()
-    .get("/", validate("query", NoteListQuery), async (c) => c.json({ notes: await store.list(c.req.valid("query")) }, 200))
-    .post("/", requireUser, validate("json", NewNote), async (c) => c.json(await store.create(c.req.valid("json")), 201));
+    .get("/", validate("query", NoteListQuery), async (c) =>
+      c.json({ notes: await store.list(c.req.valid("query")) }, 200),
+    )
+    .post("/", requireUser, validate("json", NewNote), async (c) =>
+      c.json(await store.create(c.req.valid("json")), 201),
+    );
 }
 ```
 

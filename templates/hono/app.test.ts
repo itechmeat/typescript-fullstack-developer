@@ -179,6 +179,20 @@ describe("configuration", () => {
     }
   });
 
+  test("an empty value means the default, never 0", () => {
+    const parsed = readConfig({
+      CORS_ORIGINS: "https://app.example",
+      JWT_SECRET: "x".repeat(32),
+      JWT_ISSUER: "i",
+      JWT_AUDIENCE: "a",
+      PORT: "",
+      BODY_LIMIT: " ",
+    });
+    expect(parsed.PORT).toBe(3000);
+    expect(parsed.BODY_LIMIT).toBe(1024 * 1024);
+    expect(() => readConfig({ PORT: "0x10" })).toThrow("PORT");
+  });
+
   test("defaults fill what is optional", () => {
     const parsed = readConfig({
       CORS_ORIGINS: "https://a.example, https://b.example",
