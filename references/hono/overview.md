@@ -127,3 +127,6 @@ Asset: `assets/hono/audit-rules.json` is the rule list that
    Hono 5.0; their API may change in a minor release.
 3. The audit script reads text with patterns. It finds likely breaks, not
    all of them, and a finding is a question to answer, not a verdict.
+4. A server for agents (Model Context Protocol) is not covered. Read
+   <https://modelcontextprotocol.io> and the README of `@hono/mcp` for the
+   installed version. The rules for routes, sign-in and input hold there too.

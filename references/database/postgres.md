@@ -16,6 +16,7 @@ PgBouncer, `int8`) is the topic `bun`. Locks taken by ALTER TABLE are in
 - Timeouts
 - Types
 - Errors
+- Backups and restore
 - Read replicas
 
 ## Driver and pool
@@ -108,6 +109,40 @@ text, and PGlite does not show it (run on both). Declare the column with
    ([transactions.md](transactions.md)).
 3. The message of `DrizzleQueryError` in 0.45.4 lists the parameters of
    the statement ([security.md](security.md)).
+
+## Backups and restore
+
+Run with `pg_dump` 19.0 against PostgreSQL 19.0, except where a line says otherwise.
+
+1. **The backup of the provider is the first one**, with recovery to a point in time:
+   a dump of last night loses the day. Know how many days it keeps, and who may
+   delete it (documentation, not run).
+2. **A dump of your own, elsewhere**, survives the loss of that account. It is
+   consistent while the application runs. `pg_dump` must not be older than the server:
+   17 refused a server 19.
+3. **Never write over the last good dump.** `pg_dump -f shop.dump` empties the file
+   before it connects: with the database down, the old backup had 0 bytes. A new name
+   each time, renamed only after success, and several kept:
+
+   ```bash
+   new="shop-$(date +%Y%m%dT%H%M%S).dump"
+   pg_dump -Fc -f "$new.part" "$DATABASE_URL" && mv "$new.part" "$new"
+   ```
+
+   In a pipe (`pg_dump ... | gzip > file`) a failed dump exited 0 without
+   `set -o pipefail`, and the nightly job stays green for months.
+4. **Roles are not in it.** Keep `pg_dumpall --globals-only` beside it and create the
+   roles first. `--no-owner --no-privileges` leaves out owners and grants only: with a
+   row level security policy `TO app`, that restore too failed at `role "app" does not
+   exist`.
+5. **Restore into a new, empty database**:
+   `pg_restore --single-transaction -d <new> <file>`. It stops at the first error and
+   leaves nothing half done; without that flag it goes on after errors. Point the application to the new
+   database only when it was checked; the damaged one stays until then.
+6. **A backup is proved by restoring it**, on a schedule: restore, count the rows of a
+   few tables, look at the newest row. `pg_restore --list` proves nothing: it accepted
+   a file that was cut off, and only the restore failed.
+7. It holds everything the database holds: [security.md](security.md).
 
 ## Read replicas
 

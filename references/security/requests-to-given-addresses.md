@@ -66,10 +66,9 @@ try the next address only when a second delivery does no harm.
    at every delivery: the name may point elsewhere by then.
 2. Deliver from a job with a limit of attempts, not inside the request of the
    user (`references/architecture/async-work.md`).
-3. Sign the body with a secret per receiver. For one that arrives, compute the
-   signature over the raw bytes and compare with `timingSafeEqual` from
-   `node:crypto`. It throws when the lengths differ: compare the lengths first
-   and answer 401.
+3. Sign the body with a secret per receiver: `signWebhook` in
+   `templates/security/webhook.ts`. A webhook that arrives is another subject:
+   [webhooks.md](webhooks.md).
 
 ## What the code cannot do
 

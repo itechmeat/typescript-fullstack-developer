@@ -125,6 +125,15 @@ engine as production, its queue, its own services.
 - Run journeys against a local, isolated environment with no dependence
   on outside networks.
 
+In Playwright (each line was run on 1.66.1):
+
+- `await expect(locator).toBeVisible()` waits. `expect(await
+  locator.isVisible()).toBe(true)` looks once and fails on the slower machine.
+- Find by role and name. Two matches refuse the click ("strict mode violation"):
+  make the name exact instead of adding `.first()`.
+- `trace: "retain-on-failure"` keeps the recording of a failed run. Read it before
+  changing the test. Leave `retries` at 0.
+
 ## A map of features
 
 For anything larger than a small service, keep next to the journeys a

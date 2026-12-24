@@ -198,7 +198,9 @@ function unstaged(root: string, files: readonly string[]): string[] {
 function tool(root: string, name: string): string {
   const path = join(root, "node_modules", ".bin", name);
   if (!existsSync(path))
-    throw new InputError(`${name} is not installed in ${root}/node_modules; run bun install`);
+    throw new InputError(
+      `${name} is not installed in ${root}/node_modules; install the dependencies first`,
+    );
   return path;
 }
 

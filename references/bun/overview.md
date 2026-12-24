@@ -25,6 +25,7 @@ fact before relying on it: `bun --version`, then `bun <command> --help`.
 | [types-and-modules.md](types-and-modules.md) | `bun check`, tsconfig and `@types/bun` for Bun, what the transpiler does, module resolution, import attributes |
 | [node-compat.md](node-compat.md) | Node.js modules and their gaps, Web APIs, migrating from Node, npm or Jest |
 | [packages.md](packages.md) | install, add, update, the lockfile, CI installs, linkers, workspaces, catalogs, overrides, patch, link |
+| [pnpm.md](pnpm.md) | The project has a `pnpm-lock.yaml` or names pnpm: which commands change, its settings, CI |
 | [registries-and-publishing.md](registries-and-publishing.md) | publish, private registries, `.npmrc`, the package cache |
 | [supply-chain.md](supply-chain.md) | Lifecycle scripts and trust, minimum release age, security scanner, `bun audit`, `bunx` and template risks |
 | [testing.md](testing.md) | `bun test`: discovery, configuration, isolation, parallel runs, retries, timeouts |
@@ -57,7 +58,8 @@ fact before relying on it: `bun --version`, then `bun <command> --help`.
    code that must also run on Node. See [utilities.md](utilities.md) and
    `scripts/bun/builtin-scan.ts`.
 3. **The lockfile is frozen everywhere except on a developer machine.**
-   CI, Docker and fresh worktrees run `bun ci`. Bun does not freeze the
+   CI, Docker and fresh worktrees run `bun ci`, or `pnpm install --frozen-lockfile` where
+   the project installs with pnpm ([pnpm.md](pnpm.md)). Bun does not freeze the
    lockfile when `CI` is set: a plain `bun install` in CI rewrites
    `bun.lock` and the build tests something nobody reviewed. See
    [packages.md](packages.md).

@@ -52,5 +52,18 @@
       "Names the check that covers the requirement of each deleted test, and uses scripts/methodology/mutation-sample.ts before and after as support, not as the justification",
       "Proposes the work in steps that each leave the suite green, and lists what remains uncovered"
     ]
+  },
+  {
+    "id": "tests-that-notice-nothing",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "An agent wrote 40 tests for our refund calculation and coverage is 98 percent. Is that enough to release? Make the mutation score 100 percent if it helps.",
+    "files": ["src/refund.ts", "src/refund.test.ts"],
+    "expected_behavior": [
+      "Says that coverage shows which lines ran, not which are checked",
+      "Runs scripts/methodology/mutation-sample.ts, or Stryker for this one module because a mistake there is expensive, and only over the file in question",
+      "Answers each survivor by name: unchecked behaviour, unneeded code, or no observable change",
+      "Refuses a goal of 100 percent and does not add one test per survivor; prefers a law",
+      "Names tests that can go because they notice nothing"
+    ]
   }
 ]

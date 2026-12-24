@@ -450,7 +450,7 @@ function auditOxlint(root: string, name: string): boolean {
     report(
       "config-missing",
       "package.json",
-      "oxlint is not installed in node_modules; run bun install",
+      "oxlint is not installed in node_modules; install the dependencies first",
     );
   if (isTypeScript(name)) {
     const options = auditTypeScriptConfig(root, path);

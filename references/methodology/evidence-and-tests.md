@@ -156,7 +156,8 @@ lands in a helper the test itself uses as its oracle tells nothing.
 
 A sample of about ten edits separates checks that test behaviour from
 checks that only run the code. A full mutation run with a dedicated tool
-is for the few modules where a defect is expensive.
+is for the few modules where a defect is expensive:
+[mutation-testing.md](mutation-testing.md).
 
 ## Mocks and fakes
 

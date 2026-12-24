@@ -4,6 +4,9 @@
  *
  *   A1  audit-project: a rule reports the violation however a real project
  *       writes it, and is silent on the correct look-alike.
+ *   A3  audit-project: a project of another package manager is judged by its use
+ *       of Bun alone; with pnpm, an install by Bun and a root script that calls
+ *       itself through every package are errors wherever they stand.
  *   A2  audit-project: a file that cannot be parsed exits 2, one that is not
  *       judged is named as not read, and a byte order mark is no fault.
  *   B1  builtin-scan: imports and dependencies are found by the package that
@@ -249,8 +252,114 @@ describe("audit-project", () => {
     expect(only({ "package.json": json({ scripts: { a: "tsx a.ts" } }) }).code).toBe(2);
     const both = only({ "package.json": json({ ...pnpm, scripts: { start: "bun a.ts" } }) });
     expect(both.out).not.toMatch(/BUN00[13]/);
-    expect(both.out).toContain("not read: the lockfile (packageManager names pnpm)");
-    expect(only(pkg({ start: "bun a.ts" })).out).toContain("BUN003");
+    expect(both.out).toContain("not read: the lockfile (pnpm installs this project)");
+    const noAge = { "bunfig.toml": '[install]\nauto = "disable"\n' };
+    const unnamed = only({ ...pkg({ start: "bun a.ts" }), ...noAge });
+    expect(audit(noAge).out).toMatch(/BUN031[^]*BUN034/);
+    expect(unnamed.out).not.toMatch(/BUN00[13]|BUN03[14]/);
+    expect(only({ ...pkg({ start: "bun a.ts" }), "bun.lock": "{}" }).out).toContain("BUN003");
+  });
+  const PNPM: Files = { "pnpm-lock.yaml": "", "pnpm-workspace.yaml": "packages: [a]\n" };
+  const ofPnpm = (files: Files, more: Files = PNPM) =>
+    run("audit-project.ts", { ...pkg({ start: "bun a.ts" }), ...more, ...files }, NONE).out;
+  test.concurrent.each([
+    ["install", true],
+    ["i", true],
+    ["ci", true],
+    ["add zod", true],
+    ["remove zod", true],
+    ["uninstall zod", true],
+    ["up zod", true],
+    ["patch zod", true],
+    ["install -g x", false],
+    ["install --help", false],
+    ["add zod --dry-run", false],
+    ["audit", false],
+    ["test", false],
+    ["run add", false],
+  ] as const)("A3 bun %s in a project of pnpm is an install: %p", (call, isInstall) => {
+    const command = `echo a && bun ${call}`;
+    for (const files of [
+      pkg({ setup: command }),
+      step(command),
+      { Dockerfile: `FROM oven/bun:1.5.0\nRUN ${command}\nUSER bun\n` },
+    ]) {
+      const out = ofPnpm(files);
+      expect(out.includes("BUN005")).toBe(isInstall);
+      expect(out).not.toMatch(/BUN040|BUN052/);
+      expect(ofPnpm(files, { "bun.lock": "{}" })).not.toContain("BUN005");
+    }
+  });
+  test("A3 the packages and catalogs of pnpm come from its own file", () => {
+    const child = (scripts: Record<string, string>) => json({ name: "a", scripts });
+    const yaml = "packages: ['p/*', '!p/old']\ncatalog:\n  '@types/bun': latest\n";
+    const files = { "pnpm-workspace.yaml": yaml, "p/old/package.json": child({ x: "bun ci" }) };
+    const bad = child({ x: "bun ci", start: "bun --hot a.ts" });
+    const out = ofPnpm({ "p/a/package.json": bad }, { ...PNPM, ...files });
+    expect(out).toMatch(/BUN005 p\/a\/package\.json/);
+    expect(out).toContain("BUN012 p/a/package.json");
+    expect(out).not.toContain("p/old");
+    const types = pkg({ a: "bun a.ts" }, { devDependencies: { "@types/bun": "catalog:" } });
+    expect(ofPnpm(types, { ...PNPM, ...files })).toContain("BUN011");
+    const only = { "package.json": json({ name: "r" }), "p/a/package.json": bad };
+    expect(run("audit-project.ts", { ...PNPM, ...files, ...only }, NONE).code).toBe(1);
+    const broken = { ...PNPM, "pnpm-workspace.yaml": "packages: [a", ...pkg({ a: "bun a.ts" }) };
+    expect(run("audit-project.ts", broken, NONE).code).toBe(2);
+  });
+  test("A3 two managers beside each other are named, a choice in a list is read", () => {
+    const bun = pkg({ a: "bun a.ts" });
+    const locks = { "pnpm-lock.yaml": "", "package-lock.json": "{}" };
+    const two = run("audit-project.ts", { ...bun, ...locks }, NONE).out;
+    expect(two).toContain("BUN003 package-lock.json");
+    expect(two).not.toContain("BUN003 pnpm-lock.yaml");
+    const named = pkg({ a: "bun a.ts" }, { packageManager: "pnpm@12.30.1" });
+    const both = run("audit-project.ts", { ...named, ...PNPM, "bun.lock": "{}" }, NONE).out;
+    expect(both).toContain("BUN003 bun.lock");
+    const listed = (...names: string[]) =>
+      run(
+        "audit-project.ts",
+        pkg(
+          { a: "bun ci" },
+          { devEngines: { packageManager: names.map((name) => ({ name, version: "1" })) } },
+        ),
+        NONE,
+      ).out;
+    expect(listed("pnpm")).toContain("BUN005");
+    expect(listed("pnpm", "npm")).not.toContain("BUN005");
+  });
+  test.each([
+    ["RUN bun ci", 1],
+    ['CMD ["bun", "a.js"]', 0],
+    ["RUN npm ci", 2],
+    ["RUN git grep bun install", 2],
+  ] as const)("A3 `%s` on the image of another runtime: exit %p", (line, code) => {
+    const files = { "package.json": json({ name: "r" }), Dockerfile: `FROM node:26\n${line}\n` };
+    expect(run("audit-project.ts", { ...PNPM, ...files }, NONE).code).toBe(code);
+  });
+  test.concurrent.each([
+    ["bun run --filter '*' test", true],
+    ["bun run --filter=* test", true],
+    ["bun run -F '*' test", true],
+    ["bun run -F'*' test", true],
+    ["bun --filter '*' test", true],
+    ["bun run --filter root test", true],
+    ["bun run --filter . test", true],
+    ["bun run --filter '!a' test", true],
+    ["bun run --filter '*' --filter '!root' test", false],
+    ["bun run --filter '!root' test", false],
+    ["bun x --filter '*' test", false],
+    ["bun run lint && bun run --filter '*' test", true],
+    ["bun run --filter './packages/*' test", false],
+    ["bun run --filter '*' unit", false],
+    ["bun run --workspaces test", false],
+    ["pnpm -r run test", false],
+  ] as const)("A3 the root script `%s` calls itself: %p", (test_, loops) => {
+    const root = { name: "root" };
+    expect(ofPnpm(pkg({ test: test_ }, root)).includes("BUN006")).toBe(loops);
+    const alone = { "pnpm-lock.yaml": "" };
+    expect(ofPnpm(pkg({ test: test_ }, root), alone).includes("BUN006")).toBe(loops);
+    expect(ofPnpm(pkg({ test: test_ }, { ...root, workspaces: ["a"] }))).not.toContain("BUN006");
+    expect(ofPnpm(pkg({ test: test_ }, root), { "bun.lock": "{}" })).not.toContain("BUN006");
   });
   test("A2 broken, unread and marked files", () => {
     const broken = audit(step("[a\n  b: :"));

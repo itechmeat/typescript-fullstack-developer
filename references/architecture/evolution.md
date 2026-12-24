@@ -104,7 +104,7 @@ Code without a user is read, updated and copied like the rest. Delete it in a
 change of its own.
 
 1. **Prove that it has no caller.** `bunx knip` lists files, exports and
-   dependencies that nothing reaches ([fitness-checks.md](fitness-checks.md)). It
+   dependencies that nothing reaches ([clean-up.md](clean-up.md)). It
    does not see a route that a client calls, a job that is stored, a name built
    from strings. For those ask the logs, over a period longer than the rarest use:
    a month end, a year end.

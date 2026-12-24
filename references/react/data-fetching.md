@@ -158,3 +158,8 @@ even that. Use `"static"` only for data fixed for the life of the page.
    the stream updates a resource that queries also read.
 3. A one-off fire-and-forget call with no result shown (an analytics
    beacon): call it in the event handler.
+
+When the page must search and join a large set of records without a request, or
+change it at once and send later, TanStack DB is the layer to look at, beside
+TanStack Query. It is a release candidate (1.0.0-rc.1.10; read, not
+run), so it is no default.

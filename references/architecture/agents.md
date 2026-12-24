@@ -34,7 +34,7 @@ fails, and a place where the right thing is easy to find.
 | A second way | A second HTTP client, another state library, a new folder kind | Closed `external` lists, `no-restricted-imports`, a record for each solved problem |
 | The widened rule | The check failed, so `architecture.json` got a line | Rules have an owner who approves; the diff of that file is read first |
 | Code for later | An interface with one implementation, options nobody passes | Question in the review: who calls this today? |
-| Both ways alive | `subjects-v2.ts` beside `subjects.ts` | A replacement removes the old one in the same series |
+| Both ways alive | `subjects-v2.ts` beside `subjects.ts` | A replacement removes the old one in the same series; the list for your own diff is in [clean-up.md](clean-up.md) |
 | The rule on the wrong side | A permission or a price computed in the front end | The contract sends outcomes; the domain is in no shared package |
 | Silent repair | A fallback value where data is missing | Refusals are types; parse at the border |
 

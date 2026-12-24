@@ -4,7 +4,7 @@ description: 'Working order and traps for full-stack TypeScript (tfd). Use when 
 license: MIT
 compatibility: Scripts need Bun and git. Model checking needs Quint (npm) and Java 17 or newer.
 metadata:
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # TypeScript full-stack developer (tfd)

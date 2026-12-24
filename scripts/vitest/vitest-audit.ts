@@ -415,7 +415,7 @@ function audit(root: string, rules: Rules): Audit {
   const vitestNumbers = numbersOf(vitestVersion);
   const major = vitestNumbers?.[0] ?? 5;
   if (vitestNumbers === undefined)
-    unchecked.push(`the version of vitest ("${vitestVersion}"): run bun install first`);
+    unchecked.push(`the version of vitest ("${vitestVersion}"): install the dependencies first`);
   if (major < 5) {
     add(
       "vitest-old-major",
@@ -440,7 +440,9 @@ function audit(root: string, rules: Rules): Audit {
         `${name} ${version} next to vitest ${vitestVersion}: install the same version of every vitest package`,
       );
     } else
-      unchecked.push(`${name} ${version} against vitest ${vitestVersion}: run bun install first`);
+      unchecked.push(
+        `${name} ${version} against vitest ${vitestVersion}: install the dependencies first`,
+      );
   }
   const [viteMajor = 0, viteMinor = 0] = numbersOf(versionOf("vite")) ?? [];
   if (major >= 5 && !has("vite")) {

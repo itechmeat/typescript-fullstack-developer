@@ -177,6 +177,26 @@ when many services need the same stream. Until then it is a second store that
 can disagree with the first, and it brings the outbox problem with it: the
 message and the row are again in two systems.
 
+Two steps come before it:
+
+1. **The own table lacks features** (priorities, schedules, limits per queue) and the
+   database is Postgres: `pg-boss` keeps the jobs in the same database. **The same
+   database is not the same transaction**: after a rollback the job of a plain
+   `boss.send` was still there. Hand it the transaction (run with 12.43.0, Bun 1.5.0 and
+   PostgreSQL 19):
+
+   ```ts
+   await sql.begin(async (tx) => {
+     await tx`insert into orders ${tx(order)}`;
+     await boss.send("order-mail", { orderId: order.id }, { db: fromBunSql(tx) });
+   });
+   ```
+2. **One process has many steps over days** (charge, ship, remind after a week) and
+   must go on at the step where it stopped: durable execution. DBOS is a library that
+   keeps the steps in Postgres; Temporal is a server of its own, and its SDK supports
+   Node.js, not Bun (both read, not run). For two or three steps a state column and a
+   job per step are enough.
+
 ## Mistakes
 
 | Mistake | What happens | Instead |

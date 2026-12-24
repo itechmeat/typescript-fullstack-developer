@@ -16,10 +16,16 @@
  * config key Bun ignores, a server started in development mode). Warnings
  * are defaults this topic recommends.
  *
- * A project that names npm, pnpm or yarn in packageManager, or has only their
- * lockfile, and shows no use of Bun is an input error: there is nothing to
- * judge. When it names one of them and also uses Bun, its lockfiles are not
- * judged.
+ * A project that names npm, pnpm or yarn in packageManager or
+ * devEngines.packageManager, or has only their lockfiles, and shows no use of
+ * Bun is an input error: there is nothing to judge. When it is one of theirs and
+ * also uses Bun, its lockfile is not read and the install settings of bunfig.toml
+ * are not judged; a lockfile of a second manager beside it is an error (BUN003).
+ * In a project of pnpm the packages and catalogs come from pnpm-workspace.yaml, and
+ * two more things are errors: an install by Bun in a script, a workflow or an image
+ * (BUN005), and a root script that calls itself through `bun run --filter '*'` or
+ * another filter that takes in the root (BUN006), which never ends. A call that
+ * leads back through another script is not followed.
  *
  * Limits: other CI systems are named as "not read". A Dockerfile is judged by
  * its last stage and the stages under it. An install behind a package script
@@ -78,7 +84,27 @@ type Scripts = Readonly<Record<string, string>>;
 class InputError extends Error {}
 
 const REF = "references/bun/";
-const OTHER_LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"];
+/** The subcommands of Bun that write node_modules. */
+const INSTALLS = new Set([
+  "install",
+  "i",
+  "ci",
+  "add",
+  "a",
+  "remove",
+  "rm",
+  "uninstall",
+  "update",
+  "up",
+  "patch",
+]);
+/** Each lockfile of another manager with its owner. pnpm is first: it has checks of its own. */
+const OWNERS: ReadonlyMap<string, string> = new Map([
+  ["pnpm-lock.yaml", "pnpm"],
+  ["package-lock.json", "npm"],
+  ["npm-shrinkwrap.json", "npm"],
+  ["yarn.lock", "yarn"],
+]);
 /** Bun commands that parse their own flags, so a flag after their argument is fine. */
 const BUN_SUBCOMMANDS = new Set([
   "build",
@@ -89,7 +115,9 @@ const BUN_SUBCOMMANDS = new Set([
   "a",
   "remove",
   "rm",
+  "uninstall",
   "update",
+  "up",
   "x",
   "pm",
   "check",
@@ -241,7 +269,7 @@ interface BunCall {
 
 /** The call of Bun in a command, if there is one. */
 function bunCall(words: readonly string[]): BunCall | undefined {
-  if (/^(echo|printf)$/.test(words[0] ?? "")) return undefined;
+  if (/^(echo|printf|git|grep|rg)$/.test(words[0] ?? "")) return undefined;
   const at = words.findIndex((word) => /^([~./$].*\/)?bunx?$/.test(word));
   if (at === -1) return undefined;
   const flags: string[] = [];
@@ -351,10 +379,97 @@ class Audit {
   }
 }
 
-/** The package manager other than Bun that the manifest names, "" for none. */
-const otherManager = ({ packageManager }: Record<string, unknown>): string =>
-  /^(?:npm|pnpm|yarn)(?=@|$)/.exec(typeof packageManager === "string" ? packageManager : "")?.[0] ??
-  "";
+/** The package manager that the manifest names, "" for none or for a choice of several. */
+function namedManager({ packageManager, devEngines }: Record<string, unknown>): string {
+  if (typeof packageManager === "string") return /^\w+/.exec(packageManager)?.[0] ?? "";
+  const engine = isRecord(devEngines) ? devEngines.packageManager : undefined;
+  const names = (Array.isArray(engine) ? engine : [engine]).flatMap((item: unknown) =>
+    isRecord(item) && typeof item.name === "string" ? [item.name] : [],
+  );
+  return new Set(names).size === 1 ? (names[0] ?? "") : "";
+}
+
+/** The package manager other than Bun that installs the project, "" for none. */
+function otherManager(root: string, manifest: Record<string, unknown>): string {
+  const has = (name: string): boolean => existsSync(join(root, name));
+  const named = namedManager(manifest);
+  if (named !== "") return /^(?:npm|pnpm|yarn)$/.test(named) ? named : "";
+  if (has("bun.lock") || has("bun.lockb")) return "";
+  return [...OWNERS].find(([name]) => has(name))?.[1] ?? "";
+}
+
+/** An install elsewhere, or none at all. */
+const WRITES_NOTHING_HERE = /^(-g|--global|-h|--help|--dry-run)$/;
+
+/** The subcommand of a command that installs with Bun into the project, "" for none. */
+function installByBun(words: readonly string[]): string {
+  const call = bunCall(words);
+  if (call?.kind !== "builtin" || !INSTALLS.has(call.name)) return "";
+  const options = [...call.flags, ...call.args];
+  return options.some((word) => WRITES_NOTHING_HERE.test(word)) ? "" : call.name;
+}
+
+function addInstallByBun(audit: Audit, place: string, name: string): void {
+  audit.add(
+    "BUN005",
+    "error",
+    place,
+    `bun ${name} in a project that pnpm installs: pnpm-lock.yaml is not kept; use pnpm`,
+    "pnpm.md",
+  );
+}
+
+/** The script that a call of Bun runs in filtered packages, and the filters. */
+function filteredRun(words: readonly string[]): { name: string; filters: string[] } {
+  const filters: string[] = [];
+  let index = words.findIndex((word) => /^([~./$].*\/)?bun$/.test(word)) + 1;
+  if (index === 0) return { name: "", filters };
+  for (; index < words.length; index++) {
+    const word = words[index] ?? "";
+    const joined = /^(?:--filter=|-F=?)(.+)$/.exec(word)?.[1];
+    if (joined !== undefined) filters.push(joined);
+    else if (word === "--filter" || word === "-F") filters.push(words[++index] ?? "");
+    else if (VALUE_FLAGS.has(word)) index++;
+    else if (!word.startsWith("-") && word !== "run") return { name: word, filters };
+  }
+  return { name: "", filters };
+}
+
+/**
+ * Whether Bun takes the root for one of the filtered packages. Run on Bun 1.5.0 without
+ * `workspaces` in package.json: a filter is a name or a path, the root is reached by its
+ * name or by ".", and one filter with "!" that fits takes it out.
+ */
+function takesInRoot(filters: readonly string[], name: unknown): boolean {
+  const fits = (filter: string): boolean =>
+    filter === "." ||
+    (typeof name === "string" && !filter.startsWith(".") && new Bun.Glob(filter).match(name));
+  const refused = filters.filter((filter) => filter.startsWith("!"));
+  const wanted = filters.filter((filter) => !filter.startsWith("!"));
+  if (filters.length === 0 || refused.some((filter) => fits(filter.slice(1)))) return false;
+  return wanted.length === 0 ? typeof name === "string" : wanted.some(fits);
+}
+
+/** What only a project of pnpm can get wrong in its scripts. */
+function checkScriptsOfPnpm(audit: Audit, { folder, manifest, scripts }: Package): void {
+  const file = join(folder, "package.json");
+  for (const [name, body] of Object.entries(scripts)) {
+    for (const { words } of commandsOf(body)) {
+      const install = installByBun(words);
+      if (install !== "") addInstallByBun(audit, `${file} (${name})`, install);
+      if (folder !== "" || manifest["workspaces"] !== undefined) continue;
+      const run = filteredRun(words);
+      if (run.name !== name || !takesInRoot(run.filters, manifest["name"])) continue;
+      audit.add(
+        "BUN006",
+        "error",
+        `${file} (${name})`,
+        `Bun counts the root as a package here, so the script starts itself without end; write "pnpm -r --fail-if-no-match run ${name}"`,
+        "pnpm.md",
+      );
+    }
+  }
+}
 
 /** Whether anything in the project says that Bun installs, runs or builds it. */
 function usesBun(audit: Audit, packages: readonly Package[]): boolean {
@@ -371,8 +486,14 @@ function usesBun(audit: Audit, packages: readonly Package[]): boolean {
       stepsOf(readYaml(path)).some((step) => step.setsUpBun || bun.test(step.run ?? "")),
     ) ||
     findFiles(audit.root, "", IMAGE_FILE).some((name) =>
-      stagesOf(instructionsOf(read(join(audit.root, name)))).some(({ image }) =>
-        BUN_IMAGE.test(image),
+      stagesOf(instructionsOf(read(join(audit.root, name)))).some(
+        ({ image, instructions }) =>
+          BUN_IMAGE.test(image) ||
+          instructions.some(
+            (item) =>
+              /^(?:RUN|CMD|ENTRYPOINT)$/.test(item.name) &&
+              commandsIn(item.text).some(({ words }) => bunCall(words) !== undefined),
+          ),
       ),
     )
   );
@@ -402,14 +523,19 @@ function checkLockfiles(audit: Audit, manifest: Record<string, unknown>): void {
   }
 }
 
-function checkForeignLockfiles(audit: Audit, folder: string): void {
-  for (const name of OTHER_LOCKFILES.map((file) => join(folder, file))) {
+/** The lockfiles that are not those of the manager; `manager` is "" for Bun. */
+function checkForeignLockfiles(audit: Audit, folder: string, manager: string): void {
+  const own = [...OWNERS].filter(([, owner]) => owner === manager).map(([name]) => name);
+  const hasOwn = own.some((name) => audit.exists(name));
+  const ofBun = manager !== "" && hasOwn ? ["bun.lock", "bun.lockb"] : [];
+  const others = [...OWNERS.keys(), ...ofBun].filter((name) => !own.includes(name));
+  for (const name of others.map((file) => join(folder, file))) {
     if (audit.exists(name)) {
       audit.add(
         "BUN003",
         "error",
         name,
-        "a second lockfile drifts from bun.lock; delete it after the migration",
+        "two lockfiles drift apart; keep the one of the manager that installs this project",
         "node-compat.md",
       );
     }
@@ -435,10 +561,24 @@ function readPackage(root: string, folder: string): Package {
   return { folder, manifest, scripts };
 }
 
-/** The root and every workspace it declares; an entry with `!` takes folders out. */
-function readPackages(root: string): Package[] {
-  const top = readPackage(root, "");
-  const { workspaces } = top.manifest;
+/** What pnpm-workspace.yaml says; empty when there is none. */
+function readPnpmSettings(root: string): Record<string, unknown> {
+  const path = join(root, "pnpm-workspace.yaml");
+  if (!existsSync(path)) return {};
+  const settings = parseWith(path, (text) => Bun.YAML.parse(text)) ?? {};
+  if (!isRecord(settings)) throw new InputError(`cannot parse ${path}: it holds no settings`);
+  return settings;
+}
+
+/**
+ * The root and every workspace it declares; an entry with `!` takes folders out.
+ * The third argument is package.json, or for pnpm the settings of its own file.
+ */
+function readPackages(
+  root: string,
+  top: Package,
+  { workspaces }: Record<string, unknown>,
+): Package[] {
   const patterns = asStrings(isRecord(workspaces) ? workspaces.packages : workspaces).map(
     (pattern) => pattern.replace(/^(!?)\.\//, "$1").replace(/\/$/, ""),
   );
@@ -481,19 +621,23 @@ function resolveCatalog(value: unknown, name: string, root: Record<string, unkno
   return value;
 }
 
-function checkTypesPackage(audit: Audit, packages: readonly Package[]): void {
+function checkTypesPackage(
+  audit: Audit,
+  packages: readonly Package[],
+  settings: Record<string, unknown>,
+): void {
   if (audit.exists("tsconfig.json") && !packages.some((item) => hasBunTypes(item.manifest))) {
     audit.add(
       "BUN010",
       "warn",
       "package.json",
-      "no @types/bun: add it with bun add -d @types/bun",
+      "no @types/bun: add it to the development dependencies",
       "types-and-modules.md",
     );
   }
   for (const { folder, manifest } of packages) {
     const written = dependenciesOf(manifest)["@types/bun"];
-    const version = resolveCatalog(written, "@types/bun", packages[0]?.manifest ?? {});
+    const version = resolveCatalog(written, "@types/bun", settings);
     if (typeof version === "string" && /^([a-z][\w-]*|\*|)$/i.test(version.trim())) {
       audit.add(
         "BUN011",
@@ -722,14 +866,16 @@ function checkTsconfig(audit: Audit, manifest: Record<string, unknown>): void {
   }
 }
 
-function checkRootBunfig(audit: Audit): void {
+function checkRootBunfig(audit: Audit, installsWithBun: boolean): void {
   const file = "bunfig.toml";
   if (!audit.exists(file)) {
     audit.add(
       "BUN030",
       "warn",
       file,
-      "no bunfig.toml: auto-install and the release-age gate keep their defaults; start from templates/bun/bunfig.toml",
+      installsWithBun
+        ? "no bunfig.toml: auto-install and the release-age gate keep their defaults; start from templates/bun/bunfig.toml"
+        : 'no bunfig.toml: auto-install keeps its default; write auto = "disable" under [install]',
       "runtime.md",
     );
     return;
@@ -745,6 +891,7 @@ function checkRootBunfig(audit: Audit): void {
       "runtime.md",
     );
   }
+  if (!installsWithBun) return;
   if (install.minimumReleaseAge === undefined) {
     audit.add(
       "BUN031",
@@ -923,7 +1070,7 @@ function pinsBun(audit: Audit, { inputs }: Step): boolean {
   );
 }
 
-function checkWorkflows(audit: Audit, frozen: boolean): void {
+function checkWorkflows(audit: Audit, frozen: boolean, isPnpm: boolean): void {
   const pinned = FULL_VERSION.test(versionIn(audit, "package.json"));
   for (const path of workflowFiles(audit.root)) {
     const file = relative(audit.root, path);
@@ -943,7 +1090,9 @@ function checkWorkflows(audit: Audit, frozen: boolean): void {
     };
     for (const step of stepsOf(readYaml(path))) {
       for (const { words, raw } of commandsOf(step.run ?? "")) {
-        if (frozen || !isUnfrozenInstall(words)) continue;
+        const install = isPnpm ? installByBun(words) : "";
+        if (install !== "") addInstallByBun(audit, place(raw, `bun ${install}`), install);
+        if (isPnpm || frozen || !isUnfrozenInstall(words)) continue;
         audit.add(
           "BUN040",
           "error",
@@ -1055,7 +1204,13 @@ function stagesOf(instructions: readonly Instruction[]): Stage[] {
 const IMAGE_FILE = /^(Dockerfile|Containerfile)|\.(Dockerfile|Containerfile)$/;
 const BUN_IMAGE = /^(?:[\w.-]+(?::\d+)?\/)*oven\/bun(?![\w./-])/;
 
-function checkDockerfile(audit: Audit, name: string, scripts: Scripts, frozen: boolean): void {
+function checkDockerfile(
+  audit: Audit,
+  name: string,
+  scripts: Scripts,
+  frozen: boolean,
+  isPnpm: boolean,
+): void {
   const stages = stagesOf(instructionsOf(read(join(audit.root, name))));
   for (const { image, line, instructions } of stages) {
     if (BUN_IMAGE.test(image) && !image.includes("@sha256:")) {
@@ -1071,7 +1226,13 @@ function checkDockerfile(audit: Audit, name: string, scripts: Scripts, frozen: b
       }
     }
     for (const instruction of instructions) {
-      if (instruction.name !== "RUN" || frozen) continue;
+      if (instruction.name !== "RUN") continue;
+      const installs = isPnpm
+        ? commandsIn(instruction.text).flatMap(({ words }) => installByBun(words) || [])
+        : [];
+      for (const install of installs)
+        addInstallByBun(audit, `${name}:${instruction.line}`, install);
+      if (isPnpm || frozen) continue;
       if (!commandsIn(instruction.text).some(({ words }) => isUnfrozenInstall(words))) continue;
       audit.add(
         "BUN052",
@@ -1132,11 +1293,16 @@ function checkDockerfile(audit: Audit, name: string, scripts: Scripts, frozen: b
   }
 }
 
-function checkDockerfiles(audit: Audit, packages: readonly Package[], frozen: boolean): void {
+function checkDockerfiles(
+  audit: Audit,
+  packages: readonly Package[],
+  frozen: boolean,
+  isPnpm: boolean,
+): void {
   for (const name of findFiles(audit.root, "", IMAGE_FILE)) {
     if (name.endsWith(".dockerignore")) continue;
     const owner = packages.find((item) => item.folder !== "" && item.folder === dirname(name));
-    checkDockerfile(audit, name, (owner ?? packages[0])?.scripts ?? {}, frozen);
+    checkDockerfile(audit, name, (owner ?? packages[0])?.scripts ?? {}, frozen, isPnpm);
   }
 }
 
@@ -1164,31 +1330,33 @@ function readBunfig(audit: Audit, file: string): Record<string, unknown> {
 
 function auditProject(root: string): Audit {
   if (!existsSync(join(root, "package.json"))) throw new InputError(`no package.json in ${root}`);
-  const packages = readPackages(root);
-  const manifest = packages[0]?.manifest ?? {};
+  const top = readPackage(root, "");
+  const { manifest } = top;
   const run = new Audit(root);
-  const manager = otherManager(manifest);
-  const locks = OTHER_LOCKFILES.filter((name) => run.exists(name));
-  if ((manager !== "" || locks.length > 0) && !usesBun(run, packages))
-    throw new InputError(
-      `nothing in ${root} uses Bun; ${manager === "" ? locks.join(", ") : `packageManager ${manager}`} installs it`,
-    );
+  const manager = otherManager(root, manifest);
+  const isPnpm = manager === "pnpm";
+  const ofPnpm = isPnpm ? readPnpmSettings(root) : {};
+  const settings = isPnpm ? { ...ofPnpm, workspaces: ofPnpm["packages"] } : manifest;
+  const packages = readPackages(root, top, settings);
+  if (manager !== "" && !usesBun(run, packages))
+    throw new InputError(`nothing in ${root} uses Bun; ${manager} installs it`);
   // A project may run on Bun and leave the install to the manager that it names.
   if (manager === "") checkLockfiles(run, manifest);
-  else run.unread.push(`the lockfile (packageManager names ${manager})`);
-  checkTypesPackage(run, packages);
+  else run.unread.push(`the lockfile (${manager} installs this project)`);
+  checkTypesPackage(run, packages, settings);
   for (const item of packages) {
-    if (manager === "") checkForeignLockfiles(run, item.folder);
+    checkForeignLockfiles(run, item.folder, manager);
     checkScripts(run, item);
+    if (isPnpm) checkScriptsOfPnpm(run, item);
     checkBunfigKeys(run, join(item.folder, "bunfig.toml"));
   }
   checkVersionPin(run);
   checkTsconfig(run, manifest);
-  checkRootBunfig(run);
+  checkRootBunfig(run, manager === "");
   const { install } = readBunfig(run, "bunfig.toml");
   const frozen = isRecord(install) && install.frozenLockfile === true;
-  checkWorkflows(run, frozen);
-  checkDockerfiles(run, packages, frozen);
+  checkWorkflows(run, frozen, isPnpm);
+  checkDockerfiles(run, packages, frozen, isPnpm);
   checkEnvFiles(run);
   return run;
 }

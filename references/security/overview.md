@@ -5,7 +5,7 @@ address from outside, stores files or secrets, shows text of other people as
 HTML, installs a skill, a plugin or an MCP server, or asks for a security
 review. It says which file owns what and which rules always hold.
 
-Checked on 2026-12-23 against Bun 1.5.0, Hono 5.0.5, Zod 4.6.7, React 19.3.1,
+Checked on 2026-12-24 against Bun 1.5.0, Hono 5.0.5, Zod 4.6.7, React 19.3.1,
 DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 
 ## Which file to read
@@ -14,6 +14,7 @@ DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 | --- | --- |
 | Install or judge a skill, a plugin, an MCP server or a setup command from the net | [skills-and-tools.md](skills-and-tools.md) |
 | The server asks an address that a user or a partner gave: webhook, preview, import | [requests-to-given-addresses.md](requests-to-given-addresses.md) |
+| Another service calls your API: signature, repeats, order | [webhooks.md](webhooks.md) |
 | Downloads, uploads, archives, file names from outside | [files.md](files.md) |
 | Input near a command, a regular expression, an object key, `eval` | [input-near-code.md](input-near-code.md) |
 | HTML, links, frames and messages in the page | [page.md](page.md) |
@@ -60,6 +61,7 @@ DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 | `scripts/security/capabilities.ts` | What a script can do, read from its code; used by the audit |
 | `assets/security/script-powers.json` | What each script of this skill can do |
 | `templates/security/safe-fetch.ts` and `templates/security/safe-fetch.test.ts` | A request to a given address, with its laws |
+| `templates/security/webhook.ts` and `templates/security/webhook.test.ts` | Receive and send signed webhooks, with the laws |
 | `templates/security/safe-path.ts` and `templates/security/safe-path.test.ts` | A path that stays under its folder, with its law |
 
 The templates run on Bun and need `fast-check` 5 for the tests.

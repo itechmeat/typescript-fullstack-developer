@@ -75,9 +75,9 @@ references/methodology/existing-project.md and propose the lines for our AGENTS.
 | --- | --- |
 | `typescript` | The language: types, compiler options, modules, errors, async code, review |
 | `formal-verification` | Statements of what must hold and the checks that prove them: types, property tests, protocol models |
-| `methodology` | Spec-driven, domain-driven and test-driven development, and how much to test |
+| `methodology` | Spec-driven, domain-driven and test-driven development, how much to test, and whether the tests notice a mistake |
 | `quality-gates` | Check scripts that fail closed, module boundaries, exceptions and ratchets, the pipeline of checks |
-| `bun` | The runtime, package manager, bundler and test runner |
+| `bun` | The runtime, package manager, bundler and test runner; projects that install with pnpm |
 | `lint-format` | Oxlint and Oxfmt, Git hooks, the move from ESLint and Prettier |
 | `zod` | Schemas and validation at the borders |
 | `hono` | HTTP APIs: routes, middleware, errors, streaming, the typed client |
@@ -88,18 +88,19 @@ references/methodology/existing-project.md and propose the lines for our AGENTS.
 | `pwa` | Progressive web apps: manifest, service worker, offline, push, device capabilities |
 | `css` | Modern CSS: layers, tokens, intrinsic layout, state without scripts, motion, touch, CSS Modules |
 | `accessibility` | WCAG 2.2 AA: patterns that keep the focus, axe in tests, the audit of a running page |
-| `database` | Relational data: schema, queries, migrations, SQLite and Postgres |
+| `database` | Relational data: schema, queries, migrations, backups, SQLite and Postgres |
 | `routing` | Routes of a client-rendered React application, typed search params, guards |
 | `auth` | Authentication, sessions and authorization across the front end, the API and a PWA |
-| `security` | Input near commands and files, requests to given addresses, secrets, skills from outside |
+| `security` | Input near commands and files, requests to given addresses, webhooks, secrets, skills from outside |
 | `observability` | Logs, errors, traces and metrics on the server and in the browser |
-| `architecture` | The shape of a system: slices, packages, contracts, decision records, evolution |
+| `architecture` | The shape of a system: slices, packages, contracts, decision records, evolution, dead code and copies |
 
 The skill targets the newest released version of every tool. A fact that
 depends on a version names the version it was checked against.
 
 The defaults are Bun, Hono, Zod, Drizzle, Better Auth, Vite, Vitest, React,
-TanStack Router, Base UI with plain CSS, Oxlint and Oxfmt. The rules of your
+TanStack Router, Base UI with plain CSS, Oxlint and Oxfmt. A project that installs with
+pnpm keeps it, and Bun runs its code. The rules of your
 project win over the rules of the skill when they disagree.
 
 ## State

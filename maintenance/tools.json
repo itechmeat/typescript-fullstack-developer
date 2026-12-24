@@ -28,6 +28,23 @@
       "docs": "https://www.typescriptlang.org/docs/handbook/release-notes/overview.html"
     },
     {
+      "name": "pnpm",
+      "package": "pnpm",
+      "version": "12.30.1",
+      "names": ["pnpm"],
+      "topics": ["bun"],
+      "docs": "https://pnpm.io"
+    },
+    {
+      "name": "Action pnpm/setup",
+      "package": "pnpm/setup",
+      "source": "github",
+      "version": "3.2.0",
+      "names": ["`pnpm/setup`"],
+      "topics": ["bun"],
+      "docs": "https://github.com/pnpm/setup/releases"
+    },
+    {
       "name": "Bun",
       "package": "bun",
       "version": "1.5.0",
@@ -765,6 +782,86 @@
       "names": ["Knip", "knip"],
       "topics": ["architecture"],
       "docs": "https://knip.dev"
+    },
+    {
+      "name": "jscpd",
+      "package": "jscpd",
+      "version": "5.4.4",
+      "names": ["jscpd"],
+      "topics": ["architecture"],
+      "docs": "https://jscpd.dev"
+    },
+    {
+      "name": "Stryker",
+      "package": "@stryker-mutator/core",
+      "version": "10.2.0",
+      "names": ["Stryker", "`@stryker-mutator/core`"],
+      "topics": ["methodology"],
+      "docs": "https://stryker-mutator.io/docs/stryker-js/introduction/"
+    },
+    {
+      "name": "Stryker runner for Vitest",
+      "package": "@stryker-mutator/vitest-runner",
+      "version": "10.2.0",
+      "names": ["@stryker-mutator/vitest-runner"],
+      "topics": ["methodology"],
+      "docs": "https://stryker-mutator.io/docs/stryker-js/vitest-runner/"
+    },
+    {
+      "name": "Standard Webhooks library",
+      "package": "standardwebhooks",
+      "version": "1.4.2",
+      "names": ["`standardwebhooks`"],
+      "topics": ["security"],
+      "docs": "https://www.standardwebhooks.com"
+    },
+    {
+      "name": "pg-boss",
+      "package": "pg-boss",
+      "version": "12.43.0",
+      "names": ["`pg-boss`", "pg-boss"],
+      "topics": ["architecture"],
+      "docs": "https://github.com/timgit/pg-boss"
+    },
+    {
+      "name": "DBOS",
+      "package": "@dbos-inc/dbos-sdk",
+      "version": "5.9.0",
+      "names": ["DBOS"],
+      "topics": ["architecture"],
+      "docs": "https://docs.dbos.dev"
+    },
+    {
+      "name": "Temporal TypeScript SDK",
+      "package": "@temporalio/worker",
+      "version": "1.28.0",
+      "names": ["Temporal"],
+      "topics": ["architecture"],
+      "docs": "https://docs.temporal.io/develop/typescript"
+    },
+    {
+      "name": "Stryker type checker",
+      "package": "@stryker-mutator/typescript-checker",
+      "version": "10.2.0",
+      "names": ["@stryker-mutator/typescript-checker"],
+      "topics": ["methodology"],
+      "docs": "https://stryker-mutator.io/docs/stryker-js/typescript-checker/"
+    },
+    {
+      "name": "TanStack DB",
+      "package": "@tanstack/react-db",
+      "version": "1.0.0-rc.1.10",
+      "names": ["TanStack DB"],
+      "topics": ["react"],
+      "docs": "https://tanstack.com/db/latest"
+    },
+    {
+      "name": "Hono MCP middleware",
+      "package": "@hono/mcp",
+      "version": "0.4.2",
+      "names": ["`@hono/mcp`"],
+      "topics": ["hono"],
+      "docs": "https://github.com/honojs/middleware/tree/main/packages/mcp"
     },
     {
       "name": "gitleaks",

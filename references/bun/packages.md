@@ -35,7 +35,8 @@ Publishing, registries, `.npmrc` and the cache are in
 | `bun prune --production` | Removes what the lockfile does not need | Also removes dev packages left in place |
 
 1. **Use Bun's commands in a Bun project**, not `npm`, `npx` or `pnpm`.
-   They write a second lockfile or skip Bun's trust rules.
+   They write a second lockfile or skip Bun's trust rules. A project that
+   installs with pnpm keeps it: [pnpm.md](pnpm.md).
 2. **Write exact versions only where the project wants them**:
    `[install] exact = true` in `bunfig.toml`, `save-exact=true` in
    `.npmrc`, or `-E` per command. The default is a caret range.

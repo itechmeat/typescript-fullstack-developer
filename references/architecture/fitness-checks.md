@@ -125,11 +125,8 @@ Installing safely is in [../bun/supply-chain.md](../bun/supply-chain.md).
 
 ## Dead code
 
-`bunx knip@6.58.0 --include files,dependencies,unlisted` lists files nothing imports and
-dependencies nothing uses, and exits 1 when it finds some. It needed no configuration for
-the workspace of this topic. Unused exports are in its full report; there it also names
-exports that are used only inside their own file, so read that list instead of gating on
-it.
+Knip lists files nothing imports and dependencies nothing uses. The command, its
+configuration and the search for copies are in [clean-up.md](clean-up.md).
 
 ## Rules of the project
 

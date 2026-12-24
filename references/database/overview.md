@@ -33,7 +33,7 @@ on PGlite.
 | [migrations.md](migrations.md) | generate, review, the migrator, running at deploy, going back, seeds in the order |
 | [zero-downtime.md](zero-downtime.md) | A rename in production, expand and contract, backfills, Postgres locks |
 | [sqlite.md](sqlite.md) | SQLite in production: pragmas, WAL, one writer, backups, limits, libSQL, when to move |
-| [postgres.md](postgres.md) | Postgres facts that decide designs: DDL in transactions, pools, types, errors, PGlite |
+| [postgres.md](postgres.md) | Postgres facts that decide designs: DDL in transactions, pools, types, errors, backups and restore, PGlite |
 | [repositories.md](repositories.md) | The port and the adapter, mapping, refusals, the law of a repository |
 | [testing.md](testing.md) | A real database per test file, PGlite, laws, seed data for development and tests |
 | [performance.md](performance.md) | Query plans, indexes, the cost of the ORM, batch sizes |

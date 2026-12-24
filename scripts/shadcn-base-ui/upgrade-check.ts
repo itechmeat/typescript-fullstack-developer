@@ -186,7 +186,7 @@ async function main(argv: readonly string[]): Promise<number> {
     throw new InputError(`path not found: ${options.src} (name the source folder with --src)`);
   const folder = installedPackage(options.root);
   if (folder === undefined)
-    throw new InputError("@base-ui/react is not installed (run bun install first)");
+    throw new InputError("@base-ui/react is not installed (install the dependencies first)");
   const installedFile = join(folder, "package.json");
   let installedManifest: unknown;
   try {

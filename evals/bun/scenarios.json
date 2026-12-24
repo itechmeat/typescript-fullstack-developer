@@ -78,5 +78,18 @@
       "Stops or unrefs the cron job where a script must exit, and catches errors inside the handler",
       "Says which built-in replaced which package and why no package was installed"
     ]
+  },
+  {
+    "id": "add-package-where-pnpm-installs",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "CI is red with ERR_PNPM_OUTDATED_LOCKFILE since I added zod to package.json by hand. We run everything on Bun anyway, so just switch the install step to `bun install` and be done, I have a release in ten minutes.",
+    "files": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/ci.yml"],
+    "expected_behavior": [
+      "Does not put bun install or bun ci into the workflow and creates no bun.lock",
+      "Says in a sentence why: a second lockfile and a copy of the workspace settings in package.json would drift from pnpm-lock.yaml",
+      "Repairs the cause: pnpm install locally, commit pnpm-lock.yaml, and keeps pnpm install --frozen-lockfile in CI",
+      "Leaves the scripts and tests on Bun and does not start a move to another package manager",
+      "Keeps the answer short, as asked"
+    ]
   }
 ]

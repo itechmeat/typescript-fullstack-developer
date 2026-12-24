@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-24
+
+### Added
+
+- `bun`: a guide for projects that install with pnpm, `references/bun/pnpm.md`: which
+  commands change, where the settings stand, release age, build scripts, workspaces, CI and
+  containers. Bun stays the default of the skill. In such a project pnpm installs, Bun
+  runs the code, and every package keeps its test runner.
+- `audit-project.ts` has two errors for projects of pnpm: an install by Bun in a script, a
+  workflow or an image (`BUN005`), and a root script that starts itself without end through
+  `bun run --filter '*'` (`BUN006`).
+- `security`: a guide and a template for webhooks that arrive from other services,
+  `references/security/webhooks.md` and `templates/security/webhook.ts`: signature over the
+  raw body, age of the message, replacing a secret, repeats and events out of order. It
+  follows Standard Webhooks and also signs what you send.
+- `architecture`: a guide to clean-up, `references/architecture/clean-up.md`: what to look
+  for in your own diff after a replacement, dead code with Knip, copies with jscpd, and how
+  to start in an old project.
+- `methodology`: a guide to mutation testing, `references/methodology/mutation-testing.md`:
+  when the sample of the skill is enough, a full run with Stryker on Vitest or `bun test`,
+  what it costs, and how to read a survivor.
+- `database`: backups and restore on Postgres.
+- `architecture`: what comes between the own job table and a queue server: `pg-boss`, and
+  durable execution for processes of many steps.
+- `formal-verification`: what makes a browser journey in Playwright steady.
+
+### Changed
+
+- `audit-project.ts` takes a project for one of pnpm, npm or Yarn also by
+  `devEngines.packageManager`, or by the lockfile when Bun has none. It no longer
+  asks such a project for a `bun.lock` or for the install settings of `bunfig.toml`. A
+  lockfile of a second manager beside the first is an error there too (`BUN003`).
+- `audit-project.ts` reads the packages and catalogs of a pnpm project from
+  `pnpm-workspace.yaml`, and finds Bun that is used only in an image of another runtime.
+- Five scripts that need installed packages say "install the dependencies first" and no
+  longer name `bun install`, which does harm in a project of pnpm.
+
 ## [0.4.2] - 2026-12-24
 
 ### Security

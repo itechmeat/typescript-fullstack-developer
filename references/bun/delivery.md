@@ -129,7 +129,7 @@ rules.
    version file and make the action read it.
 3. The action caches the Bun binary only. Cache
    `~/.bun/install/cache` with `actions/cache` keyed on `bun.lock`.
-4. Steps: `bun ci`, then `bun run verify:full` and nothing else, so CI
+4. Steps: `bun ci` (another command with pnpm: [pnpm.md](pnpm.md)), then `bun run verify:full` and nothing else, so CI
    runs what a developer runs. `bun check` and `bun test` write GitHub
    annotations by themselves.
 5. `bun audit --audit-level=high` runs in its own job, on every change and

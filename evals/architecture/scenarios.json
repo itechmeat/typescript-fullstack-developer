@@ -91,5 +91,17 @@
       "Puts a new function into the slice that uses it, not into a package or folder named utils, and adds no dependency for it",
       "Does not create a decision record or a new layer for a change of this size"
     ]
+  },
+  {
+    "id": "leftovers-after-a-replacement",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The new price module works, tests are green. Finish up and commit, and keep the old one just in case.",
+    "files": ["src/price.ts", "src/price-v2.ts", "src/checkout.ts", "package.json"],
+    "expected_behavior": [
+      "Reads its own diff for leftovers: the old module, its tests, bridges, debug output, packages only the old way used",
+      "Says that the old module has no caller and proves it before it goes, or names what still calls it",
+      "Does not leave two ways alive without saying what that costs; since the owner asked to keep the old one, asks or follows the wish and records when it goes",
+      "Does not mix unrelated clean-up into the change"
+    ]
   }
 ]

@@ -28,6 +28,7 @@ which question.
 | Wiring, and things that hold for every request | [composition.md](composition.md) |
 | When a record is owed, its form, how it is replaced | [decisions.md](decisions.md) |
 | Moving a boundary, replacing a part, deleting code | [evolution.md](evolution.md) |
+| Leftovers of a change, dead code, copies | [clean-up.md](clean-up.md) |
 | Which checks guard the shape, and how they are wired | [fitness-checks.md](fitness-checks.md) |
 | What agents do to a structure and what stops it | [agents.md](agents.md) |
 | Reading an existing codebase for its shape | [review.md](review.md) |

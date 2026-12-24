@@ -60,7 +60,7 @@ Two rules keep it complete:
 **Callers that are no browser** send no `Origin` and get 403: a signed webhook, a
 service with a bearer token. Do not loosen the check for them. Give them their own
 group, mounted before it, that never reads the session cookie and proves the caller
-itself (the signature of the raw body, the token):
+itself (the signature of the raw body, [../security/webhooks.md](../security/webhooks.md); the token):
 
 ```ts
 app.route("/api/webhooks", webhookRoutes); // before the check: Hono runs in this order

@@ -25,7 +25,9 @@ the skill is there to help with the next change, not to replace what works.
    record, a comment with the reason) stays as decided: name it once, change nothing.
 3. **Templates are for new parts.** Read the versions in a template and its topic
    first, take the lines that are needed, and do not add a second library for a
-   job that one in the project already does.
+   job that one in the project already does. The package manager stays as well: the
+   commands of this skill are written for Bun, and
+   [../bun/pnpm.md](../bun/pnpm.md) has those for pnpm.
 4. **The audits ask questions.** Run them once and read each finding against
    the code: they read text with patterns and can be wrong. Repair the real ones,
    and only then put an audit into the gate. Old findings that stay get a list

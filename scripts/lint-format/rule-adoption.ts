@@ -184,7 +184,9 @@ function oxlint(
 ): { code: number; stdout: string; stderr: string } {
   const bin = join(root, "node_modules", ".bin", "oxlint");
   if (!existsSync(bin))
-    throw new InputError(`oxlint is not installed in ${root}/node_modules; run bun install`);
+    throw new InputError(
+      `oxlint is not installed in ${root}/node_modules; install the dependencies first`,
+    );
   const run = spawnSync(bin, [...args], {
     cwd,
     encoding: "utf8",
