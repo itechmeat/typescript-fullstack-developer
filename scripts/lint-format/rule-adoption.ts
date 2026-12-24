@@ -300,7 +300,7 @@ function main(): number {
   if (info.type_aware) args.push("--type-aware");
   args.push("-D", fullName);
 
-  const run = oxlint(options.root, ["-f", "json", ...args, ...options.paths]);
+  const run = oxlint(options.root, ["-f", "json", ...args, "--", ...options.paths]);
   const where = options.paths.length > 0 ? options.paths.join(", ") : options.root;
   // Oxlint 1.99.0 prints this line before its JSON and exits 1 when no path holds a file it lints.
   if (/No files found to lint/.test(`${run.stdout}${run.stderr}`))

@@ -168,6 +168,17 @@ function git(root: string, args: readonly string[], allowFailure = false): strin
   return run.stdout;
 }
 
+/**
+ * The commit a ref names. Everything after this works with the hash: a ref that
+ * starts with a hyphen would be an option of git, and `^main` or `a..b` is no commit.
+ */
+function commitOf(root: string, ref: string): string {
+  const verify = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`];
+  const hash = ref.startsWith("-") ? "" : (git(root, verify, true) ?? "").trim();
+  if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new InputError(`unknown ref: ${ref}`);
+  return hash;
+}
+
 function isScanned(path: string): boolean {
   return SCANNED_EXTENSIONS.has(extname(path).toLowerCase());
 }
@@ -265,10 +276,7 @@ function scanChange(options: Options): Result {
     throw new InputError(`--base needs a Git working tree: ${root}`);
   }
   const base = options.base ?? "";
-  if (git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`], true) === null) {
-    throw new InputError(`unknown ref: ${base}`);
-  }
-  const mergeBase = (git(root, ["merge-base", base, "HEAD"]) ?? "").trim();
+  const mergeBase = (git(root, ["merge-base", commitOf(root, base), "HEAD"]) ?? "").trim();
   const pathArgs = options.paths.length > 0 ? ["--", ...options.paths] : ["--", "."];
   const diff =
     git(root, [

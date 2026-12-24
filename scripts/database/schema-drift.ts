@@ -8,10 +8,16 @@
  *
  *   bun schema-drift.ts [--root <project>] [--config <file>] [--json]
  *
- * How: it copies the migration folder named by the kit configuration into
- * a temporary folder, runs the project's own `drizzle-kit generate` against
- * that copy without a terminal, and reads what the kit did. The project's
- * folder is never written.
+ * How: it imports the kit configuration to learn the migration folder, copies
+ * that folder into a temporary one, runs the project's own `drizzle-kit
+ * generate` against the copy without a terminal, and reads what the kit did.
+ * The kit gets a small configuration that imports the project's own and
+ * changes only `out`, so a function or a regular expression in it is kept.
+ * This script writes nothing in the project.
+ *
+ * It runs code of the project: the configuration (with all that it imports)
+ * runs in this process and again in the kit, and the kit loads the schema. Use
+ * it only on a project whose code you would run.
  *
  * Statements (the contract):
  *   1. "No schema changes" from the kit is no drift (exit 0).
@@ -30,8 +36,8 @@
  *   2  input error: no configuration, no drizzle-kit in the project or a
  *      folder above it, no migration folder, or the kit failed
  *
- * Needs Bun and drizzle-kit installed in the project or its workspace. It changes nothing in
- * the project; the temporary folder is removed.
+ * Needs Bun and drizzle-kit installed in the project or its workspace. The
+ * temporary folder is removed.
  */
 
 import { spawnSync } from "node:child_process";
@@ -51,7 +57,8 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 const USAGE = `Usage: bun schema-drift.ts [options]
 
 Runs the project's drizzle-kit generate against a copy of its migration
-folder and reports a schema that no migration holds. Changes nothing.
+folder and reports a schema that no migration holds. Changes nothing itself,
+but it runs the project's kit configuration and loads its schema.
 
   --root <dir>     the project (default: the current directory)
   --config <file>  the kit configuration (default: <root>/drizzle.config.ts)
@@ -146,9 +153,10 @@ async function check(root: string, configPath: string): Promise<Result> {
     const before = listFiles(copy);
     const driftConfig = join(scratch, "drift.config.ts");
     // Relative to the project: drizzle-kit 0.31 prefixes "./" to the folder when it reads snapshots.
+    // The original is imported, not printed: JSON has no functions and no regular expressions.
     writeFileSync(
       driftConfig,
-      `export default ${JSON.stringify({ ...config, out: relative(root, copy) })};\n`,
+      `import config from ${JSON.stringify(configPath)};\nexport default { ...config, out: ${JSON.stringify(relative(root, copy))} };\n`,
     );
 
     const run = spawnSync(kit, ["generate", "--config", driftConfig, "--name", "drift"], {

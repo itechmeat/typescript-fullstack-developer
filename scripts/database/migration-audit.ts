@@ -38,7 +38,9 @@
  *      migrator runs in a transaction, where Postgres refuses it.
  *   5. ADD COLUMN ... NOT NULL without a value for the old rows (a DEFAULT,
  *      serial, GENERATED) on an existing table is an error: it fails on a
- *      table with rows. Two statements in one chunk (no
+ *      table with rows. It is no finding when the same migration emptied the
+ *      table before (DELETE with no condition, or TRUNCATE) and no statement in
+ *      between can have added a row. Two statements in one chunk (no
  *      `--> statement-breakpoint` between them) are an error outside Postgres:
  *      the bun:sqlite migrator runs only the first. In Postgres it depends on
  *      the driver (PGlite refuses it): a warning. Each file is named once. A
@@ -506,6 +508,36 @@ const addsUnfilledColumn = (action: string): boolean =>
   /(?<!\bIS\s+)\bNOT\s+NULL\b/i.test(action) &&
   !/\bDEFAULT\s+(?!NULL\b)|\b(GENERATED|(small|big)?serial[248]?)\b|\bAS\s*\(/i.test(action);
 
+const EMPTIES = new RegExp(
+  String.raw`^\s*(?:DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)\s+(?!ONLY\b)${IDENT}\s*(?:(?:RESTART|CONTINUE)\s+IDENTITY\s*)?(?:CASCADE|RESTRICT)?\s*$`,
+  "i",
+);
+const INSERTS = new RegExp(
+  String.raw`\b(?:INSERT|REPLACE)\s+(?:OR\s+\w+\s+)?INTO\s+${IDENT}`,
+  "gi",
+);
+
+/**
+ * Keeps the set of tables that this migration has emptied so far. A row may come from
+ * an INSERT, from code this script does not follow, and from a table that gets the name later.
+ */
+function trackEmptied(code: string, emptied: Set<string>): void {
+  const table = EMPTIES.exec(code)?.[1];
+  if (table !== undefined) {
+    emptied.add(tableKey(table));
+    return;
+  }
+  const plain = plainNames(code);
+  // A new trigger may write to any table.
+  if (
+    /^\s*(?:DO|CALL|EXECUTE|SELECT|WITH|COPY|MERGE|CREATE\b[\s\S]*\bTRIGGER)\b|\b(?:RENAME|ATTACH|INHERIT)\b/i.test(
+      plain,
+    )
+  )
+    emptied.clear();
+  for (const [, into = ""] of code.matchAll(INSERTS)) emptied.delete(tableKey(into));
+}
+
 const DESTRUCTIVE: readonly { readonly pattern: RegExp; readonly what: string }[] = [
   { pattern: /^\s*TRUNCATE\b/i, what: "TRUNCATE removes every row" },
   {
@@ -629,8 +661,10 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
   }
 
   const scratch = new Set<string>();
+  const emptied = new Set<string>();
   for (const statement of statements) {
     const code = statement.code;
+    trackEmptied(code, emptied);
     const made = scratchTable(code, migration.before);
     if (made !== undefined) scratch.add(made);
     const drop = new RegExp(String.raw`^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, "i").exec(
@@ -698,7 +732,7 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
 
     const alter = alterTable(code);
     const actions = alter === undefined || created.has(alter.table) ? [] : alter.actions;
-    if (actions.some(addsUnfilledColumn))
+    if (actions.some(addsUnfilledColumn) && !emptied.has(alter?.table ?? ""))
       report(
         "not-null-without-default",
         "error",
@@ -929,13 +963,18 @@ function compareWithBase(
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8" });
   if (top.status !== 0) throw new InputError(`not in a git repository: ${dir}`);
   const root = top.stdout.trim();
-  const verify = spawnSync("git", ["rev-parse", "--verify", `${base}^{commit}`], {
-    cwd: dir,
-    encoding: "utf8",
-  });
-  if (verify.status !== 0) throw new InputError(`unknown git ref: ${base}`);
+  // From here on git gets only the hash: a ref that starts with a hyphen would be an option.
+  const verify = spawnSync(
+    "git",
+    ["rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`],
+    { cwd: dir, encoding: "utf8" },
+  );
+  const commit = verify.stdout.trim();
+  // `^main` prints its hash with the mark in front.
+  if (base.startsWith("-") || !/^[0-9a-f]{40,64}$/.test(commit))
+    throw new InputError(`unknown git ref: ${base}`);
   // -z: without it git quotes a path that is not ASCII.
-  const listed = spawnSync("git", ["ls-tree", "-r", "-z", "--name-only", base], {
+  const listed = spawnSync("git", ["ls-tree", "-r", "-z", "--name-only", commit], {
     cwd: root,
     encoding: "utf8",
     maxBuffer: 1 << 30,
@@ -975,7 +1014,7 @@ function compareWithBase(
       });
       continue;
     }
-    const old = spawnSync("git", ["show", `${base}:${path}`], { cwd: root, encoding: "utf8" });
+    const old = spawnSync("git", ["show", `${commit}:${path}`], { cwd: root, encoding: "utf8" });
     if (old.status !== 0) throw new InputError(`cannot read ${base}:${path}: ${old.stderr.trim()}`);
     if (unixLines(old.stdout) === unixLines(migration.text)) same.add(migration);
     else

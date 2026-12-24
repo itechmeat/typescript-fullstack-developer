@@ -11,6 +11,8 @@
  *   `ApiError` and take the one error shape of `error-body.ts`.
  * - Store calls get `c.var.signal` from `deadline()`, so they stop with the
  *   request.
+ * - The body of a new route is strict. For a route that is in use take
+ *   `z.object`: its clients may send keys that the server does not read.
  * - A user sees only their own notes. A note of another user is "not found",
  *   not "forbidden", so ids do not reveal what exists.
  *

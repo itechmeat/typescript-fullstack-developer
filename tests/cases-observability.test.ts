@@ -101,6 +101,11 @@ const FOUND: Readonly<Record<string, readonly string[]>> = {
   "swallowed-error": [
     "p.catch((e: unknown): Result | null => { return null; });",
     "p.catch<null>(() => null);",
+    // Each of them chooses a fallback, whichever it is.
+    "p.catch(() => undefined);",
+    "p.catch(() => void 0);",
+    "p.catch(() => { return; });",
+    "p.catch(() => ({}));",
     "try { a(); } catch (error) { setState({ error: true }); }",
     "try { a(); } catch (error) { state.error = true; }",
   ],

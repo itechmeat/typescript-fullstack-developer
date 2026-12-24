@@ -4,12 +4,14 @@
  *
  * Statements:
  *   L1  suppression-scan: a directive counts in any comment and any file name.
- *   L2  format-changed: exit 0 only for content that a tool read and passed.
+ *   L2  format-changed: exit 0 only for content that a tool read and passed;
+ *       the name of a file is never an option or a pattern of a tool.
  *   L3  rule-adoption: exit 0 only when the rule ran on the code. The tool is
  *       a stand-in that prints what Oxlint 1.99.0 prints.
  *   L4  lint-setup-audit: each fault gives its finding, each look-alike none.
  *   L5  lint-setup-audit: what it cannot parse is an input error, what it does
  *       not read is named.
+ *   L6  --base: what is no commit, an option of Git included, is an input error.
  *
  * Run: SKILL_ROOT=<skill> bun test tests/cases-lint-format.test.ts. Needs Git.
  */
@@ -97,18 +99,23 @@ describe("L1: suppression-scan", () => {
   });
 });
 
-/** Stand-ins for the tools: a file with BAD in it has a finding, one with WARN a warning. */
+/**
+ * Stand-ins for the tools: a file with BAD in it has a finding, one with WARN a warning.
+ * Like Oxfmt 0.84.0 the first refuses `--check` with `--write` and takes `!name` as a pattern.
+ */
 const TOOLS = {
   "package.json": "{}",
   ".gitignore": "node_modules\n",
   "node_modules/.bin/oxfmt": `#!/usr/bin/env bash
 if grep -q broken .oxfmtrc.json 2>/dev/null; then echo "Failed to load configuration file."; exit 1; fi
-for f in "$@"; do case "$f" in -*|gen/*|*.png) ;; *) seen=1; if [ "$1" != --check ]; then echo ok > "$f"; elif grep -q BAD "$f"; then bad=1; fi;; esac; done
+[ "$1" = --check ] && check=1
+for f in "$@"; do case "$f" in --write) [ -z "$check" ] || exit 1;; !*) out="\${f#!}";; esac; done
+for f in "$@"; do case "$f" in "$out"|-*|!*|gen/*|./gen/*|*.png) ;; *) seen=1; if [ -z "$check" ]; then echo ok > "$f"; elif grep -q BAD "$f"; then bad=1; fi;; esac; done
 if [ -z "$seen" ]; then echo "Expected at least one target file."; exit 2; fi
 exit "\${bad:-0}"
 `,
   "node_modules/.bin/oxlint": `#!/usr/bin/env bash
-for f in "$@"; do case "$f" in --deny-warnings) deny=1;; -*|gen/*) ;; *) seen=1; grep -q WARN "$f" && warn=1;; esac; done
+for f in "$@"; do case "$f" in --deny-warnings) deny=1;; --config=*) exit 0;; -*|gen/*|./gen/*) ;; *) seen=1; grep -q WARN "$f" && warn=1;; esac; done
 if [ -z "$seen" ]; then echo "No files found to lint."; exit 1; fi
 [ -z "$warn" ] || [ -z "$deny" ]
 `,
@@ -124,6 +131,17 @@ describe("L2: format-changed", () => {
     const root = repository(TOOLS);
     write(root, files);
     expect(run(root, "format-changed.ts").code).toBe(code);
+  });
+  test.each<[string, Files, number]>([
+    ["--write", { "--write": "ok", "a.ts": "ok" }, 0],
+    ["--config=evil.ts", { "--config=evil.ts": "ok", "a.ts": "WARN" }, 1],
+    ["!a.ts", { "!a.ts": "ok", "a.ts": "BAD" }, 1],
+    ["!a.ts, both correct", { "!a.ts": "ok", "a.ts": "ok" }, 0],
+  ])("a file named %s is a file", async (_, files, code) => {
+    const root = repository(TOOLS);
+    write(root, files);
+    expect(run(root, "format-changed.ts").code).toBe(code);
+    expect(await Bun.file(join(root, "a.ts")).text()).toBe(files["a.ts"] ?? "");
   });
   test("--staged refuses a file whose staged content is not the one on disk", () => {
     const root = repository(TOOLS);
@@ -141,6 +159,17 @@ describe("L2: format-changed", () => {
     expect(run(root, "format-changed.ts", "--write").code).toBe(0);
     expect(await Bun.file(join(root, "other.ts")).text()).toBe("BAD");
   });
+});
+
+test.each(["-a", "--all", "^HEAD", "HEAD..HEAD", "nowhere"])("L6: --base %s", (ref) => {
+  const root = repository({ ...TOOLS, "a.ts": "export {};\n" });
+  write(root, { "a.ts": "/* eslint-disable */\n" });
+  for (const script of ["suppression-scan.ts", "format-changed.ts"]) {
+    const { code, out, err } = run(root, script, "--base", ref);
+    expect([script, code, out]).toEqual([script, 2, ""]);
+    expect(err).toContain(ref === "--all" ? "--base needs a value" : `unknown ref: ${ref}`);
+    expect(run(root, script, "--base", "HEAD", "--json").out).toContain("a.ts");
+  }
 });
 
 describe("L3: rule-adoption", () => {

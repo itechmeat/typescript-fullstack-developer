@@ -155,19 +155,22 @@ The library does not record how a session was made. The template does, in
    There is no other way up: a new sign-in makes a new session.
 4. The endpoints of the library that give rights are guarded by path in
    `hooks.before`: roles, invitations, removal of members, deletion. For an account with
-   a second factor also those that weaken it: switching it off, new backup codes,
-   a new passkey, and `/two-factor/get-totp-uri`. That one returns the secret of the
-   authenticator app for the password alone (run with 1.7.32): unguarded, an old session
+   a second factor, an app **or a passkey**, also those that change it: switching the app
+   on or off, new backup codes, adding, renaming or deleting a passkey, and
+   `/two-factor/get-totp-uri`. `twoFactorEnabled` stays false for an account with a passkey
+   alone: a guard that asks only for it lets the password add a second passkey and sign in
+   with "both" factors (run). That one returns the secret of the
+   app for the password alone (run with 1.7.32): unguarded, an old session
    and the password are enough to compute codes and sign in with "both" factors. After an upgrade or with a new plugin read its list of endpoints again.
 
 `session-guards.test.ts` holds the refusals: an administrator who has
 enrolled and still uses the session from before, and one whose passkey answered without
 user verification.
 
-What stays open: the first enrolment, and every passkey that is added to an
-account without an authenticator app, trust a session with one factor. Whoever holds such a
-session can add a factor of their own. The fresh session and the mail to the user
+What stays open: the first factor of an account is added in a session with one. Whoever
+holds such a session can add a factor of their own. The fresh session and the mail to the user
 limit this. For accounts with power over others let a second person confirm the enrolment.
+Who lost the only passkey needs a way back that a person checks; the password is not enough.
 
 ## What the second factor does not cover
 

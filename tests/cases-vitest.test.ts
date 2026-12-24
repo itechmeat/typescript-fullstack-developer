@@ -9,6 +9,7 @@
  *   V4  vitest-audit judges a script by the commands it runs.
  *   V5  vitest-audit compares versions with and without an install.
  *   V6  vitest-audit says what it did not check.
+ *   V8  vitest-audit reads `catalog:`, and names the packages of a workspace root without Vitest.
  *   V7  report-summary lists a failure outside a test next to a failed test.
  *
  * Run from a scratch project:
@@ -302,6 +303,43 @@ test("V6: a second config is read, and what is left out is said", () => {
   expect(inner.join("\n")).toContain(
     "not checked: the scripts and the config of the workspace root",
   );
+});
+
+test("V8: the root of a workspace, and the version behind catalog:", () => {
+  const at = (files: Files, folder = ".") => {
+    const { code, out, err } = run("vitest-audit.ts", project(files), "--root", folder);
+    return { code, out, err };
+  };
+  const json = JSON.stringify;
+  const inner = { "packages/a/package.json": json({ devDependencies: VERSIONS }) };
+  const yaml = { "package.json": "{}", "pnpm-workspace.yaml": "packages: [packages/*]" };
+  const bun = (more: object = {}): Files => ({
+    "package.json": json({ workspaces: ["packages/*"], ...more }),
+  });
+  for (const files of [bun(), yaml, bun({ scripts: { test: "bun run --filter vitest test" } })]) {
+    const { code, out, err } = at({ ...inner, ...files });
+    expect([code, out]).toEqual([2, ""]);
+    expect(err).toContain("nothing was checked");
+    expect(err).toContain("  vitest-audit.ts --root packages/a\n");
+  }
+  for (const files of [
+    { ...inner, ...bun({ scripts: { test: "bunx --bun vitest run" } }) },
+    { ...inner, ...bun(), "vitest.config.ts": config("") },
+    { ...bun(), "packages/a/package.json": "{}" },
+  ])
+    expect(at(files).out).toContain("error vitest-missing");
+
+  const rules = (vitest: string, catalog: object): string => {
+    const taken = { vitest: "catalog:", vite: "8.4.6", "@vitest/ui": "catalog:x" };
+    const files = bun({ catalog: { vitest }, catalogs: { x: catalog } });
+    const text = json({ scripts: { test: "vitest run" }, devDependencies: taken });
+    return at({ ...files, "packages/a/package.json": text }, "packages/a").out;
+  };
+  const same = rules("5.1.2", { "@vitest/ui": "5.1.2" });
+  expect(same).not.toMatch(/mismatch|old-major|version of vitest/);
+  expect(rules("5.1.2", { "@vitest/ui": "4.0.0" })).toContain("error vitest-family-mismatch");
+  expect(rules("3.2.0", {})).toContain("warn  vitest-old-major");
+  expect(rules("5.1.2", {})).toContain("not checked: @vitest/ui catalog:x");
 });
 
 test("V7: report-summary", () => {

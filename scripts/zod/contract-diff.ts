@@ -22,6 +22,17 @@
  *            note: the data is lost, but nothing fails. A field that got a
  *            default is optional on the wire and counts as "may be
  *            missing" for readers, though the encoder always writes it.
+ *            A new optional field checks a key that was unknown before.
+ *            The old schema decides: a stripping object dropped the key, so
+ *            what it stored has none, and the check is a note (only a writer
+ *            that sent the key with another type now fails). A loose object
+ *            or a catchall kept the value, so the check is a break. A strict
+ *            object refused the key: nothing is reported. A field that goes
+ *            is judged the same way for readers.
+ *            Of a union that takes exactly one option (z.xor), two options
+ *            that can both match are a break where the other side accepted
+ *            such a value. Options count as able to match together unless
+ *            their types, fixed values, limits or required fields exclude it.
  * --export   only these exports. Repeatable. Default: every export that is
  *            a Zod schema, and every schema in an exported plain object
  *            (named Object.field).
@@ -240,7 +251,13 @@ function types(schema: Schema): string[] | undefined {
   return undefined;
 }
 
-/** The options of a union; a list of types is one option per type. */
+/** The options of a union that accepts a value only when exactly one of them matches, such as z.xor. */
+const exclusiveOptions = (schema: Schema): Schema[] | undefined =>
+  Array.isArray(schema.oneOf) && schema.anyOf === undefined
+    ? schema.oneOf.filter(isObject)
+    : undefined;
+
+/** The options of a union, exclusive or not; a list of types is one option per type. */
 function options(schema: Schema): Schema[] | undefined {
   const list = schema.anyOf ?? schema.oneOf;
   if (Array.isArray(list)) return list.filter(isObject);
@@ -347,9 +364,12 @@ function acceptsValue(schema: Schema, value: Json): boolean {
 interface Problem {
   readonly path: string;
   readonly message: string;
-  /** A field that is dropped: data is lost, nothing fails. */
-  readonly note?: true;
+  /** Worth reading, but no break: "data" is said of the data only, "both" for readers too. */
+  readonly note?: "data" | "both";
 }
+
+const breaks = (problems: readonly Problem[]): boolean =>
+  problems.some((problem) => problem.note === undefined);
 
 /** The fields with a fixed value, such as `{"type":"created"}`: they tell the options of a union apart. */
 function tags(schema: Schema): Schema {
@@ -368,6 +388,110 @@ function label(schema: Schema): string {
   return types(schema)?.join(" | ") ?? "any value";
 }
 
+const labels = (schema: Schema): string => options(schema)?.map(label).join(" | ") ?? label(schema);
+
+/** The label of an option, with the required fields of an object that has no tag. */
+function optionLabel(schema: Schema): string {
+  if (schema.type !== "object" || Object.keys(tags(schema)).length > 0) return label(schema);
+  const needed = Array.isArray(schema.required) ? schema.required.map(String) : [];
+  return `object with ${needed.length > 0 ? needed.join(", ") : "no required field"}`;
+}
+
+/** A schema as the options and single values it is made of. */
+function pieces(schema: Schema, root: Schema, depth = 0): Schema[] {
+  const own = deref(schema, root);
+  const list = depth < 8 ? options(own) : undefined;
+  if (list !== undefined) return list.flatMap((option) => pieces(option, root, depth + 1));
+  return parts(own).length === 1
+    ? (values(own)?.map((value) => ({ const: value })) ?? [own])
+    : [own];
+}
+
+/** Whether the limits of two schemas of one type leave no value. */
+function limitsExclude(a: Schema, b: Schema): boolean {
+  return LIMITS.some(([name, strictName, sign], index) => {
+    const upper = LIMITS[index + 1];
+    if (sign === -1 || upper === undefined) return false;
+    const low = limit([a, b], name, strictName, sign);
+    const high = limit([a, b], upper[0], upper[1], upper[2]);
+    if (low === undefined || high === undefined) return false;
+    return low.at > -high.at || (low.at === -high.at && (low.strict || high.strict));
+  });
+}
+
+/** Whether one value can fit two schemas. True unless the shapes exclude it. */
+class Overlap {
+  readonly #rootA: Schema;
+  readonly #rootB: Schema;
+  readonly #known = new Map<Schema, Map<Schema, boolean>>();
+
+  constructor(rootA: Schema, rootB: Schema) {
+    this.#rootA = rootA;
+    this.#rootB = rootB;
+  }
+
+  possible(a: Schema, b: Schema): boolean {
+    const left = deref(a, this.#rootA);
+    const right = deref(b, this.#rootB);
+    const known = this.#known.get(left) ?? new Map<Schema, boolean>();
+    this.#known.set(left, known);
+    const before = known.get(right);
+    if (before !== undefined) return before;
+    // A recursive schema that meets the pair again assumes that it can fit.
+    known.set(right, true);
+    const found = this.#find(left, right);
+    known.set(right, found);
+    return found;
+  }
+
+  #find(left: Schema, right: Schema): boolean {
+    if (acceptsNothing(left) || acceptsNothing(right)) return false;
+    const leftOptions = options(left);
+    if (leftOptions !== undefined)
+      return leftOptions.some((option) => this.possible(option, right));
+    const rightOptions = options(right);
+    if (rightOptions !== undefined)
+      return rightOptions.some((option) => this.possible(left, option));
+    const [leftParts, rightParts] = [parts(left), parts(right)];
+    if (leftParts.length > 1 || rightParts.length > 1)
+      return leftParts.every((part) => rightParts.every((other) => this.possible(part, other)));
+    const [leftValues, rightValues] = [values(left), values(right)];
+    if (leftValues !== undefined) return leftValues.some((value) => mayAccept(right, value));
+    if (rightValues !== undefined) return rightValues.some((value) => mayAccept(left, value));
+    const [mine, other] = [types(left)?.[0], types(right)?.[0]];
+    if (mine === undefined || other === undefined) return true;
+    const numbers = [mine, other].every((type) => type === "number" || type === "integer");
+    if (mine !== other && !numbers) return false;
+    if (limitsExclude(left, right)) return false;
+    return mine !== "object" || !this.#fieldsExclude(left, right);
+  }
+
+  /** Whether a field that one object requires can never fit the other one. */
+  #fieldsExclude(left: Schema, right: Schema): boolean {
+    const names = [left.required, right.required].flatMap((list) =>
+      Array.isArray(list) ? list.filter((name): name is string => typeof name === "string") : [],
+    );
+    return names.some((name) => {
+      const [mine, other] = [fieldOf(left, name), fieldOf(right, name)];
+      if (mine === false || other === false) return true;
+      return isObject(mine) && isObject(other) && !this.possible(mine, other);
+    });
+  }
+}
+
+/** What an object says of one key: its schema, false when it refuses the key, else undefined. */
+function fieldOf(schema: Schema, name: string): Json | undefined {
+  const own = isObject(schema.properties) ? schema.properties[name] : undefined;
+  return own ?? (schema.patternProperties === undefined ? schema.additionalProperties : undefined);
+}
+
+/** acceptsValue for a format that cannot be tried here: it may accept the value. */
+function mayAccept(schema: Schema, value: Json): boolean {
+  if (schema.pattern !== undefined) return acceptsValue(schema, value);
+  const { format: _, ...rest } = schema;
+  return acceptsValue(rest, value);
+}
+
 /**
  * Lists why a value valid under `a` may be invalid under `b`.
  * Side data: a = old, b = new. Side readers: a = new, b = old.
@@ -379,12 +503,17 @@ class Comparison {
   /** Pairs being compared: a recursive schema meets them again and may assume that they fit. */
   readonly #open = new Map<Schema, Set<Schema>>();
   readonly #done = new Map<Schema, Map<Schema, Problem[]>>();
-  #assumed = 0;
+  /** The unions whose options exclude each other, read as plain ones. */
+  readonly #plainUnions = new Map<Schema, Schema>();
+  readonly #assumed: { count: number };
+  #reverse: Comparison | undefined;
 
-  constructor(rootA: Schema, rootB: Schema, side: Side) {
+  constructor(rootA: Schema, rootB: Schema, side: Side, reverse?: Comparison) {
     this.#rootA = rootA;
     this.#rootB = rootB;
     this.#side = side;
+    this.#reverse = reverse;
+    this.#assumed = reverse === undefined ? { count: 0 } : reverse.#assumed;
   }
 
   run(): Problem[] {
@@ -407,10 +536,10 @@ class Comparison {
     const open = this.#open.get(left) ?? new Set<Schema>();
     this.#open.set(left, open);
     if (open.has(right)) {
-      this.#assumed += 1;
+      this.#assumed.count += 1;
       return [];
     }
-    const before = this.#assumed;
+    const before = this.#assumed.count;
     open.add(right);
     const all = this.#differ(left, right);
     open.delete(right);
@@ -420,7 +549,7 @@ class Comparison {
       return !seen.has(key) && seen.add(key);
     });
     // A result that rests on an assumption holds only inside the comparison that made it.
-    if (this.#assumed === before) {
+    if (this.#assumed.count === before) {
       const done = this.#done.get(left) ?? new Map<Schema, Problem[]>();
       this.#done.set(left, done.set(right, problems));
     }
@@ -440,7 +569,7 @@ class Comparison {
       ];
     }
     if (acceptsAll(left)) {
-      const what = options(right)?.map(label).join(" | ") ?? label(right);
+      const what = labels(right);
       return [
         this.#say(
           `was any value, now only ${what}`,
@@ -448,14 +577,34 @@ class Comparison {
         ),
       ];
     }
-    const leftOptions = options(left);
-    if (leftOptions !== undefined)
-      return leftOptions.flatMap((option) => this.#compare(option, right));
-    const rightOptions = options(right);
-    if (rightOptions !== undefined) return this.#intoUnion(left, rightOptions);
     const rightParts = parts(right);
     if (rightParts.length > 1) return rightParts.flatMap((part) => this.#compare(left, part));
     const leftParts = parts(left);
+    // A value fits every part of the left side: one part that fits is enough.
+    if (leftParts.length > 1) {
+      const fit = leftParts
+        .map((part) => this.#compare(part, right))
+        .find((problems) => !breaks(problems));
+      if (fit !== undefined) return fit;
+    }
+    const exclusive = exclusiveOptions(right);
+    if (exclusive !== undefined)
+      return [
+        ...this.#compare(left, this.#asPlainUnion(right, exclusive)),
+        ...this.#bothMatch(left, exclusive),
+      ];
+    const leftOptions = options(left);
+    const rightOptions = options(right);
+    // Options that exclude each other lose that when they are compared one by one.
+    if (exclusiveOptions(left) !== undefined && rightOptions !== undefined) {
+      const fit = rightOptions
+        .map((option) => this.#compare(left, option))
+        .find((problems) => !breaks(problems));
+      if (fit !== undefined) return fit;
+    }
+    if (leftOptions !== undefined)
+      return leftOptions.flatMap((option) => this.#compare(option, right));
+    if (rightOptions !== undefined) return this.#intoUnion(left, rightOptions);
     if (leftParts.some((part) => part.$ref !== undefined || part.properties !== undefined)) {
       if (leftParts.length > 1)
         return this.#best(leftParts.map((part) => this.#compare(part, right)));
@@ -469,10 +618,64 @@ class Comparison {
     ];
   }
 
+  #asPlainUnion(union: Schema, list: readonly Schema[]): Schema {
+    const known = this.#plainUnions.get(union);
+    if (known !== undefined) return known;
+    const plain: Schema = { anyOf: [...list] };
+    this.#plainUnions.set(union, plain);
+    return plain;
+  }
+
+  /** Values of the left side that fit two options of a union that takes exactly one. */
+  #bothMatch(left: Schema, list: readonly Schema[]): Problem[] {
+    const own = exclusiveOptions(left);
+    const all = pieces(left, this.#rootA);
+    const within = new Overlap(this.#rootB, this.#rootB);
+    const across = new Overlap(this.#rootA, this.#rootB);
+    this.#reverse ??= new Comparison(this.#rootB, this.#rootA, this.#side, this);
+    const reverse = this.#reverse;
+    /** Two options of the left side took both already, so it refused the value too: yes, no, or but for a new field. */
+    const refusedBefore = (one: Schema, two: Schema): "yes" | "no" | "nearly" => {
+      const found = own?.flatMap((option, index) => {
+        const first = reverse.#compare(one, option);
+        if (breaks(first)) return [];
+        return own.flatMap((other, at) => {
+          const both = at === index ? [] : [...first, ...reverse.#compare(two, other)];
+          return at === index || breaks(both) ? [] : [both.some(({ note }) => note === "both")];
+        });
+      });
+      if (found === undefined || found.length === 0) return "no";
+      return found.includes(false) ? "yes" : "nearly";
+    };
+    const clash = (first: Schema, second: Schema): Problem | undefined => {
+      for (const one of pieces(first, this.#rootB)) {
+        for (const two of pieces(second, this.#rootB)) {
+          if (!within.possible(one, two)) continue;
+          if (!all.some((piece) => across.possible(piece, one) && across.possible(piece, two)))
+            continue;
+          // What a single value shares with another option is that value.
+          const shared = [one, two].find((piece) => values(piece) !== undefined);
+          const refused = refusedBefore(shared ?? one, shared ?? two);
+          if (refused === "yes") continue;
+          const what = `a value that fits two options, ${optionLabel(one)} and ${optionLabel(two)},`;
+          const problem = this.#say(
+            `${what} is refused: exactly one may match`,
+            `can now be ${what} which old readers refuse: exactly one may match`,
+          );
+          return refused === "no" ? problem : { ...problem, note: "both" };
+        }
+      }
+      return undefined;
+    };
+    return list.flatMap((first, index) =>
+      list.slice(index + 1).flatMap((second) => clash(first, second) ?? []),
+    );
+  }
+
   /** The candidate with the fewest breaking problems, then the fewest notes. */
   #best(results: readonly Problem[][]): Problem[] {
     const weight = (list: readonly Problem[]): number =>
-      list.reduce((sum, problem) => sum + (problem.note === true ? 1 : 1000), 0);
+      list.reduce((sum, problem) => sum + (problem.note === undefined ? 1000 : 1), 0);
     return results.toSorted((x, y) => weight(x) - weight(y))[0] ?? [];
   }
 
@@ -482,7 +685,7 @@ class Comparison {
       return list.flatMap((value) => this.#intoUnion({ const: value }, rightOptions));
     const results = rightOptions.map((option) => this.#compare(left, option));
     const best = this.#best(results);
-    if (best.every((problem) => problem.note === true)) return best;
+    if (!breaks(best)) return best;
     // The one option with the same tag, or the same type, is the one that changed: its problems say more.
     const tag = tags(left);
     const tagged = Object.keys(tag).length > 0;
@@ -618,7 +821,7 @@ class Comparison {
         );
       else if (isObject(rightRest)) out.push(...this.#at(path, schema, rightRest));
       else if (right.patternProperties === undefined)
-        out.push({ path, message: "the field is no longer declared and is dropped", note: true });
+        out.push({ path, message: "the field is no longer declared and is dropped", note: "data" });
       if (!isObject(target) && isObject(right.propertyNames))
         out.push(...this.#at(path, { const: name }, right.propertyNames));
     }
@@ -638,12 +841,26 @@ class Comparison {
           "unknown fields are no longer checked, old readers check them",
         ),
       );
-    // A record or a catchall may hold any key: one that gets a field of its own is compared too.
-    if (isObject(leftRest) && !acceptsAll(leftRest)) {
-      for (const [name, schema] of Object.entries(rightProps)) {
-        if (leftProps[name] === undefined && isObject(schema))
-          out.push(...this.#at(`/${escape(name)}`, leftRest, schema));
+    // A key that was unknown and gets a field of its own is checked from now on.
+    const names = isObject(left.propertyNames) ? deref(left.propertyNames, this.#rootA) : {};
+    for (const [name, schema] of Object.entries(rightProps)) {
+      if (leftProps[name] !== undefined || !isObject(schema)) continue;
+      if (leftRest === false || !mayAccept(names, name)) continue;
+      const path = `/${escape(name)}`;
+      if (isObject(leftRest) && !acceptsAll(leftRest)) {
+        out.push(...this.#at(path, leftRest, schema));
+        continue;
       }
+      const target = deref(schema, this.#rootB);
+      if (rightRequired.includes(name) || acceptsAll(target)) continue;
+      const what = `that does not fit the field (${labels(target)})`;
+      const kept = leftRest !== undefined || left.patternProperties !== undefined;
+      const problem = this.#say(
+        `a new field: the old schema ${kept ? "kept" : "dropped"} this key unchecked, a value ${what} is now refused`,
+        `the field is no longer declared: a value ${what} is now ${kept ? "kept" : "dropped"} unchecked, old readers refuse it`,
+        path,
+      );
+      out.push(kept ? problem : { ...problem, note: "both" });
     }
     if (isObject(right.propertyNames) && leftRest !== false)
       out.push(
@@ -686,9 +903,9 @@ function compare(name: string, side: Side, before: Schema, after: Schema): Chang
   const [a, b] = side === "data" ? [before, after] : [after, before];
   return new Comparison(a, b, side)
     .run()
-    .filter((problem) => problem.note !== true || side === "data")
+    .filter((problem) => problem.note !== "data" || side === "data")
     .map(({ path, message, note }) => ({
-      level: note === true ? "note" : "breaking",
+      level: note === undefined ? "breaking" : "note",
       schema: name,
       side,
       path,

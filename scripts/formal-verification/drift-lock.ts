@@ -265,14 +265,18 @@ function changedAgainst(root: string, base: string): string[] {
   };
   if (!git(["rev-parse", "--is-inside-work-tree"]).ok)
     throw new InputError(`${root} is not inside a git repository`);
-  if (!git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok)
+  // From here on only the hash is used: a ref that starts with a hyphen would be an option of git.
+  const verify = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`];
+  const commit = base.startsWith("-") ? "" : git(verify).out.trim();
+  // `^main` prints its hash with the mark in front.
+  if (!/^[0-9a-f]{40,64}$/.test(commit))
     throw new InputError(`the ref ${base} does not resolve to a commit`);
-  const mergeBase = git(["merge-base", base, "HEAD"]);
+  const mergeBase = git(["merge-base", commit, "HEAD"]);
   if (!mergeBase.ok) throw new InputError(`no merge base between ${base} and HEAD`);
   const top = git(["rev-parse", "--show-toplevel"]).out.trim();
   const names = new Set<string>();
   for (const args of [
-    ["diff", "--name-only", "-z", "--no-relative", "--no-renames", mergeBase.out.trim()],
+    ["diff", "--name-only", "-z", "--no-relative", "--no-renames", mergeBase.out.trim(), "--"],
     ["ls-files", "-z", "--others", "--exclude-standard"],
   ]) {
     const result = git(args);

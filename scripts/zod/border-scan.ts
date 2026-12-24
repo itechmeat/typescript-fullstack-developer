@@ -16,7 +16,13 @@
  *                        once at startup. The five constants of Vite,
  *                        import.meta.env.BASE_URL, DEV, PROD, MODE and SSR,
  *                        are not settings: the build writes them, always
- *                        and with a known type
+ *                        and with a known type. The whole environment given
+ *                        to a check is the correct form and is not reported:
+ *                        `Settings.parse(process.env)`, safeParse and their
+ *                        async forms, and `parseEnv(process.env)` where the
+ *                        file imports parseEnv from the env module. That
+ *                        module is known by its file name in the import, not
+ *                        through a file that exports it again
  *   coerce-boolean       `z.coerce.boolean()`: "false" and "0" become true
  *   custom-without-check `z.custom<T>()` with no function accepts anything
  *   report-input         `reportInput: true` outside tests: inputs, secrets
@@ -83,7 +89,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const USAGE = `Usage: bun border-scan.ts [paths...] [--root <dir>] [--env-module <file>]... [--skip <rule>]... [--json]
 
@@ -632,8 +638,62 @@ const ENV_IMPORTED =
 const ENV_MEMBER = /^\s*(?:\??\.\s*([\w$]+)|(?:\?\.)?\s*\[\s*(?:["']([\w$]*)["']|[^\]]*)\s*\])/;
 const VITE_CONSTANTS = new Set(["BASE_URL", "DEV", "PROD", "MODE", "SSR"]);
 
+/** `import a, { b as c } from "..."` and `import * as d from "..."`. */
+const IMPORT = /\bimport\s+(?!type\b)([\w$*\s{},]+?)\s*from\s*["']([^"']+)["']/g;
+const EXTENSION = /\.[cm]?[jt]sx?$/;
+
+/** Whether an import path names an env module: one given by --env-module, else a file named env. */
+function namesEnvModule(spec: string, file: string, envModules: ReadonlySet<string>): boolean {
+  if (envModules.size === 0) return ENV_FILE.test(`${basename(spec).replace(EXTENSION, "")}.ts`);
+  const bare = (path: string): string => path.replace(EXTENSION, "").replace(/[\\/]index$/, "");
+  const modules = [...envModules].map(bare);
+  if (spec.startsWith(".")) return modules.includes(bare(resolve(dirname(file), spec)));
+  // An alias such as `@/config/settings`: the folder it stands for is not known here.
+  const tail = bare(spec.replace(/^(?:[@~#]\/|#|\/)/, ""));
+  return modules.some((path) => path.split(sep).join("/").endsWith(`/${tail}`));
+}
+
+/** The names a file imports from the env module. */
+function envImports(code: string, file: string, envModules: ReadonlySet<string>): Set<string> {
+  const names = new Set<string>();
+  for (const [, clause = "", spec = ""] of code.matchAll(IMPORT)) {
+    if (!namesEnvModule(spec, file, envModules)) continue;
+    for (const part of clause.split(/[{},]/)) {
+      const name = /([\w$]+)\s*$/.exec(part)?.[1];
+      if (name !== undefined && !/^\s*type\s/.test(part)) names.add(name);
+    }
+  }
+  return names;
+}
+
+/** The text before the call that has the value at `from`..`to` as a whole argument, else "". */
+function calleeOf(code: string, from: number, to: number): string {
+  if (!/^\s*[,)]/.test(code.slice(to, to + 200))) return "";
+  if (!/[(,]\s*$/.test(code.slice(Math.max(0, from - 200), from))) return "";
+  let depth = 0;
+  for (let index = from - 1; index >= 0; index -= 1) {
+    const char = code.charAt(index);
+    if (")]}".includes(char)) depth += 1;
+    else if ("([{".includes(char)) {
+      if (depth === 0)
+        return char === "(" ? code.slice(Math.max(0, index - 200), index).trimEnd() : "";
+      depth -= 1;
+    }
+  }
+  return "";
+}
+
+/** Whether the call checks what it is given: a schema that parses, or a function of the env module. */
+function checksEnv(callee: string, names: ReadonlySet<string>): boolean {
+  const called = callee.replace(/<[^()]*>$/, "").trimEnd();
+  if (/(?<!\bJSON\s*)\.\s*(?:parse|safeParse|parseAsync|safeParseAsync)$/.test(called)) return true;
+  const [, before = "", name = ""] =
+    /(\bfunction\s+)?(?<![\w$.]\s*)([\w$]+)(?:\s*\.\s*[\w$]+)?$/.exec(called) ?? [];
+  return before === "" && names.has(name);
+}
+
 /** Reads of the environment. Setting or deleting a variable is none, nor is a constant of Vite. */
-function envReads(code: string): number[] {
+function envReads(code: string, checks: ReadonlySet<string>): number[] {
   const found = [...code.matchAll(ENV_TAKEN), ...code.matchAll(ENV_IMPORTED)].map(
     (match) => match.index,
   );
@@ -645,7 +705,7 @@ function envReads(code: string): number[] {
     if (member !== null) {
       if (/\bdelete\s+$/.test(before)) continue;
       if (/^\s*=(?![=>])/.test(rest.slice(member[0].length))) continue;
-    }
+    } else if (checksEnv(calleeOf(code, match.index, end), checks)) continue;
     if (match[0].startsWith("import")) {
       const taken = /\{([^{}]*)\}\s*=\s*$/.exec(before)?.[1]?.split(",") ?? [];
       const names =
@@ -711,9 +771,12 @@ const offsets = (code: string, pattern: string): number[] =>
   [...code.matchAll(new RegExp(pattern, "g"))].map((match) => match.index);
 
 /** One finder per rule: the offsets of its findings in the blanked code. */
-const FINDERS: Record<RuleId, (code: string, zod: string, jsx: boolean) => number[]> = {
+const FINDERS: Record<
+  RuleId,
+  (code: string, zod: string, jsx: boolean, envNames: ReadonlySet<string>) => number[]
+> = {
   "json-cast": (code, _, jsx) => jsonCasts(code, jsx),
-  "env-read": envReads,
+  "env-read": (code, _, _jsx, envNames) => envReads(code, envNames),
   "coerce-boolean": (code, zod) => offsets(code, `${zod}coerce\\s*\\.\\s*boolean\\s*\\(`),
   "custom-without-check": customsWithoutCheck,
   "report-input": (code) => offsets(code, `\\breportInput\\b["']?\\s*:\\s*true\\b`),
@@ -743,11 +806,12 @@ function scanFile(
     inProject.split(sep).some((part) => TEST_FOLDERS.has(part));
   const isEnvModule =
     envModules.has(file) || (envModules.size === 0 && ENV_FILE.test(basename(file)));
+  const envNames = envImports(code, file, envModules);
   const findings: Finding[] = [];
   for (const rule of active) {
     if (isTest && rule !== "coerce-boolean") continue;
     if (rule === "env-read" && (isEnvModule || TOOL_CONFIG.test(file))) continue;
-    const at = FINDERS[rule](code, zod, jsx).map(
+    const at = FINDERS[rule](code, zod, jsx, envNames).map(
       (offset) => code.slice(0, offset).split("\n").length,
     );
     for (const line of new Set(at)) {

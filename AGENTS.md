@@ -233,6 +233,8 @@ silently: nobody sees it in the diff of the file that changed.
    same change, and `bun maintenance/check-versions.ts` prints `ok`
    before the change is done. That file and `tests/` are for maintainers:
    nothing an agent loads may link to them.
+   A date next to a version is the day the facts were run on that version. When
+   only the number is raised, the text says what was run again, or it names no patch.
 
 1. One home per rule. When a rule moves, the old place gets a link, not a
    second copy.

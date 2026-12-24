@@ -74,6 +74,23 @@ const reads: readonly Row[] = [
   ["head-handler", `app.on(\n  "HEAD",\n  "/x", h);`, `app.on(["GET"], "/x", h);`],
   ["raw-request-read", `const b = await c.req\n  .json();`, `c.req.valid("json");`],
   ["raw-request-read", `${HONO}app.get("/", (ctx) => ctx.req.query());`, `ctx.req.query();`],
+  [
+    "raw-request-read",
+    `const b = await c.req.json();\nsave(b);\nSchema.parse(b);`,
+    `const b = Schema.parse(await c.req.json());`,
+    `const r = z.object({ a: z.string() }).safeParse(await c.req.json().catch(() => null));`,
+    `const r = await Schema.safeParseAsync(\n  (await c.req.json()) as unknown,\n);`,
+    `const r = Schema.parse({ id: c.req.param("id"), ...c.req.query() });`,
+    `const r = v.parse(Schema, await c.req.json());\nconst q = safeParse(Schema, c.req.query());`,
+    `const b: unknown = await c.req.json();\nconst r = Schema.safeParse(b);`,
+    `let b;\ntry {\n  b = await c.req.json();\n} catch {\n  b = {};\n}\nSchema.parse(b);`,
+  ],
+  ["raw-request-read", `const f = JSON.parse(c.req.query("filter"));`],
+  ["raw-request-read", `const f = parse(c.req.query("filter"));`],
+  ["raw-request-read", `const r = Schema.parse(clean(await c.req.json()));`],
+  ["raw-request-read", `const r = Schema.parse(a); save(await c.req.json());`],
+  ["raw-request-read", `const b = await c.req.json();\nItem.parse(b.item);\nsave(b);`],
+  ["raw-request-read", `const r = Schema.parse(a, () => c.req.param("id"));`],
   ["v4-adapter-import", `const a = await import("hono/bun");`, `import a from "@hono/bun";`],
   ["v4-adapter-import", `const a = require("hono/bun");`, `fail('from "hono/bun"');`],
   ["context-variable-map", `interface ContextVariableMap {}`, `fail("ContextVariableMap");`],
@@ -226,6 +243,29 @@ test.each<[string, string, boolean, readonly Files[]]>([
   expect(
     audit(Object.fromEntries(files.flatMap((file) => Object.entries(file)))).out.includes(rule),
   ).toBe(isReported);
+});
+
+/** What is true for Hono 5 only: the import of a subpath and the API that left or changed. */
+const ONLY_FIVE: Files = {
+  "tsconfig.json": `{"compilerOptions":{"moduleResolution":"node"}}`,
+  "a.ts": `${V4}\napp.mount("/a", h);\nconst p = c.req.routePath;`,
+  "b.ts": `${HONO}app.fire();`,
+  "c.ts": `import { createMiddleware } from "hono/factory";\ncreateMiddleware(run);`,
+  "d.ts": `const w = createBunWebSocket();`,
+};
+test("H4: what only Hono 5 makes wrong is no finding on Hono 4", () => {
+  const rules = (files: Files) => {
+    const { out } = run("hono-audit.ts", project({ ...ONLY_FIVE, ...files }), ["--json"]);
+    return [...out.matchAll(/"rule": "([^"]+)"/g)].map(([, rule]) => String(rule)).toSorted();
+  };
+  const node10 = "module-resolution-node10";
+  const inFour = { ...pack(""), ...pack("p/", uses("^4.9")), "p/a.ts": "" };
+  expect(rules(pack("", uses("^4.9")))).toEqual(["hono-version", "no-secure-headers"]);
+  expect(rules(inFour)).not.toContain(node10);
+  const five = [GONE, "v4-app-mount", "v4-route-path", "v4-app-fire", node10];
+  const old = ["deprecated-factory-helpers", "deprecated-bun-websocket", "no-secure-headers"];
+  expect(rules(pack("", uses("^5.0")))).toEqual([...five, ...old].toSorted());
+  expect(rules({ ...inFour, ...pack("q/", uses("^5")), "q/a.ts": "" })).toContain(node10);
 });
 
 test("H1: a rule is said once, with every line of each file", () => {

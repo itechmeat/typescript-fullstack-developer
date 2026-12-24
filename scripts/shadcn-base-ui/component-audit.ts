@@ -12,8 +12,10 @@
  * paths      files or folders. Default: src/ under the root. Folders named
  *            node_modules, dist, build, coverage, out and folders that
  *            start with a dot are skipped. Files: .ts .tsx .js .jsx .css.
- * --root     the project folder with package.json. Default: the current
- *            folder. Its package.json and components.json are checked.
+ * --root     the project folder. Its package.json and components.json are
+ *            checked. Default: the current folder for src/, and for the
+ *            packages the nearest package.json above the files, so that a
+ *            path from a workspace root is judged by its own package.
  * --fail-on  the lowest severity that makes the exit code 1. Default: error.
  * --rules    the rule list. Default: assets/shadcn-base-ui/audit-rules.json
  *            of this skill.
@@ -34,13 +36,15 @@
  * are seen in `className` and in cn, clsx, cx, cva and twMerge calls, two or
  * more together, not in a variable. Read each finding before changing code.
  * A link rendered through a component counts when the scanned code defines
- * that component with a Base UI button; one of unknown origin is a warning,
- * and one built with useRender keeps the role of the link. A rule about
- * utility classes is reported once per file, with its lines. Where neither
+ * that component with a Base UI button, or lets it spread its props on such a
+ * component. One whose definition was not read, or shows no Base UI button, is
+ * a warning that asks you to look at the rendered element. One built with
+ * useRender keeps the role of the link. A rule about utility classes is
+ * reported once per file, with its lines. Where neither
  * the package.json nor the code names @base-ui/react, stderr says so: the
  * rules do not judge a library built on something else.
- * Without a package.json in the root the packages are not checked, which it
- * says on stderr and as `packagesChecked` in the JSON.
+ * Without a package.json in the root, or above the files, the packages are not
+ * checked, which it says on stderr and as `packagesChecked` in the JSON.
  *
  * Exit codes:
  *   0  no finding at or above the --fail-on severity
@@ -53,6 +57,9 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+
+import { InputError, isRecord } from "../architecture/source.ts";
+import { ownerOf } from "../vite/workspace.ts";
 
 const USAGE = `Usage: bun component-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none] [--rules <file>] [--json]
 
@@ -417,8 +424,6 @@ interface Finding {
   readonly reference: string;
 }
 
-class InputError extends Error {}
-
 /** Base UI components whose popup sits in a Positioner inside a Portal. */
 const POSITIONED = new Set([
   "autocomplete",
@@ -440,7 +445,7 @@ const CSS_FILE = /\.css$/;
 
 function parseArgs(argv: readonly string[]) {
   const paths: string[] = [];
-  let root = process.cwd();
+  let root: string | undefined;
   let failOn: Severity | "none" = "error";
   let rules = join(dirname(import.meta.dir), "..", "assets", "shadcn-base-ui", "audit-rules.json");
   let json = false;
@@ -466,12 +471,8 @@ function parseArgs(argv: readonly string[]) {
     } else if (arg.startsWith("--")) throw new InputError(`unknown option ${arg}`);
     else paths.push(resolve(arg));
   }
-  if (paths.length === 0) paths.push(join(root, "src"));
+  if (paths.length === 0) paths.push(join(root ?? process.cwd(), "src"));
   return { paths, root, failOn, rules, json };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isRule(value: unknown): value is Rule {
@@ -596,6 +597,8 @@ interface Definitions {
   readonly buttons: Set<string>;
   /** Components built with useRender, which give the rendered element no role. */
   readonly plain: Set<string>;
+  /** Component to the components it spreads its props on. */
+  readonly passes: Map<string, readonly string[]>;
   /** Components that read the prop asChild themselves. */
   readonly asChild: Set<string>;
 }
@@ -615,6 +618,13 @@ function define({ text, code, elements }: Source, into: Definitions): void {
       const own = element.from >= index && element.from < to;
       return own && part !== undefined && actsAsButton(element, imports);
     });
+    const spread = elements.filter(
+      (element) => element.from >= index && element.from < to && element.attributes.has("..."),
+    );
+    into.passes.set(
+      name,
+      spread.map((element) => element.name),
+    );
     if (base) into.buttons.add(name);
     else if (/\buseRender\s*\(/.test(body)) into.plain.add(name);
     if (/\basChild\b(?!\s*[/>])/.test(body.replace(/<[A-Z][^<]*/g, ""))) into.asChild.add(name);
@@ -648,6 +658,9 @@ function actsAsButton(element: JsxElement, imports: BaseUiImports): boolean {
   if (/^(tooltip|preview-?card|hover-?card|context-?menu)/i.test(name)) return false;
   return /^button\.$|(^|[\w.])(Button|ButtonPrimitive|Trigger|Close)$/.test(name);
 }
+
+const LINK_FIX =
+  "render a plain <a> (or the router link) with the button styles, as ButtonLink in templates/shadcn-base-ui/button/Button.tsx";
 
 function structuralFindings(
   shown: string,
@@ -684,10 +697,14 @@ function structuralFindings(
       add(parent, {
         rule: "button-render-link",
         severity: certain && !definitions.plain.has(parent.name) && forced ? "error" : "warning",
-        message: forced
-          ? 'With nativeButton={false} Base UI sets role="button" on the rendered element, so the link is announced as a button'
-          : 'A link rendered as a button: Base UI gives it type="button" and expects a <button>; nativeButton={false} would announce it as a button',
-        fix: "Render a plain <a> (or the router link) with the button styles, as ButtonLink in templates/shadcn-base-ui/button/Button.tsx",
+        message: !certain
+          ? `A link rendered through ${parent.name}: its definition was not read or shows no Base UI button, so what it renders is not known. If it is one, the link gets ${forced ? 'role="button" and is announced as a button' : 'type="button", and nativeButton={false} would announce it as a button'}`
+          : forced
+            ? 'With nativeButton={false} Base UI sets role="button" on the rendered element, so the link is announced as a button'
+            : 'A link rendered as a button: Base UI gives it type="button" and expects a <button>; nativeButton={false} would announce it as a button',
+        fix: certain
+          ? LINK_FIX.replace("render", "Render")
+          : `Look at the rendered element first. When it has one of these attributes: ${LINK_FIX}`,
         reference: "references/shadcn-base-ui/composition.md",
       });
     }
@@ -904,11 +921,25 @@ function main(argv: readonly string[]): number {
     );
   }
 
-  const findings: Finding[] = checkPackage(options.root, ruleFile);
-  const packagesChecked = existsSync(join(options.root, "package.json"));
+  const owners = [...new Set(files.map((file) => dirname(file)))].map(ownerOf);
+  const roots =
+    options.root === undefined
+      ? [...new Set(owners)].filter((folder) => folder !== undefined)
+      : [options.root];
+  const findings: Finding[] = roots.flatMap((root) => checkPackage(root, ruleFile));
+  const manifests = roots.map((root) => join(root, "package.json")).filter(existsSync);
+  const packagesChecked =
+    manifests.length > 0 && (options.root !== undefined || !owners.includes(undefined));
   if (!packagesChecked)
-    console.error(`component-audit: no package.json in ${options.root}: packages not checked`);
-  const definitions: Definitions = { buttons: new Set(), plain: new Set(), asChild: new Set() };
+    console.error(
+      `component-audit: no package.json in ${options.root ?? `${process.cwd()} or above the files`}: packages not checked`,
+    );
+  const definitions: Definitions = {
+    buttons: new Set(),
+    plain: new Set(),
+    passes: new Map(),
+    asChild: new Set(),
+  };
   const sources = files.map((file) => {
     const css = CSS_FILE.test(file);
     const raw = readFileSync(file, "utf8");
@@ -918,21 +949,27 @@ function main(argv: readonly string[]): number {
     if (!css) define(source, definitions);
     return { file, css, raw, source };
   });
-  const manifest = join(options.root, "package.json");
   const usesBaseUi =
-    (packagesChecked && readFileSync(manifest, "utf8").includes('"@base-ui')) ||
+    manifests.some((manifest) => readFileSync(manifest, "utf8").includes('"@base-ui')) ||
     sources.some(({ source }) => /["']@base-ui(-components)?\/react/.test(source.text));
   if (!usesBaseUi)
     console.error(
       "component-audit: no @base-ui/react in the package.json or the code: these rules are for a library on Base UI",
     );
   // `export { MenuTrigger as DropdownMenuTrigger }`: the same component under a second name.
-  for (const { source } of sources)
-    for (const [, name = "", second = ""] of source.code.matchAll(
-      /\b([A-Z]\w*)\s+as\s+([A-Z]\w*)/g,
-    ))
-      for (const kind of [definitions.buttons, definitions.plain, definitions.asChild])
-        if (kind.has(name)) kind.add(second);
+  const { buttons, plain, passes, asChild } = definitions;
+  const seconds = sources.flatMap(({ source }) => [
+    ...source.code.matchAll(/\b([A-Z]\w*)\s+as\s+([A-Z]\w*)/g),
+  ]);
+  for (let before = -1; before !== buttons.size;) {
+    before = buttons.size;
+    for (const [, name = "", second = ""] of seconds)
+      for (const kind of [buttons, plain, asChild]) if (kind.has(name)) kind.add(second);
+    // A wrapper of a wrapper is a button too: it hands `render` on with its props.
+    for (const [name, targets] of passes)
+      if (!plain.has(name) && targets.some((target) => buttons.has(target) && !plain.has(target)))
+        buttons.add(name);
+  }
   for (const { file, css, raw, source } of sources) {
     const module = file.endsWith(".module.css");
     const shown = relative(process.cwd(), file) || file;

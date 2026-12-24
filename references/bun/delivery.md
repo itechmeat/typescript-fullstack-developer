@@ -53,7 +53,7 @@ code ([supply-chain.md](supply-chain.md)): for one you have not read use
 ```json
 {
   "scripts": {
-    "dev": "bun --hot src/server.ts",
+    "dev": "bun --watch src/server.ts",
     "start": "NODE_ENV=production bun src/server.ts",
     "build": "bun build --target=bun --production --public-path=/ --env='PUBLIC_*' ./src/server.ts --outdir dist",
     "typecheck": "bun check",

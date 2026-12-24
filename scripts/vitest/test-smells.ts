@@ -58,6 +58,8 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
+import { InputError } from "../architecture/source.ts";
+
 const USAGE = `Usage: bun test-smells.ts [paths...] [--root <dir>] [--json] [--strict]
 
 Lists Vitest test code that passes when it should fail, depends on the machine,
@@ -80,7 +82,7 @@ interface Finding {
   readonly text: string;
 }
 
-export class InputError extends Error {}
+export { InputError };
 
 const SKIPPED_FOLDERS = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 

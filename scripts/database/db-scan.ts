@@ -27,7 +27,15 @@
  *      test, tests, e2e, __tests__, __mocks__). A statement whose only
  *      substitutions are constants (`${TABLE_NAME}`) or calls of a function
  *      that quotes an identifier (`${quoteIdentifier(name)}`) is not reported.
- *   4. A loop over chunks or batches (`i += CHUNK_SIZE`, `const batch of`) is
+ *      A rule with `names` reports a substitution in the place of a name (a table,
+ *      a column, a sort order, a PRAGMA), which cannot be a parameter, under the
+ *      rule it names there, and not at all when the name comes from literals
+ *      in the same file: a constant, a loop over a constant list, a field or a key
+ *      of a constant object that nothing changes. A substitution in any other
+ *      place, or inside quotes of SQL text, stays a finding of the rule itself, also
+ *      beside a name. `$${n}`, the number of a parameter, is no value.
+ *   4. A loop whose query names the item as its table (`for (const table of
+ *      tables) db.delete(table)`) is no N+1 and is not reported. A loop over chunks or batches (`i += CHUNK_SIZE`, `const batch of`) is
  *      not reported as a query in a loop, and a query in two nested loops is
  *      reported once. A rule marked `"perFile"` gives one finding per file
  *      with the number of places.
@@ -61,7 +69,7 @@ type Severity = "error" | "warning";
 interface Rule {
   readonly id: string;
   readonly severity: Severity;
-  readonly kind: "call" | "line" | "loop" | "project";
+  readonly kind: "call" | "line" | "loop" | "project" | "name";
   readonly message: string;
   readonly fix: string;
   readonly reference: string;
@@ -79,6 +87,8 @@ interface Rule {
   readonly exceptPath?: string;
   /** False: test files and their helpers are left out. */
   readonly tests?: boolean;
+  /** The rule for a substitution that stands in the place of a name and not of a value. */
+  readonly names?: string;
   /** One finding per file, with the number of places. */
   readonly perFile?: boolean;
 }
@@ -176,7 +186,7 @@ function isRule(value: unknown): value is Rule {
   return (
     typeof id === "string" &&
     (severity === "error" || severity === "warning") &&
-    (kind === "call" || kind === "line" || kind === "loop" || kind === "project") &&
+    ["call", "line", "loop", "project", "name"].includes(String(kind)) &&
     typeof message === "string" &&
     typeof fix === "string" &&
     typeof reference === "string" &&
@@ -187,6 +197,7 @@ function isRule(value: unknown): value is Rule {
     optionalList("requireAll") &&
     optionalList("onlyIfImports") &&
     optionalString("exceptPath") &&
+    optionalString("names") &&
     optionalFlag("named") &&
     optionalFlag("tests") &&
     optionalFlag("perFile") &&
@@ -450,6 +461,379 @@ const builderNames = (code: string): string =>
 /** A substitution that cannot carry a value from outside: a constant, or a quoted identifier. */
 const SAFE_PART =
   /\$\{\s*(?:[A-Z][A-Z\d_]*|(?:[\w$]+\.)*(?:quote|escape)_?Ident\w*\([^(){}]*\))\s*\}/g;
+// Names from literals ---------------------------------------------------------
+
+/** Where a name gets its value: the text it covers and the expression, if there is one to read. */
+interface Binding {
+  readonly from: number;
+  readonly to: number;
+  /** The place of the value, or of the list whose items it takes. Undefined: not readable. */
+  readonly value?: readonly [from: number, to: number];
+}
+
+const wordOf = (name: string): string => `(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`;
+
+/** The index of the bracket that closes the one at `open`. */
+const closing = (code: string, open: number): number | undefined => {
+  const inside = argumentsText(code, open);
+  return inside === undefined ? undefined : open + inside.length + 1;
+};
+
+/** The place of the expression before `end`: a name, a call of Object, a list in brackets. */
+function listBefore(code: string, end: number): readonly [number, number] | undefined {
+  const last = code.slice(0, end).trimEnd().length;
+  if (!/[)\]]/.test(code[last - 1] ?? "")) {
+    const name = /[\w$]+(?:\s*\.\s*[\w$]+)*$/.exec(code.slice(Math.max(0, last - 200), last))?.[0];
+    return name === undefined ? undefined : [last - name.length, last];
+  }
+  let depth = 0;
+  for (let i = last - 1; i >= 0; i--) {
+    if (/[)\]}]/.test(code[i]!)) depth++;
+    else if (/[([{]/.test(code[i]!) && --depth === 0) {
+      const callee = /\bObject\s*\.\s*\w+\s*$/.exec(code.slice(Math.max(0, i - 80), i))?.[0];
+      return [i - (callee?.length ?? 0), last];
+    }
+  }
+  return undefined;
+}
+
+/** Every place in the code that gives the name a value. */
+function bindingsOf(code: string, name: string): Binding[] {
+  const found: Binding[] = [];
+  const word = wordOf(name);
+  const blockAround = (index: number): readonly [number, number] => {
+    let depth = 0;
+    for (let i = index - 1; i >= 0; i--) {
+      if (code[i] === "}") depth++;
+      else if (code[i] === "{" && depth-- === 0) return [i, closing(code, i) ?? code.length];
+    }
+    return [0, code.length];
+  };
+  for (const match of code.matchAll(/\b(const|let|var)\s+(?=([\w$]+|[[{]))/g)) {
+    const at = match.index + match[0].length;
+    const isPattern = /[[{]/.test(match[2]!);
+    const end = isPattern ? (closing(code, at) ?? at) + 1 : at + match[2]!.length;
+    if (!new RegExp(isPattern ? word : `^${word}$`).test(code.slice(at, end))) continue;
+    const head = /\bfor\s*(?:await\s*)?\(\s*$/.exec(code.slice(0, match.index));
+    if (head !== null) {
+      const open = code.lastIndexOf("(", match.index);
+      const close = closing(code, open) ?? open;
+      const of = /^\s*of\s+/.exec(code.slice(end, close));
+      const value =
+        of === null || match[1] !== "const" ? undefined : ([end + of[0].length, close] as const);
+      found.push({ from: open, to: bodyEnd(code, close + 1), ...(value && { value }) });
+      continue;
+    }
+    const [from, to] = blockAround(match.index);
+    const equals = /^\s*(?::[^=;]*)?=(?![=>])\s*/.exec(code.slice(end, end + 400));
+    const start = end + (equals?.[0].length ?? 0);
+    const isRead = match[1] === "const" && equals !== null;
+    found.push({ from, to, ...(isRead && { value: [start, bodyEndOf(code, start)] as const }) });
+  }
+  // Parameters: `(name) =>`, `function f(name) {`, `name =>`. The first one of a callback takes the items of its list.
+  for (const { index } of code.matchAll(new RegExp(word, "g"))) {
+    const isLone = /^\s*=>/.test(code.slice(index + name.length, index + name.length + 40));
+    let depth = 0;
+    for (let open = index - 1; open >= 0; open--) {
+      if (/[)\]}]/.test(code[open]!)) depth++;
+      else if (/[[{(]/.test(code[open]!) && depth-- === 0) {
+        depth = 0;
+        if (code[open] !== "(") continue;
+        const close = closing(code, open) ?? code.length;
+        const after = /^\s*(?::[^;={}]*)?(?:=>\s*|(?=\{))/.exec(code.slice(close + 1, close + 400));
+        const before = code.slice(Math.max(0, open - 200), open);
+        if (!isLone && (after === null || /\b(?:if|while|switch|for|with)\s*$/.test(before))) {
+          // A bracket of an expression: the parameters may stand further out.
+          if (/\{/.test(code.slice(open, index))) break;
+          continue;
+        }
+        const callback = isLone ? open : code.slice(0, open).search(/\(\s*(?:async\s*)?$/);
+        const isFirst = !/,/.test(code.slice(open + 1, index).replace(/^\s*[[{][^\]}]*$/, ""));
+        const method = /\.\s*(?:forEach|map|flatMap|filter|some|every)\s*$/.exec(
+          callback === -1 ? "" : code.slice(0, callback),
+        );
+        const value = method === null || !isFirst ? undefined : listBefore(code, method.index);
+        const from = isLone ? index : open;
+        const arrow = isLone ? code.indexOf("=>", index) + 2 : close + 1 + (after?.[0].length ?? 0);
+        found.push({ from, to: bodyEnd(code, arrow), ...(value && { value }) });
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/** The end of the value of a declaration that begins at `start`. */
+const bodyEndOf = (code: string, start: number): number => {
+  if (code[start] !== "{") return bodyEnd(code, start);
+  const close = closing(code, start) ?? code.length;
+  return /^\s*(?:as|satisfies)\b/.test(code.slice(close + 1, close + 40))
+    ? bodyEnd(code, close + 1)
+    : close + 1;
+};
+
+/** Something in the file gives the name another value, or changes the object or the list behind it. */
+const isChanged = (code: string, name: string): boolean =>
+  new RegExp(`(?<!\\b(?:const|let|var)\\s+)${wordOf(name)}\\s*=(?![=>])`).test(code) ||
+  new RegExp(
+    `${wordOf(name)}\\s*(?:\\.\\s*(?:push|unshift|splice|fill|copyWithin)\\s*\\(|(?:\\.\\s*[\\w$]+|\\[[^\\]]*\\])+\\s*(?:[-+*/|&?]{0,2}=)(?![=>]))|\\bObject\\s*\\.\\s*assign\\s*\\(\\s*${wordOf(name)}`,
+  ).test(code);
+
+/**
+ * Whether the expression at a place can only be a text (or a list or an object of texts) that is
+ * written out in this file. `code` has the text of strings blanked: a quote pair is a literal.
+ */
+function isLiteral(code: string, from: number, to: number, seen: readonly string[] = []): boolean {
+  let start = from;
+  let end = to;
+  for (;;) {
+    while (start < end && /\s/.test(code[start]!)) start++;
+    while (end > start && /[\s;!]/.test(code[end - 1]!)) end--;
+    const cast = /\s(?:as|satisfies)\s+[\w$.<>[\]|,\s]+$/.exec(code.slice(start, end));
+    if (cast !== null) end = start + cast.index;
+    else if (code[start] === "(" && closing(code, start) === end - 1) {
+      start++;
+      end--;
+    } else break;
+  }
+  const text = code.slice(start, end);
+  // Literals alone, also as items and fields: what is left holds no name and no substitution.
+  const rest = text
+    .replaceAll(/(["'`])\s*\1/g, "0")
+    .replaceAll(/(?<=[{,]\s*)[\w$]+(?=\s*:)/g, "")
+    .replaceAll(/\b(?:\d[\w.]*|true|false|null|undefined|as\s+const)\b/g, "");
+  if (text !== "" && /^[\s,:[\]{}]*$/.test(rest)) return true;
+  const { index: question = -1 } = /(?<!\?)\?(?![?.])/.exec(text) ?? {};
+  if (question !== -1) {
+    let depth = 0;
+    for (let i = question + 1; i < text.length; i++) {
+      if (/[([{?]/.test(text[i]!)) depth++;
+      else if (/[)\]}]/.test(text[i]!)) depth--;
+      else if (text[i] === ":" && depth-- === 0)
+        return (
+          isLiteral(code, start + question + 1, start + i, seen) &&
+          isLiteral(code, start + i + 1, end, seen)
+        );
+    }
+    return false;
+  }
+  const listed = /^Object\s*\.\s*(?:keys|values|entries|freeze)\s*\(/.exec(text);
+  if (listed !== null && closing(code, start + listed[0].length - 1) === end - 1)
+    return isLiteral(code, start + listed[0].length, end - 1, seen);
+  // `name`, `spec.table`, `COLUMNS[sort]`: what a literal object holds is a literal.
+  const name = /^([\w$]+)(?:\s*[?!]?\.\s*[\w$]+|\s*!?(?:\?\.)?\[[^[\]]*\])*$/.exec(text)?.[1];
+  if (name === undefined || seen.includes(name) || isChanged(code, name)) return false;
+  const nearest = bindingsOf(code, name)
+    .filter((it) => it.from <= start && start <= it.to)
+    .toSorted((a, b) => a.to - a.from - (b.to - b.from))[0];
+  if (nearest?.value === undefined) return false;
+  return isLiteral(code, nearest.value[0], nearest.value[1], [...seen, name]);
+}
+
+// The place of a substitution ---------------------------------------------------
+
+/** Stands for a substitution in the text of a statement. */
+const HOLE = "\uE000";
+const CLAUSE =
+  /\b(?:SELECT|FROM|WHERE|SET|VALUES|HAVING|LIMIT|OFFSET|FETCH|ORDER\s+BY|GROUP\s+BY|PARTITION\s+BY|ON|USING|RETURNING|JOIN)\b/gi;
+/** A comparison with something that is no column: what stands before it is one. */
+const COMPARED = new RegExp(
+  String.raw`^\s*(?:=|<>|!=|<=?|>=?|~\*?|(?:NOT\s+)?(?:IN|I?LIKE|BETWEEN)\b|IS\b)\s*(?:(?:ANY|ALL|SOME)\s*)?\(?\s*(?:[$?:@'\d${HOLE}]|NOT\b|NULL\b|TRUE\b|FALSE\b|DISTINCT\b|SELECT\b|\w+\(\s*[)$?:@${HOLE}])`,
+  "i",
+);
+const BEFORE_NAME = new RegExp(
+  String.raw`(?:(?<!\bDISTINCT\s+)\bFROM|\b(?:JOIN|INTO|(?<!FOR\s+)UPDATE|TABLE|VIEW|INDEX|TRIGGER|COLUMN|SCHEMA|REFERENCES|TRUNCATE|VACUUM|ANALYZE|REINDEX|SAVEPOINT|RELEASE|COLLATE|CALL|LISTEN|UNLISTEN|NOTIFY|ONLY|RETURNING|(?:ORDER|GROUP|PARTITION)\s+BY|IF\s+(?:NOT\s+)?EXISTS|ROLLBACK\s+TO|SEARCH_PATH\s+TO))\s*$`,
+  "i",
+);
+
+/** Whether a substitution between the two texts of a statement is a name, which no parameter can be. */
+function isNamePlace(textBefore: string, textAfter: string): boolean {
+  let quote = "";
+  let before = "";
+  for (const ch of textBefore) {
+    if (quote === "") {
+      if (/["'`]/.test(ch)) quote = ch;
+      before += ch;
+    } else if (ch === quote) {
+      quote = "";
+      before += ch;
+    }
+  }
+  if (quote !== "") return quote !== "'";
+  if (/^\s*PRAGMA\b/i.test(before)) return true;
+  // A part of a name: `log_${year}`, `t.${column}`, `${table}.id`.
+  if (/(?:[\w"`]|\uE000)\s*\.\s*$/.test(before) && !/\d\.$/.test(before)) return true;
+  if (/^\.\s*[A-Za-z_"*\uE000]/.test(textAfter)) return true;
+  before = before.replace(/[A-Za-z_][\w\uE000]*$/, (word) =>
+    /\s/.test(textBefore.at(-1) ?? " ") ? word : "",
+  );
+  const after = textAfter.replace(/^[\w\uE000]+/, "");
+
+  let open = -1;
+  let inner = "";
+  for (let i = before.length - 1, depth = 0; i >= 0; i--) {
+    if (before[i] === ")") depth++;
+    else if (before[i] === "(" && depth-- === 0) {
+      open = i;
+      break;
+    }
+    if (depth === 0 && before[i] !== "(") inner = before[i] + inner;
+  }
+  const head = open === -1 ? "" : before.slice(0, open);
+  if (/\b(?:extract|substring|trim|overlay|position)\s*$/i.test(head)) return false;
+  if (BEFORE_NAME.test(before)) return true;
+  const isDefinition = /^\s*(?:CREATE|ALTER|DROP|TRUNCATE|REINDEX|VACUUM|ANALYZE|GRANT|REVOKE)\b/i;
+  // No statement that defines something takes a parameter for a name; a default is a value.
+  if (isDefinition.test(before) && !/\bSELECT\b/i.test(before))
+    return !/(?:\bDEFAULT|\bVALUES|\bIN|\bLIKE|\b(?:THEN|ELSE|WHEN)|[=<>+*/|-])\s*\(?\s*$/i.test(
+      before,
+    );
+  if (inner.trim() === "" || /^\s*[^()]*,\s*$/.test(inner)) {
+    if (/\b(?:INTO\s+[\w".`\uE000]+|ON\s+CONFLICT|USING)\s*$/i.test(head) && !CLAUSE_IN(inner))
+      return true;
+  }
+  if (/^\s*(?:DISTINCT\s+)?$/i.test(inner)) {
+    if (/\b(?:count|sum|min|max|avg)\s*$/i.test(head)) return true;
+    if (/\w\s*$/.test(head) && !CONDITION.test(head) && COMPARED.test(after.replace(/^\s*\)/, "")))
+      return !/\b(?:IN|VALUES|ANY|ALL|SOME)\s*$/i.test(head);
+  }
+  const clause =
+    [...inner.matchAll(CLAUSE)].at(-1)?.[0].toUpperCase().replaceAll(/\s+/g, " ") ?? "";
+  if (clause.endsWith(" BY"))
+    return !/(?:[=<>+*/|-]|\b(?:WHEN|THEN|ELSE|CASE|IN|LIKE|AND|OR))\s*$/i.test(inner);
+  if (/^(?:FROM|RETURNING)$/.test(clause) && /,\s*$/.test(inner)) return true;
+  if (clause === "SELECT" && /(?:\bSELECT|\bDISTINCT|\bALL|,)\s*$/i.test(inner))
+    return /^\s*(?:,|FROM\b|AS\b)/i.test(after) && /\bFROM\b/i.test(after);
+  if (/\bWITH(?:\s+RECURSIVE)?\s*$/i.test(before)) return true;
+  const mayCompare =
+    CONDITION.test(inner) ||
+    (clause === "SET" && /(?:\bSET|,)\s*$/i.test(inner)) ||
+    (inner.trim() === "" && CONDITION.test(head));
+  return mayCompare && COMPARED.test(after);
+}
+const CONDITION = /\b(?:WHERE|AND|OR|NOT|ON|HAVING|WHEN)\s*$/i;
+const CLAUSE_IN = (text: string): boolean => text.search(CLAUSE) !== -1;
+
+interface Part {
+  /** The text of a literal, or undefined for a substitution. */
+  readonly text?: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** The first argument from `from` as texts and substitutions; undefined when it is something else. */
+function partsOf(file: SourceFile, from: number, limit: number): Part[] | undefined {
+  const { code, withStrings } = file;
+  const parts: Part[] = [];
+  const operand = (start: number, end: number): boolean => {
+    let a = start;
+    let b = end;
+    while (a < b && /\s/.test(code[a]!)) a++;
+    while (b > a && /\s/.test(code[b - 1]!)) b--;
+    if (a === b) return false;
+    if (/["']/.test(code[a]!)) {
+      if (code.indexOf(code[a]!, a + 1) !== b - 1) return false;
+      parts.push({ text: withStrings.slice(a + 1, b - 1), from: a, to: b });
+    } else if (code[a] === "`") {
+      let text = a + 1;
+      for (let i = a + 1; i < b; i++) {
+        if (code[i] === "`") {
+          if (i !== b - 1) return false;
+          parts.push({ text: withStrings.slice(text, i), from: text, to: i });
+        } else if (code.startsWith("${", i)) {
+          const close = closing(code, i + 1);
+          if (close === undefined) return false;
+          parts.push({ text: withStrings.slice(text, i), from: text, to: i });
+          parts.push({ from: i + 2, to: close });
+          i = close;
+          text = close + 1;
+        }
+      }
+    } else parts.push({ from: a, to: b });
+    return true;
+  };
+  let start = from;
+  for (let i = from, depth = 0; i <= limit; i++) {
+    const ch = code[i]!;
+    if (i === limit || (depth === 0 && (ch === "," || ch === "+"))) {
+      if (!operand(start, i)) return undefined;
+      if (ch !== "+") break;
+      start = i + 1;
+    } else if (/[([{]/.test(ch)) depth++;
+    else if (/[)\]}]/.test(ch)) depth--;
+    else if (ch === "`") {
+      // Over a whole template, whose text may hold a plus.
+      let end = i + 1;
+      while (end < limit && code[end] !== "`")
+        end = code.startsWith("${", end) ? (closing(code, end + 1) ?? limit) + 1 : end + 1;
+      i = end;
+    }
+  }
+  return parts;
+}
+
+/** A list of `?`, as long as the values: `ids.map(() => "?").join(", ")`. */
+const PLACEHOLDERS =
+  /^\s*[^;"'`]*\.\s*(?:map\s*\(\s*\(?[\w\s,]*\)?\s*=>|fill\s*\()\s*(["'`])\?\1\s*\)\s*\.\s*join\s*\(\s*(["'`])[\s,]*\2\s*\)\s*$/;
+
+const textOf = (parts: readonly Part[]): string => parts.map((part) => part.text ?? HOLE).join("");
+
+/** What the substitutions of a built statement are: at least one value, at least one open name. */
+function substitutionsOf(
+  file: SourceFile,
+  from: number,
+  limit: number,
+): { readonly value: boolean; readonly name: boolean } {
+  const parts = partsOf(file, from, limit);
+  if (parts === undefined) return { value: true, name: false };
+  let value = false;
+  let name = false;
+  for (const [i, part] of parts.entries()) {
+    if (part.text !== undefined) continue;
+    const written = file.withStrings.slice(part.from, part.to);
+    if (new RegExp(`^${SAFE_PART.source}$`).test(`\${${written}}`)) continue;
+    const before = textOf(parts.slice(0, i));
+    // `$${values.length}` numbers a parameter.
+    if (before.endsWith("$") && /^[\w$.\s+*-]+$/.test(written)) continue;
+    if (PLACEHOLDERS.test(written) || PLACEHOLDERS.test(constantText(file, written, part.from)))
+      continue;
+    if (!isNamePlace(before, textOf(parts.slice(i + 1)))) value = true;
+    else if (!isLiteral(file.code, part.from, part.to)) name = true;
+  }
+  return { value, name };
+}
+
+/** The text of the constant with this name, or nothing. */
+function constantText({ code, withStrings }: SourceFile, written: string, at: number): string {
+  if (!/^\s*[\w$]+\s*$/.test(written)) return "";
+  const [nearest] = bindingsOf(code, written.trim())
+    .filter((it) => it.from <= at && at <= it.to)
+    .toSorted((a, b) => a.to - a.from - (b.to - b.from));
+  return nearest?.value === undefined ? "" : withStrings.slice(...nearest.value);
+}
+
+/** The names that the head of a loop or a callback gives to the item. */
+function itemNames(head: string): string[] {
+  const bound =
+    /\b(?:const|let|var)\s+([\w$]+|[[{][^\]}]*[\]}])\s*(?:of|in)\b/.exec(head)?.[1] ??
+    /(?:\(\s*(?:async\s*)?\(?|\basync\s+)\s*([\w$]+|[[{][^\]}]*[\]}])[^(]*$/.exec(head)?.[1] ??
+    "";
+  return [...bound.matchAll(/([\w$]+)\s*(?=[,}\]=]|$)/g)].map(([, name = ""]) => name);
+}
+
+/** Whether the query uses the item of the loop as its table. */
+function isPerTable(query: string, names: readonly string[]): boolean {
+  if (names.length === 0) return false;
+  const item = `(?:${names.map((name) => name.replaceAll("$", "\\$")).join("|")})(?:\\s*[?!]?\\.\\s*[\\w$]+)*`;
+  const table = /\.\s*(?:from|insert|update|delete)\s*\(\s*([^(),]*)/.exec(query)?.[1];
+  if (table !== undefined && table.trim() !== "")
+    return new RegExp(`^${item}(?:\\s+as\\s[^]*)?\\s*$`).test(table);
+  return new RegExp(
+    `\\.\\s*query\\s*\\[\\s*${item}|\\b(?:FROM|INTO|UPDATE|TABLE|JOIN|TRUNCATE|EXISTS)\\s+["\`\\\\]*\\$\\{\\s*(?:[\\w$.]+\\(\\s*)?${item}\\s*\\)?\\s*\\}`,
+    "i",
+  ).test(query);
+}
+
 /** The head of a loop that sends its items in groups. */
 const IN_CHUNKS = /\+=\s*[\w$.]*(?:chunk|batch|size|limit)|(?:chunk|batch)\s+of\b/i;
 
@@ -499,10 +883,18 @@ function checkFile(file: SourceFile, rules: readonly Rule[], findings: Finding[]
         const conditions = (rule.forbid ?? []).length + (rule.requireAll ?? []).length;
         const forbidden = (rule.forbid ?? []).some((pattern) => new RegExp(pattern).test(args));
         const missing = (rule.requireAll ?? []).some((pattern) => !new RegExp(pattern).test(args));
-        if (conditions === 0 || forbidden || missing) report(rule, lineOf(code, match.index));
+        if (conditions > 0 && !forbidden && !missing) continue;
+        const line = lineOf(code, match.index);
+        const { value, name } =
+          rule.names === undefined
+            ? { value: true, name: false }
+            : substitutionsOf(file, open + 1, open + 1 + length);
+        if (value) report(rule, line);
+        const named = rules.find((it) => it.id === rule.names);
+        if (name && named !== undefined) report(named, line);
       }
     } else if (rule.kind === "loop" && rule.pattern !== undefined) {
-      const query = new RegExp(rule.pattern);
+      const query = new RegExp(rule.pattern, "g");
       const loops =
         /\b(?:for(?:\s+await)?|while)\s*\(|\bdo\s*(?=\{)|\.(?:forEach|map|flatMap)(?:<[^();]*>)?\s*\(\s*(?:async\s*)?(?:(?:\([^)]*\)|[\w$]+)\s*(?::[^=;]*)?=>|function\b[^(]*\([^)]*\)[^{;]*(?=\{))/g;
       for (const match of file.code.matchAll(loops)) {
@@ -513,8 +905,12 @@ function checkFile(file: SourceFile, rules: readonly Rule[], findings: Finding[]
           start = match.index + match[0].length + head.length + 1;
         }
         const body = file.code.slice(start, bodyEnd(file.code, start));
-        const hit = query.exec(body);
-        if (hit === null) continue;
+        const items = itemNames(file.code.slice(match.index, start));
+        const hit = [...body.matchAll(query)].find(({ index }) => {
+          const at = start + index;
+          return !isPerTable(file.withStrings.slice(at, bodyEnd(file.code, at)), items);
+        });
+        if (hit === undefined) continue;
         const line = lineOf(file.code, start + hit.index);
         if (places.get(rule)?.includes(line) !== true) report(rule, line);
       }

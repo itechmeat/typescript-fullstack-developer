@@ -4,7 +4,7 @@ description: 'Working order and traps for full-stack TypeScript (tfd). Use when 
 license: MIT
 compatibility: Scripts need Bun and git. Model checking needs Quint (npm) and Java 17 or newer.
 metadata:
-  version: "0.4.1"
+  version: "0.4.2"
 ---
 
 # TypeScript full-stack developer (tfd)
@@ -58,16 +58,16 @@ Read a script's header before you run it. Copy only needed lines of a template.
   select the page, then join. In a deploy old and new code run together: each schema
   serves both; drop a column once no code that may run uses it. A mock proves no SQL:
   use a real engine, with rows of another owner.
-- **Jobs.** A stopped job leaves no error: alarm when a good run is overdue.
+- **Jobs.** A stopped job leaves no error: alarm on an overdue run.
 - **React.** Compute what follows from props or state, keep an id, no copy, reset with
-  a `key`. Answers come out of order. A form action resets its inputs: lock them while
-  it saves.
+  a `key`. Answers come out of order. A form action resets uncontrolled inputs: lock
+  them while it saves.
 - **State.** A tagged union, each variant with its data. A store tells subscribers
   each state.
-- **Browser.** `showModal()` brings focus and Escape, `popover` Escape. Anchor a
-  popover with `position-area`; set `display` only under `:popover-open`, or it stays
-  visible. Close a menu on a choice. Check contrast in both themes.
-- **Types.** Vite does not check them, nor `tsc --noEmit` on a root with `"files":[]`.
+- **Browser.** `showModal()` brings focus and Escape, an `auto` popover Escape. Anchor
+  it with `position-area` under `@supports`; set `display` only under `:popover-open`,
+  or it stays. Close a menu on a choice. Check contrast per theme.
+- **Types.** Vite does not check them, nor `tsc --noEmit` on a root of `references`.
   `!` and `as` hide the fault.
 - **Tests.** Expect what the rule says, not what the code does: if they differ, tell
   the owner. Test the failed write and the edge of each limit. Break the code once: a

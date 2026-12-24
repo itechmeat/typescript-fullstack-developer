@@ -5,7 +5,7 @@ serves code with Bun. It gives the rules that always hold and says which
 other file of the folder a task needs.
 
 Every fact in this folder was checked against Bun 1.5.0 (the newest
-release on 2026-12-21) with `@types/bun` 1.5.0 and TypeScript 7.1.2. A fact
+release on 2026-12-23) with `@types/bun` 1.5.0 and TypeScript 7.1.2. A fact
 that changed in 1.5 says so. When the project pins an older Bun, check a
 fact before relying on it: `bun --version`, then `bun <command> --help`.
 

@@ -35,5 +35,5 @@
     // Declaration files of dependencies are not this project's to fix
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "scripts", "*.ts"]
+  "include": ["src", "tests", "e2e", "scripts", "*.ts"]
 }

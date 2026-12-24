@@ -11,6 +11,8 @@
  *   R4  Input that cannot be read is exit 2 with a message in both scripts.
  *   R5  compiler-report lists what the compiler is silent about: a file it
  *       cannot parse, a file that opted out, a component it did not see.
+ *   R6  A file is judged by the package that owns it, and `catalog:` has a
+ *       version.
  *
  * R5 runs against a stand-in for Babel: a source file is the JSON of the tree
  * and of the events the compiler sends (recorded from the real one).
@@ -314,4 +316,58 @@ test("R5: .mts and .mjs files are read", () => {
     expect(run(REPORT, { ...BABEL, "src/keep.ts": NONE, [name]: source("useA", hook) }).code).toBe(
       1,
     );
+});
+
+test("R6: a path from the workspace root is judged by its own package", () => {
+  const json = JSON.stringify;
+  const memo =
+    'import { useMemo } from "react";\nexport const useA = () => useMemo(() => 1, []);\n';
+  const files = {
+    "package.json": json({ workspaces: ["packages/*"], catalog: { react: "^18.3.0" } }),
+    "packages/web/package.json": APP,
+    "packages/web/src/package.json": '{ "type": "module" }',
+    "packages/web/src/a.ts": memo,
+    "packages/old/package.json": json({ dependencies: { react: "catalog:" } }),
+    "packages/old/src/a.ts": memo,
+    "packages/bare/package.json": '{ "name": "bare" }',
+    "packages/bare/src/a.ts": memo,
+    "packages/api/package.json": '{ "name": "api" }',
+    "packages/api/src/a.ts": "export {};\n",
+  };
+  const { out: whole } = run(SCAN, files, ["src"]);
+  expect(rulesIn(whole)).toEqual(["no-react"]);
+  const root = join(scratch, `p${counter}`);
+  const scan = (...args: string[]): string[] => {
+    const { stdout } = spawnSync(process.execPath, [SCAN, ...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    return [...stdout.matchAll(/^(\S+) (?:error|warning) ([\w-]+): /gm)].map(
+      ([, file, rule]) => `${file} ${rule}`,
+    );
+  };
+  const web = "packages/web/src/a.ts:2 manual-memo";
+  const old = "packages/old/package.json react-major";
+  const bare = "packages/bare/package.json no-react";
+  expect(scan("packages/web/src")).toEqual([web]);
+  expect(scan("packages/old/src")).toEqual([old]);
+  expect(scan("packages/api/src")).toEqual(["packages/api/package.json no-react"]);
+  // Of several packages the one that neither names nor imports React is passed over.
+  expect(scan("packages")).toEqual([bare, old, web]);
+  expect(scan("packages/web/src", "--root", ".")).toEqual(["package.json no-react"]);
+});
+
+test("R3: the version behind catalog:, also with pnpm", () => {
+  const rules = (files: Files): string[] => rulesIn(run(SCAN, files).out);
+  const pkg = (more: object = {}): Files => ({
+    "package.json": JSON.stringify({ dependencies: { react: "catalog:" }, ...more }),
+  });
+  const yaml = (version: string): Files => ({
+    "pnpm-workspace.yaml": `catalog: { react: ${version} }`,
+  });
+  expect(rules({ ...pkg(), ...yaml("^18.3.0") })).toEqual(["react-major"]);
+  expect(rules({ ...pkg(), ...yaml("^19.3.1") })).toEqual([]);
+  expect(rules(pkg({ workspaces: { catalog: { react: "18.3.0" } } }))).toEqual(["react-major"]);
+  expect(rules(pkg())).toEqual(["react-unread"]);
+  expect(run(SCAN, { ...pkg(), "pnpm-workspace.yaml": "a: [" }).code).toBe(2);
 });

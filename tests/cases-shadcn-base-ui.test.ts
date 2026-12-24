@@ -13,6 +13,9 @@
  *       project sets, and reads a package hoisted to a folder above.
  *   U6  upgrade-check refuses a missing source folder; the shared reader finds
  *       components of the package root and every line of a release note.
+ *   U7  Files are judged by the package.json of the package that owns them, and
+ *       --root names another one.
+ *   U8  A link in a button is a fact only where the button was read.
  *
  * Run from a scratch project that has fast-check installed:
  *   cp -r <skill>/tests . && SKILL_ROOT=<skill> bun test tests/cases-shadcn-base-ui.test.ts
@@ -245,6 +248,57 @@ test("U4: banned packages under an alias, and a root without package.json", () =
   const bare = run("component-audit.ts", join(root, "src"), join(root, "src"), "--json");
   expect(bare.err).toContain("packages not checked");
   expect(bare.out).toContain('"packagesChecked": false');
+});
+
+test("U7: a path from the workspace root is judged by its own package", () => {
+  const banned = { dependencies: { "radix-ui": "1", "@base-ui/react": "1" } };
+  const root = project({
+    "package.json": '{"workspaces":["packages/*"],"devDependencies":{"tailwindcss":"4"}}',
+    "packages/ui/package.json": JSON.stringify({ name: "ui", ...banned }),
+    "packages/ui/src/package.json": '{ "type": "module" }',
+    "packages/ui/src/a.ts": "export const a = 1;",
+    "packages/ok/package.json": '{ "name": "ok" }',
+    "packages/ok/src/a.ts": "export const a = 1;",
+  });
+  const audit = (...args: string[]) => {
+    const file = join(SCRIPTS, "component-audit.ts");
+    const { stdout, stderr } = spawnSync(process.execPath, [file, ...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const found = [...stdout.matchAll(/^(\S+):1: error banned-package: (\S+):/gm)];
+    return [found.map(([, path, name]) => `${path} ${name}`).join(), stderr];
+  };
+  expect(audit("packages/ui/src")).toEqual(["packages/ui/package.json radix-ui", ""]);
+  expect(audit("packages")[0]).toBe("packages/ui/package.json radix-ui");
+  expect(audit("packages/ok/src")[0]).toBe("");
+  expect(audit("packages/ui/src", "--root", ".")[0]).toBe("package.json tailwindcss");
+});
+
+test("U8: a link in a button is a fact only where the button was read", () => {
+  const link = (name: string, from: string) =>
+    `import { ${name} } from "${from}";\nconst a = <${name} nativeButton={false} render={<a href="/d" />}>D</${name}>;`;
+  const root = project({
+    "src/button.tsx":
+      'import { Button as Base } from "@base-ui/react/button";\nexport const PressButton = (p) => <Base {...p} />;',
+    "src/wide.tsx": "export function WideButton({ ...p }) { return <PressButton {...p} />; }",
+    "src/box.tsx": "export const BoxButton = (p) => <div><i /></div>;",
+    "src/known.tsx": link("Button", "@base-ui/react/button"),
+    "src/read.tsx": link("PressButton", "./button"),
+    "src/outer.tsx": link("WideButton", "./wide"),
+    "src/other.tsx": link("BoxButton", "./box"),
+    "src/unread.tsx": link("KitButton", "@acme/kit"),
+  });
+  const { out } = run("component-audit.ts", root);
+  const line = /^src\/(\w+)\S+ (\w+) button-render-link: (With|A link rendered through)/gm;
+  expect([...out.matchAll(line)].map(([, ...found]) => found.join(" "))).toEqual([
+    "known error With",
+    "other warning A link rendered through",
+    "outer error With",
+    "read error With",
+    "unread warning A link rendered through",
+  ]);
+  expect(out).toContain("Look at the rendered element first");
 });
 
 /** What style-hooks-check reports, the stylesheet, and the code or tokens next to it. */

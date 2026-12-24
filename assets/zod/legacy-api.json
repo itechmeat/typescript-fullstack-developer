@@ -1,5 +1,5 @@
 {
-  "description": "Zod API written from memory of Zod 3 or early Zod 4, read by scripts/zod/legacy-scan.ts, whose header explains the fields and the tokens. Checked against Zod 4.6.7. Severity: removed = refused by the compiler or ignored at run time; deprecated = marked @deprecated in the declarations; legacy = works, the documentation prefers another form.",
+  "description": "Zod API written from memory of Zod 3 or early Zod 4, read by scripts/zod/legacy-scan.ts, whose header explains the fields and the tokens. Checked against Zod 4.6.7. Severity: removed = refused by the compiler or ignored at run time; deprecated = marked @deprecated in the declarations; legacy = not marked, but the documentation names another form; style = not marked, a matter of taste, never a failure.",
   "checkedAgainst": "zod 4.6.7",
   "rules": [
     {
@@ -183,16 +183,16 @@
     },
     {
       "id": "zod-type-any",
-      "severity": "legacy",
+      "severity": "deprecated",
       "pattern": "\\bZodTypeAny\\b",
-      "message": "Kept only for compatibility",
+      "message": "The type ZodTypeAny is deprecated",
       "replacement": "z.ZodType"
     },
     {
       "id": "object-strict-strip",
-      "severity": "legacy",
+      "severity": "style",
       "pattern": "\\.(strict|strip)\\(\\)",
-      "message": "Legacy object methods: the strictness is not visible where the object is declared",
+      "message": "The strictness is not visible where the object is declared",
       "replacement": "z.strictObject(shape) or z.object(shape)"
     },
     {
@@ -204,7 +204,7 @@
     },
     {
       "id": "describe",
-      "severity": "legacy",
+      "severity": "style",
       "pattern": "\\.describe\\(\\s*[\"'`]",
       "lineAlso": "\\bz\\.|Schema\\b",
       "message": ".describe() still works; .meta() is the documented form",

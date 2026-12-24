@@ -30,7 +30,9 @@
  *      throw the error is reported, unless a comment inside it, or right
  *      before `.catch`, gives the reason. The scan cannot judge the reason; a
  *      reader does. The name of the error as a key or as a member of
- *      something else is no use of it.
+ *      something else is no use of it. A handler with no body is an error
+ *      (empty-catch). One that gives a fallback, `() => undefined` like
+ *      `() => null`, is a warning (swallowed-error).
  *   3. No source file under the root is an input error, never a pass.
  *   4. A console call in a command line program is not reported, and the
  *      program is named. In any other file, also one with a similar name,
@@ -687,7 +689,8 @@ function judge(handler: Handler, file: SourceFile): string | undefined {
       .join(""),
   );
   if (hasReason) return undefined;
-  return body.trim() === "" || body.trim() === "undefined" ? "empty-catch" : "swallowed-error";
+  // `() => undefined` has a body like `() => null`: both choose a fallback.
+  return body.trim() === "" ? "empty-catch" : "swallowed-error";
 }
 
 /** Is one of the patterns in the text? */

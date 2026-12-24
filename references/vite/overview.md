@@ -4,11 +4,11 @@ Read this file first for any work that builds or serves a front end with
 Vite. It gives the rules that always hold and says which other file of
 the folder a task needs.
 
-Every fact in this folder was checked against Vite 8.4.6 (the newest
-release on 2026-12-21) with Rolldown 1.6.0, Lightning CSS 1.33.0,
+Every fact in this folder was checked against Vite 8.4 on 2026-12-23 with Rolldown 1.6.0, Lightning CSS 1.33.0,
 `@vitejs/plugin-react` 6.4.0, React 19.3, TypeScript 7.1.2, Bun 1.5.0 and
 Node 26.15.1, by running it in a scratch project or reading the Vite 8
-documentation. A fact that holds for one version names it. When the
+documentation. On 8.4.6, released a day later, the templates and the facts that
+its release notes touch were run again. A fact that holds for one version names it. When the
 project uses an older Vite, check first: `bunx vite --version`, then
 [upgrading.md](upgrading.md).
 
@@ -51,7 +51,7 @@ project uses an older Vite, check first: `bunx vite --version`, then
 2. **Vite never checks types.** Oxc strips them, and a file with a type
    error runs and builds. The `build` script runs `bun run typecheck`
    first; what that script holds, and why `tsc --noEmit` checks nothing
-   at a root with `"files": []`, is in
+   at a root that holds only `references`, is in
    `references/typescript/compiler-config.md`, "The type check command".
    Every source, test and config file belongs to one of the programs it
    checks. See [project-setup.md](project-setup.md).
@@ -112,6 +112,7 @@ printed):
 | `scripts/vite/vite-audit.ts` | Checks a project against this topic: Vite version and range, deprecated and unsafe config options, the type check in `build`, tsconfig setup, `.gitignore`, `public/`, secret-looking public variables, replaced packages, Vite API files run under Bun | 0 no error, 1 errors (or any finding with `--strict`), 2 input error |
 | `scripts/vite/bundle-leak-scan.ts` | Scans `dist` for values of non-public variables, private keys, source maps, dotenv and source files, and build metadata | 0 no error, 1 errors, 2 input error |
 | `scripts/vite/manifest-tags.ts` | Prints the stylesheet, script and modulepreload tags for entries of a build manifest, in the documented order | 0 printed, 2 input error |
+| `scripts/vite/workspace.ts` | What the audits of vite, vitest, react and shadcn-base-ui share to read a workspace; a module, not a tool | - |
 
 Asset: `assets/vite/audit-rules.json` holds the deprecated and unsafe
 config patterns, replaced packages, the secret-name pattern and the file

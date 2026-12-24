@@ -44,6 +44,10 @@ skill: `SECURITY.md` says how to compare a copy with the release. What each
 script can do is listed in
 [`assets/security/script-powers.json`](assets/security/script-powers.json).
 
+A linter, a type check or a test runner that walks the whole repository also reads
+the installed copy and can turn red: exclude its folder, as
+[`existing-project.md`](references/methodology/existing-project.md) says.
+
 ## Use
 
 The agent opens the skill by itself when a task fits. You can also name it:
@@ -100,15 +104,25 @@ project win over the rules of the skill when they disagree.
 
 ## State
 
-This is an early version. The scripts and templates are checked by running
-them, and the scanners also by running them over open projects of other people:
-a scanner that calls correct code a fault is broken too. Whether agents do better work with the skill than without it is measured
-separately: [How the skill is evaluated](maintenance/evaluation.md) has the
-method, the criteria, the models and the latest result. Browser checks ran in Chromium, and some of the topic `css` in Firefox
-too. Safari, phones, screen readers, real push services and external login
-providers were not part of the checks. Server-rendered React frameworks are not
-covered: the topics `react` and `routing` are about applications that render in the
-browser.
+This is an early version.
+
+**What was checked.** The scripts and templates are checked by running them, and the
+scanners also by running them over open projects of other people: a scanner that calls
+correct code a fault is broken too.
+
+**Whether it helps.** On the text of 0.3.0 agents did 77% of the tasks right with the
+skill and 63% without it, on 30 tasks and four models. That is less than the margin
+fixed before the runs, so the effect counts as not proven, and runs with the skill take
+longer. [How the skill is evaluated](maintenance/evaluation.md) has the method, the
+criteria, the models and the numbers.
+
+**What was not checked.** Browser checks ran in Chromium, and some of the topic `css` in
+Firefox too. Safari, phones, screen readers, real push services and external login
+providers were not part of the checks.
+
+**What is not covered.** Server-rendered React frameworks: the topics `react` and
+`routing` are about applications that render in the browser. Acting as an OAuth provider
+for others, and a guide for sign-in through an outside identity provider.
 
 ## Project
 

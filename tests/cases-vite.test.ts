@@ -9,6 +9,8 @@
  *   V5  A file that starts Vite is reported unless Bun loads no .env for it.
  *   V6, V7  A value in each form a build writes; all tags that a page needs.
  *   V8  Input that cannot be read is exit 2 with a message.
+ *   V9  A workspace: its root is no package to check, `catalog:` has a version,
+ *       and a type check of the root that reaches the package counts.
  */
 
 import { afterAll, describe, expect, test } from "bun:test";
@@ -314,6 +316,138 @@ describe("V7: manifest-tags", () => {
     expect(tags(cut).stderr).toContain("_gone.js");
     expect(tags({ "src/main.ts": main }, ["--entry", "toString"]).status).toBe(2);
   });
+});
+
+describe("V9: a workspace", () => {
+  const json = JSON.stringify;
+  const WEB = "apps/web/package.json";
+  const root = (more: object = {}): Files => ({
+    "package.json": json({ workspaces: ["apps/*", "!apps/old"], ...more }),
+    "apps/old/package.json": VITE,
+  });
+  const at = (files: Files, folder = "."): ReturnType<typeof run> =>
+    run("vite-audit.ts", { ...clean(), [WEB]: VITE, ...files }, ["--root", folder]);
+
+  test("the root names the packages that have Vite, and is no pass", () => {
+    const pnpm = { "package.json": "{}", "pnpm-workspace.yaml": "packages: [apps/*, '!apps/old']" };
+    for (const files of [root(), { ...root(), ...pnpm }]) {
+      const { status, stdout, stderr } = at(files);
+      expect([status, stdout]).toEqual([2, ""]);
+      expect(stderr).toMatch(/nothing was checked[^]*\n {2}vite-audit\.ts --root apps\/web\n$/);
+    }
+    // Without Vite anywhere, or with a root that starts it unnamed, it is the violation.
+    const missing = ["error vite-missing"];
+    expect(at({ ...root(), [WEB]: "{}" }).rules).toEqual(missing);
+    expect(at({ ...root(), "vite.config.ts": "export default {}" }).rules).toEqual(missing);
+    expect(at(root({ scripts: { dev: "vite" } })).rules).toEqual(missing);
+    expect(at(root({ scripts: { dev: "bun --filter vite dev" } })).status).toBe(2);
+    const hoisted = root({ devDependencies: { vite: "~8.4.6" } });
+    expect(at(hoisted).rules).toEqual(["warn not-checked"]);
+  });
+
+  test("the version behind catalog:", () => {
+    const version = (range: string, files: Files): string[] =>
+      at({ ...files, [WEB]: json({ devDependencies: { vite: range } }) }, "apps/web").rules;
+    const yaml = (text: string): Files => ({
+      ...root(),
+      "pnpm-workspace.yaml": `packages: [apps/*]\n${text}`,
+    });
+    const old = { vite: "~7.1.0" };
+    const inside = { workspaces: { packages: ["apps/*"], catalogs: { x: old } } };
+    for (const [range, files] of [
+      ["catalog:", root({ catalog: old })],
+      ["catalog:x", root({ catalogs: { x: old } })],
+      ["catalog:x", root(inside)],
+      ["catalog:default", root({ workspaces: { packages: ["apps/*"], catalog: old } })],
+      ["catalog:", yaml("catalog: { vite: ~7.1.0 }")],
+      ["catalog:x", yaml("catalogs: { x: { vite: ~7.1.0 } }")],
+    ] as const)
+      expect([range, files, version(range, files)]).toEqual([
+        range,
+        files,
+        ["warn vite-old-major"],
+      ]);
+    expect(version("catalog:", root({ catalog: { vite: "~8.4.6" } }))).toEqual([]);
+    expect(version("catalog:", root({ catalog: { vite: "^8.4.6" } }))).toEqual([
+      "warn vite-caret-range",
+    ]);
+    const unknown = ["warn not-checked"];
+    expect(version("catalog:y", root({ catalog: old }))).toEqual(unknown);
+    // Another package under the name vite: 1.6.0 is no old Vite.
+    expect(version("catalog:", root({ catalog: { vite: "npm:@acme/vite-core@1.6.0" } }))).toEqual(
+      unknown,
+    );
+  });
+
+  test("a type check of the root counts when it reaches the package", () => {
+    const build = json({ devDependencies: { vite: "~8.4.6" }, scripts: { build: "vite build" } });
+    const app = "apps/web/tsconfig.json";
+    const isolated = '{"compilerOptions":{"isolatedModules":true}}';
+    const severity = (typecheck: string, tsconfig: string): string | undefined => {
+      const files = { ...root({ scripts: { typecheck } }), "tsconfig.json": tsconfig };
+      const { rules } = at({ ...files, [WEB]: build, [app]: isolated }, "apps/web");
+      return rules.find((rule) => rule.endsWith("build-without-typecheck"))?.split(" ")[0];
+    };
+    const solution = '{"files":[],"references":[{"path":"./apps/web"}]}';
+    const other = '{"files":[],"references":[{"path":"./apps/api"}]}';
+    for (const [script, tsconfig] of [
+      ["bun check", solution],
+      ["tsc -b", solution],
+      ["tsc --noEmit", "{}"],
+      ["tsc --noEmit", '{"include":["apps/*/src"]}'],
+      ["tsc --noEmit", '{"include":["**/*.ts"]}'],
+      ["tsc -p apps/web", other],
+      ["pnpm -r exec tsc --noEmit", other],
+    ] as const)
+      expect([script, tsconfig, severity(script, tsconfig)]).toEqual([script, tsconfig, "warn"]);
+    for (const [script, tsconfig] of [
+      ["bun check", other],
+      ["tsc --noEmit", solution],
+      ["tsc --noEmit", '{"include":["packages/*/src","scripts"]}'],
+      ["tsc --noEmit", '{"exclude":["apps"]}'],
+      ["tsc -p apps/api", solution],
+      ["turbo run typecheck", solution],
+      ["oxlint", solution],
+    ] as const)
+      expect([script, tsconfig, severity(script, tsconfig)]).toEqual([script, tsconfig, "error"]);
+  });
+});
+
+test("V4: paths and the aliases of the config", () => {
+  const paths = '{"compilerOptions":{"paths":{"@/*":["./src/*"]}}}';
+  const at = (body: string): string[] => audit({ "tsconfig.json": paths, "vite.config.ts": body });
+  const list = (find: string): string => `export default {resolve:{alias:[{find:${find}}]}}`;
+  const found = ["warn paths-without-option"];
+  const unknown = ["warn not-checked"];
+  for (const body of [
+    list("/^@\\//"),
+    list("/^[~@]\\/(.*)$/g"),
+    list("'@'"),
+    "const r = {alias:{'@':'/x'}};\nexport default {resolve: r}",
+    "const alias = [{find:/^@\\//}];\nexport default {resolve:{alias}}",
+    "const r = {tsconfigPaths:true};\nexport default {resolve: r}",
+  ])
+    expect([body, at(body)]).toEqual([body, []]);
+  for (const body of [
+    list("/^~\\//"),
+    list("/^@\\/lib\\//"),
+    "export default {resolve:{dedupe:['@acme/x', ...more]}}",
+    "const r = {alias:{'~':'/x'}};\nexport default {resolve: r}",
+    "export default {}",
+  ])
+    expect([body, at(body)]).toEqual([body, found]);
+  for (const body of [
+    "import { r } from './r';\nexport default {resolve: r}",
+    "import { resolve } from './r';\nexport default {resolve}",
+    "export default {resolve:{...shared}}",
+    "export default {resolve:{alias:{...shared}}}",
+    "export default {resolve:{alias:{[NAME]:'/x'}}}",
+    "export default {resolve:{alias:aliases()}}",
+    "export default {resolve:{alias:[...shared]}}",
+    list("NAME"),
+    list("new RegExp(NAME)"),
+  ])
+    expect([body, at(body)]).toEqual([body, unknown]);
 });
 
 test("V8: what cannot be read is exit 2, without a stack trace", () => {

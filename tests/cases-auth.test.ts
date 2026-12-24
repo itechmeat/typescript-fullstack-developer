@@ -9,6 +9,8 @@
  *       value from that very file.
  *   W3  auth-audit: what cannot be read is an input error or is named on
  *       stderr, never a finding and never silence.
+ *   W6  auth-audit: a comment with a rule and a reason accepts one finding of
+ *       one line. Without a reason, or with nothing to accept, it is an error.
  *   W4  auth-probe: a hole is found, and a correct app with the same shape
  *       passes. It runs on a small app with the members of a Hono app.
  *   W5  auth-probe: what it cannot ask is SKIP or UNCHECKED, and it always
@@ -187,6 +189,30 @@ describe("auth-audit", () => {
     const result = (more: string) => audit(project({ "a.ts": `${IMPORT}${options(more)}` }));
     expect(result("")).toMatchObject({ code: 0, rules: ["reset-keeps-sessions"] });
     expect(result(", sendResetPassword: send")).toMatchObject({ code: 1 });
+  });
+
+  const SECRET = 'const auth = f({ secret: "for-the-generator-only" });';
+  const RULE = "auth-audit-ignore secret-in-code";
+  const REASON = `${RULE}: only the schema generator loads this file`;
+  const [FOUND, BARE, UNUSED] = ["secret-in-code", "ignore-without-reason", "ignore-unused"];
+  test.each<readonly [name: string, text: string, ...rules: string[]]>([
+    ["on the line above", `// ${REASON}\n${SECRET}`],
+    ["on the line", `${SECRET} // ${REASON}`],
+    ["in a block", `/*\n * ${REASON}\n */\n${SECRET}`],
+    ["in JSX", `const p = <p>\n{/* ${REASON} */}\n{f({ secret: "for-the-generator" })}</p>;`],
+    ["nowhere", SECRET, FOUND],
+    ["for one of two", `// ${REASON}\n${SECRET}\nx = { secret: "a-real-one-1234" };`, FOUND],
+    ["beside other code", `f(); // ${REASON}\n${SECRET}`, UNUSED, FOUND],
+    ["too far", `// ${REASON}\n\n${SECRET}`, UNUSED, FOUND],
+    ["for another rule", `// auth-audit-ignore old-cli: a reason\n${SECRET}`, UNUSED, FOUND],
+    ["without a reason", `// ${RULE}\n${SECRET}`, BARE, FOUND],
+    ["with an empty reason", `/* ${RULE}: */\n${SECRET}`, BARE, FOUND],
+    ["without a rule", `// auth-audit-ignore: it is fine\n${SECRET}`, BARE, FOUND],
+    ["for a fixed line", `// ${REASON}\nx = { secret: config.secret };`, UNUSED],
+    ["in a string", `const s = "// ${REASON}";\n${SECRET}`, FOUND],
+  ])("W6 a marker %s", (_, text, ...rules) => {
+    const { code, rules: found } = audit(project({ "a.tsx": `${IMPORT}${text}\n` }));
+    expect({ code, found }).toEqual({ code: rules.length > 0 ? 1 : 0, found: rules });
   });
 
   test("W2 a page is no policy, and what drives a browser is no page", () => {

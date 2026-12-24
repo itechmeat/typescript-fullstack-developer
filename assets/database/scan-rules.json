@@ -1,5 +1,5 @@
 {
-  "note": "The rules that scripts/database/db-scan.ts reads. reads strings: the rule also sees the text of string literals. kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all); named: the first argument is a column name, or the key before the call when it is missing. kind line: a match of pattern, where ^ is the start of a line; kind loop: a query inside the body of a loop; kind project: decided by the script from the whole project. onlyIfImports limits a rule to files that import one of the modules, pathPattern to paths, exceptPath leaves paths out. tests false leaves out test files and their helpers. perFile reports the first place of a file with the number of places. Severity error fails the scan.",
+  "note": "The rules that scripts/database/db-scan.ts reads. reads strings: the rule also sees the text of string literals. kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all); named: the first argument is a column name, or the key before the call when it is missing. kind line: a match of pattern, where ^ is the start of a line; kind loop: a query inside the body of a loop; kind project: decided by the script from the whole project. kind name: reported for a call of a rule that has its id in names, when the substitution stands in the place of a table, a column or a sort order and does not come from literals of the file. onlyIfImports limits a rule to files that import one of the modules, pathPattern to paths, exceptPath leaves paths out. tests false leaves out test files and their helpers. perFile reports the first place of a file with the number of places. Severity error fails the scan.",
   "rules": [
     {
       "id": "sql-raw-dynamic",
@@ -36,6 +36,7 @@
       "kind": "call",
       "callee": "[\\w$.]*\\.unsafe",
       "forbid": ["^\\s*`[^`]*\\$\\{", "^[^,]*(?:\\+(?!\\s*[\"'`])|(?<![\"'`]\\s*)\\+)"],
+      "names": "string-built-name",
       "message": "unsafe() with a built string sends the value as SQL text.",
       "fix": "Pass the values as the second argument, or use the tagged template of the client.",
       "reference": "references/database/security.md"
@@ -62,8 +63,18 @@
         "node:sqlite",
         "@electric-sql/pglite"
       ],
+      "names": "string-built-name",
       "message": "A statement built from strings: a value in it is SQL text, not a parameter.",
       "fix": "Bind the values as parameters (?, $name) or use the sql template of Drizzle.",
+      "reference": "references/database/security.md"
+    },
+    {
+      "id": "string-built-name",
+      "severity": "warning",
+      "tests": false,
+      "kind": "name",
+      "message": "A statement gets a table, a column or a sort order from a variable. That cannot be a parameter: it is safe only when the name comes from the code, never from a request.",
+      "fix": "Take the name from an allow list in the code, a constant list or an object from the allowed words to names, and refuse any other word (\"Identifiers and sort orders\").",
       "reference": "references/database/security.md"
     },
     {

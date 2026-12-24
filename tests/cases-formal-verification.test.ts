@@ -11,6 +11,9 @@
  *   F4  drift-lock: a deleted, moved or oddly named owner file selects its path.
  *   F5  verify-models: a deadlock is no counterexample, a lost answer is asked
  *       for once more, and a setup that cannot answer is exit 2.
+ *   F6  verify-models: no value of checks.json is an option of Quint or leaves
+ *       the folder of its protocol.
+ *   F7  --base: what is no commit, an option of Git included, is exit 2.
  *
  * Run as CONTRIBUTING.md says. Git must be on the PATH.
  */
@@ -257,9 +260,9 @@ test.each([
 });
 
 /** A project with one protocol, a Quint that answers `answer` and a Java of that version. */
-function models(answer: string, java = "25.0.1") {
+function models(answer: string, java = "25.0.1", fields: Files = {}) {
   const root = mkdtempSync(join(scratch, "m-"));
-  const same = { file: "m.qnt", main: "m", name: "n", maxSteps: 1 };
+  const same = { file: "m.qnt", main: "m", name: "n", maxSteps: 1, ...fields };
   const checks = [
     { ...same, id: "i", kind: "invariant" },
     { ...same, id: "c", kind: "control", guards: "i" },
@@ -313,4 +316,59 @@ describe("F5: verify-models", () => {
     });
     expect(verify().err).toBe("");
   });
+});
+
+describe("F6: verify-models", () => {
+  const answer = `if (!process.argv.includes("--out-itf")) { console.log("[ok]"); process.exit(0); } ${FAIL}`;
+  /** A protocol p with a model in a folder, a link to it, a link that leaves p, and a neighbour. */
+  const verifyWith = (fields: Files) => {
+    const { root, verify } = models(answer, "17", fields);
+    write(root, {
+      "app/out.qnt": "",
+      "app/verification/lib/m.qnt": "",
+      "app/verification/p/m.qnt": 'import m.* from "../lib/m"',
+      "app/verification/p/deep/m.qnt": "",
+    });
+    symlinkSync("../../out.qnt", join(root, "app/verification/p/link.qnt"));
+    symlinkSync("deep/m.qnt", join(root, "app/verification/p/inside.qnt"));
+    return verify();
+  };
+
+  test.each<[field: string, value: string, says: string]>([
+    ["file", "../../out.qnt", "lies outside the folder p"],
+    ["file", "../lib/m.qnt", "lies outside the folder p"],
+    ["file", "deep/../../../out.qnt", "lies outside the folder p"],
+    ["file", "link.qnt", "lies outside the folder p"],
+    ["file", ".", "lies outside the folder p"],
+    ["main", "--out=x", "must not start with a hyphen"],
+    ["main", " -h", "must not start with a hyphen"],
+    ["name", "--init", "must not start with a hyphen"],
+  ])("%s %s is exit 2", (field, value, says) => {
+    const ran = verifyWith({ [field]: value });
+    expect([ran.code, ran.out]).toEqual([2, ""]);
+    expect(ran.err).toContain(says);
+  });
+
+  test.each<[field: string, value: string]>([
+    ["file", "deep/m.qnt"],
+    ["file", "./deep/../m.qnt"],
+    ["file", "inside.qnt"],
+    ["main", "a::b"],
+    ["name", "not(a) or b - 1 == 0"],
+  ])("%s %s is run", (field, value) => {
+    expect(verifyWith({ [field]: value })).toMatchObject({ code: 0, err: "" });
+  });
+});
+
+test.each(["-a", "--all", "^HEAD", "HEAD..HEAD", "nowhere"])("F7: --base %s", (ref) => {
+  const root = locked();
+  write(root, { "src/orders/a.ts": "2\n" });
+  const says = ref === "--all" ? "--base needs a value" : ref;
+  for (const script of ["weakening-scan.ts", "drift-lock.ts"]) {
+    const { code, out, err } = run(script, ["--base", ref], root);
+    expect([script, code, out]).toEqual([script, 2, ""]);
+    expect(err).toContain(says);
+    expect(err).not.toContain("merge-base");
+    expect(run(script, ["--base", "HEAD"], root).err).toBe("");
+  }
 });

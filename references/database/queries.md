@@ -81,7 +81,8 @@ each account is 51 queries, and on Postgres 51 round trips.
    query with `with`.
 2. Write in one statement: `insert(t).values(rows)`, not an insert per row.
 3. `scripts/database/db-scan.ts` reports a query inside a loop, a
-   `forEach` or a `map` body as `query-in-loop`.
+   `forEach` or a `map` body as `query-in-loop`. A loop whose item is the
+   table of the query is not reported.
 
 ## Pages by key
 

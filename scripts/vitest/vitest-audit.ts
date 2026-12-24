@@ -18,7 +18,11 @@
  * vite.config of the folder and each file a script names with --config.
  * Only options written out in a `test: { ... }` object are seen; those behind
  * a variable, a spread or an import are not. What the script knows it left
- * out, such as the packages of a workspace, it prints as "not checked".
+ * out, such as the packages of a workspace, it prints as "not checked". A
+ * version behind `catalog:` is read from the workspace around the package.
+ *
+ * At the root of a workspace where only the packages use Vitest nothing can be
+ * checked: that is exit 2, and the message names the packages.
  *
  * Vite+ (`vite-plus`) brings its own Vitest: a project that lists it and not
  * vitest is not audited, and that is said. The guard against `bun test` is
@@ -31,7 +35,8 @@
  * Exit codes:
  *   0  no error (warnings may be printed); with --strict, no finding at all
  *   1  at least one error; with --strict, at least one finding
- *   2  input error (no package.json, a file that cannot be read or parsed, bad argument)
+ *   2  input error (no package.json, a file that cannot be read or parsed, bad argument,
+ *      a workspace root whose packages have Vitest and it does not)
  *
  * Needs: Bun only. It reads files and changes nothing.
  */
@@ -39,6 +44,7 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
+import { packagesWith, workspaceAround, workspaceAt, wrongFolder } from "../vite/workspace.ts";
 import {
   entriesOf,
   InputError,
@@ -254,7 +260,7 @@ function installedVersion(root: string, name: string): string | undefined {
   return undefined;
 }
 
-/** The first three numbers of a version or of a simple range, or undefined for `latest` and `catalog:`. */
+/** The first three numbers of a version or of a simple range, or undefined for `latest` and a tag. */
 function numbersOf(version: string): readonly [number, number, number] | undefined {
   const match = /^[\^~>=v\s]*(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version);
   return match === null
@@ -274,6 +280,9 @@ const commandsOf = (script: string): string[] =>
     .filter((command) => !/^(echo|printf)\b/.test(command));
 
 const NAMES_VITEST = /(^|[\s/"'])vitest(?=$|[\s"'])/;
+/** Whether the command itself is Vitest, not a filter or a task that names it. */
+const isVitestCommand = (command: string): boolean =>
+  /^(?:\w+=\S*\s+|(?:cross-env|npx|bunx|bun)\s+(?:--?\S+\s+)*)*vitest(?=$|\s)/.test(command);
 const OTHER_RUNNER =
   /(^|[\s"'])(bun\s+test|jest|mocha|ava|karma|jasmine|playwright\s+test|cypress|exit)(?=$|[\s"'])|\bnode\s.*--test\b/;
 
@@ -369,7 +378,13 @@ function audit(root: string, rules: Rules): Audit {
   const pkg = readPackage(root);
   const above = workspaceRoot(root);
   const { scripts } = pkg;
-  const deps = { ...above?.deps, ...pkg.deps };
+  const workspace = workspaceAround(root);
+  const deps = Object.fromEntries(
+    Object.entries({ ...above?.deps, ...pkg.deps }).map(([name, range]) => [
+      name,
+      workspace?.rangeOf(name, range) ?? range,
+    ]),
+  );
   const has = (name: string): boolean => name in deps;
 
   // Packages and versions ---------------------------------------------------
@@ -378,7 +393,15 @@ function audit(root: string, rules: Rules): Audit {
     unchecked.push("the project: Vite+ brings its own Vitest, whose version is not listed here");
     return { findings, unchecked };
   }
+  const own = workspaceAt(root);
+  const inPackages = own === undefined ? [] : packagesWith(own, ["vitest", "vite-plus"]);
   if (vitest === undefined) {
+    // A root that starts Vitest itself uses it without naming it.
+    const startsHere =
+      CONFIG_NAMES.some((name) => name.startsWith("vitest") && existsSync(join(root, name))) ||
+      Object.values(scripts).flatMap(commandsOf).some(isVitestCommand);
+    if (own !== undefined && inPackages.length > 0 && !startsHere)
+      throw wrongFolder("vitest-audit.ts", "Vitest", own, inPackages);
     add(
       "vitest-missing",
       "error",
@@ -786,7 +809,11 @@ function audit(root: string, rules: Rules): Audit {
       "browser mode is configured but no provider package is installed; add @vitest/browser-playwright",
     );
   }
-  if (pkg.workspaces !== undefined)
+  if (inPackages.length > 0)
+    unchecked.push(
+      `the packages of the workspace: run with --root for each one (${inPackages.join(", ")})`,
+    );
+  else if (pkg.workspaces !== undefined)
     unchecked.push("the packages of the workspace: run with --root for each one");
 
   // .gitignore ---------------------------------------------------------------

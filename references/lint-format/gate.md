@@ -70,10 +70,10 @@ pre-commit:
   jobs:
     - name: format
       glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json,jsonc,md,yml,yaml,css,toml}"
-      run: bunx oxfmt --check --no-error-on-unmatched-pattern {staged_files}
+      run: bunx oxfmt --check --no-error-on-unmatched-pattern -- {staged_files}
     - name: lint
       glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
-      run: bunx oxlint --no-error-on-unmatched-pattern {staged_files}
+      run: bunx oxlint --no-error-on-unmatched-pattern -- {staged_files}
 ```
 
 1. **Cheap and checking only.** The hook catches the common slip in under

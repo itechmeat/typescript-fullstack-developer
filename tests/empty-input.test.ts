@@ -284,6 +284,8 @@ const ROWS: readonly Row[] = [
 
 /** Scripts that read no file, or only explain what they read: no row. */
 const NO_FILE_INPUT: Readonly<Record<string, string>> = {
+  "vite/workspace.ts":
+    "a module the audits of vite, vitest, react and shadcn-base-ui import, not a tool",
   "accessibility/page-audit.ts":
     "loads pages over HTTP; one that does not load or stays empty exits 2 (run by hand)",
   "architecture/scaffold.ts": "creates a workspace from templates; it scans no input",

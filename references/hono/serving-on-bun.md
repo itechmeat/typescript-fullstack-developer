@@ -48,8 +48,8 @@ const server = Bun.serve({
 3. **The app module does not start anything.** `createApp()` is imported
    by tests, the CLI and the server; only `server.ts` listens, guarded by
    `import.meta.main`.
-4. Run in development with `bun --hot src/server.ts`; how Bun reloads is
-   the topic `bun`.
+4. Run in development with `bun --watch src/server.ts`. When `--hot` is worth
+   its price, and what it leaks, is in `references/bun/runtime.md`.
 
 ## What `c.env` is on Bun
 

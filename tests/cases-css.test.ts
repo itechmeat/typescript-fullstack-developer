@@ -244,6 +244,17 @@ test("markers", () => {
   expect(code.map((text) => audit({ "a.ts": text }))).toEqual([none, none]);
 });
 
+test("a colour that is data is a finding, and the fix names the two ways to keep it", () => {
+  const swatch = '.swatch[data-colour="red"]{--swatch:#c00}';
+  expect(audit({ "a.css": swatch })).toEqual(["raw-colour"]);
+  expect(run("css-audit.ts", [folder({ "a.css": swatch })]).out).toMatch(
+    /fix: .*data.*token file.*css-audit-ignore raw-colour: </,
+  );
+  const reason = "/* css-audit-ignore raw-colour: the red of the picker */";
+  expect(audit({ "a.css": `${reason}\n${swatch}` })).toEqual(none);
+  expect(audit({ "tokens.css": ":root{--swatch-red:#c00}" })).toEqual(none);
+});
+
 test("a rule for every element that ends all motion covers literal durations", () => {
   const reduced = (rule: string) =>
     audit({ "a.css": `.a{transition:gap 1s}@media (prefers-reduced-motion:reduce){*{${rule}}}` });

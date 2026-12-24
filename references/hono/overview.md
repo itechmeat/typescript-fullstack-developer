@@ -5,7 +5,7 @@ the rules that always hold and says which other file of the folder a task
 needs.
 
 Every fact in this folder was checked against Hono 5.0.5 (the newest
-release on 2026-12-21) on Bun 1.5.0 with TypeScript 7.1.2, `@hono/bun`
+release on 2026-12-23) on Bun 1.5.0 with TypeScript 7.1.2, `@hono/bun`
 1.0.3, `@hono/zod-validator` 0.9.2, Zod 4.6.7, `hono-openapi` 1.7.0,
 `@scalar/hono-api-reference` 0.12.34 and `@hono/cli` 1.0.1. Hono 5 changed
 several defaults of version 4; a fact that is new in 5 says so. When the

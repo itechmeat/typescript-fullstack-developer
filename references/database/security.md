@@ -48,6 +48,9 @@ A table or column name cannot be a parameter. When a request chooses one
 2. `sql.identifier(name)` quotes a name so it cannot break out of the
    statement, but it lets the caller name any table. Use it only on names
    from such a list.
+3. `scripts/database/db-scan.ts` reports a name that comes from a variable
+   as the warning `string-built-name`, and nothing when the name comes from
+   literals of the same file.
 
 ## LIKE patterns
 

@@ -123,8 +123,9 @@ Publishing, registries, `.npmrc` and the cache are in
    `workspace:~`). `bun publish` and `bun pm pack` replace it with the real
    version.
 3. **Catalogs** keep one version range for many packages: declare
-   `"catalog": { "react": "^19.0.0" }` (and named `"catalogs"`) inside the
-   root `workspaces` object, then write `"react": "catalog:"` or
+   `"catalog": { "react": "^19.0.0" }` (and named `"catalogs"`) in the root
+   `package.json`, inside the `workspaces` object or at the top level (both
+   run on Bun 1.5.0), then write `"react": "catalog:"` or
    `"catalog:<name>"` in a package. Publishing replaces it with the range.
    Bump a range by editing the catalog in the root file: `bun add
    pkg@version --catalog` kept the old range when the version was inside

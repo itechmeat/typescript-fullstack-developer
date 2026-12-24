@@ -165,7 +165,7 @@ type Category = z.output<typeof Category>;
 
 | Mistake | What happens | Instead |
 | --- | --- | --- |
-| `z.object` for a request body | A misspelled key such as `emial` is dropped silently; the intended field is missing or takes its default | `z.strictObject` |
+| `z.object` for the body of a new route | A misspelled key such as `emial` is dropped silently; the intended field is missing or takes its default | `z.strictObject`; a route in use keeps `z.object`, see [borders.md](borders.md) |
 | `z.strictObject` for another service's response | Their next release breaks this program | `z.object` |
 | `z.union` of tagged objects | Useless "Invalid input" errors, and fields lost to the first matching option | `z.discriminatedUnion` |
 | `.extend()` that overwrites a field of a refined object | Throws when the module loads | `.safeExtend()`, or compose before refining |

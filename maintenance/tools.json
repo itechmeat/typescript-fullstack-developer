@@ -1,6 +1,6 @@
 {
   "note": "For maintainers of the skill. Not loaded by an agent that uses the skill, and linked from no reference. Each entry is a tool the skill makes statements about, with the version those statements were last checked against. Run `bun maintenance/check-versions.ts` to see which tools have a newer release and which topics to revisit. A place where the skill states another version on purpose (an example, a range, the release that changed a behaviour) is listed under otherVersions of the tool with the reason; an entry that no longer matches anything is reported.",
-  "checked": "2026-12-22",
+  "checked": "2026-12-24",
   "tools": [
     {
       "name": "TypeScript",

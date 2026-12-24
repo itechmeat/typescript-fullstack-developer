@@ -28,6 +28,15 @@
  *   3. No file that imports Better Auth or Hono under the root is an input
  *      error, never a pass.
  *
+ * A finding is accepted on purpose with a comment on its line or, alone, on the
+ * line above: `auth-audit-ignore <rule-id>: <reason>`. The reason is required.
+ * A marker without a rule or a reason is itself an error (rule
+ * `ignore-without-reason`) and silences nothing. A marker that silences no
+ * finding is an error too (rule `ignore-unused`): the exception it records no
+ * longer applies. The line is the one that the finding names. A marker covers
+ * no finding about a whole file (policy-without-test) and none in a
+ * package.json, and in a test it is not read.
+ *
  * The audit reads text with patterns. In the options of betterAuth() it reads
  * a const object of the same file in its place, also through `satisfies`, `as
  * const` and a spread. Options that come from an import, a function or a
@@ -105,7 +114,29 @@ interface SourceFile {
   readonly withStrings: string;
   /** Each module, and whether something else than types is imported from it. */
   readonly imports: ReadonlyMap<string, boolean>;
+  readonly markers: readonly Marker[];
 }
+
+/** An accepted finding: `auth-audit-ignore <rule-id>: <reason>` in a comment. */
+interface Marker {
+  readonly line: number;
+  /** The last line it covers: the one after its comment only when no code stands beside the comment. */
+  readonly last: number;
+  readonly rule: string;
+  /** Without a rule and a reason it accepts nothing. */
+  readonly isComplete: boolean;
+}
+
+const IGNORE_WITHOUT_REASON = {
+  id: "ignore-without-reason",
+  message: "An ignore marker without a rule or a reason",
+  fix: "Write auth-audit-ignore <rule-id>: <the fact that makes this line right>",
+};
+const IGNORE_UNUSED = {
+  id: "ignore-unused",
+  message: "An ignore marker that silences no finding on its line or the next",
+  fix: "Remove the marker: the exception it records no longer applies",
+};
 
 class InputError extends Error {}
 
@@ -248,7 +279,14 @@ function loadRules(file: string): Rule[] {
  * `}` stay, so a rule can still see that a template has a substitution. The
  * name of an option in quotes loses the quotes: `"a": 1` is `a: 1`.
  */
-export function blank(text: string, { jsx = false, keepStrings = false } = {}): string {
+export function blank(
+  text: string,
+  {
+    jsx = false,
+    keepStrings = false,
+    onComment = (_from: number, _to: number): void => undefined,
+  } = {},
+): string {
   const out = text.split("");
   let i = 0;
   let previous = "";
@@ -270,6 +308,7 @@ export function blank(text: string, { jsx = false, keepStrings = false } = {}): 
     const end = text.indexOf(line ? "\n" : "*/", i + 2);
     const stop = end === -1 ? text.length : end + (line ? 0 : 2);
     hide(i, stop);
+    onComment(i, stop);
     i = stop;
     return true;
   };
@@ -386,6 +425,59 @@ export function blank(text: string, { jsx = false, keepStrings = false } = {}): 
   };
   while (i < text.length) scanCode(false);
   return out.join("");
+}
+
+/** The markers in the comments of a file, given as places in its text. */
+function markersIn(
+  source: string,
+  comments: readonly (readonly [from: number, to: number])[],
+): Marker[] {
+  return comments.flatMap(([from, to]) => {
+    const text = source.slice(from, to);
+    const start = lineOf(source, from);
+    const lineStart = source.lastIndexOf("\n", from - 1) + 1;
+    const lineEnd = source.indexOf("\n", to);
+    const beside =
+      source.slice(lineStart, from) + source.slice(to, lineEnd === -1 ? source.length : lineEnd);
+    const last = lineOf(source, to) + (/^[\s{}]*$/.test(beside) ? 1 : 0);
+    const found = text.matchAll(
+      /auth-audit-ignore\b[ \t]*([\w-]*)\s*(?::((?:(?!auth-audit-ignore)[^])*))?/g,
+    );
+    return [...found].flatMap(({ 1: rule = "", 2: reason, index }) => {
+      // Prose that names the marker.
+      if (rule === "" && reason === undefined) return [];
+      const isComplete = rule !== "" && /[\p{L}\p{N}]/u.test(reason ?? "");
+      return [{ line: start + lineOf(text, index) - 1, last, rule, isComplete }];
+    });
+  });
+}
+
+/** Drops the findings that a marker accepts, and reports the markers that accept nothing. */
+function accepted(findings: readonly Finding[], files: readonly SourceFile[]): Finding[] {
+  const byFile = new Map(files.map(({ shown, markers }) => [shown, markers]));
+  const used = new Set<Marker>();
+  const left = findings.filter(({ file, line, rule }) => {
+    const marker = byFile
+      .get(file)
+      ?.find((it) => it.isComplete && it.rule === rule && it.line <= line && line <= it.last);
+    if (marker !== undefined) used.add(marker);
+    return marker === undefined;
+  });
+  for (const { shown, markers } of files)
+    for (const marker of markers) {
+      if (used.has(marker)) continue;
+      const { id, message, fix } = marker.isComplete ? IGNORE_UNUSED : IGNORE_WITHOUT_REASON;
+      left.push({
+        rule: id,
+        severity: "error",
+        file: shown,
+        line: marker.line,
+        message: `${message}: auth-audit-ignore ${marker.rule}`,
+        fix,
+        reference: "references/quality-gates/exceptions-and-ratchets.md",
+      });
+    }
+  return left;
 }
 
 /** The sources and manifests under the root, and what looks like one and was not read. */
@@ -910,12 +1002,14 @@ function main(): number {
       }
       // In a .ts file `<T>value` is a type assertion.
       const jsx = !path.endsWith(".ts");
-      const code = blank(raw, { jsx });
+      const comments: (readonly [number, number])[] = [];
+      const code = blank(raw, { jsx, onComment: (from, to) => comments.push([from, to]) });
       sources.push({
         shown,
         code,
         withStrings: blank(raw, { jsx, keepStrings: true }),
         imports: importsOf(code, raw),
+        markers: markersIn(raw, comments),
       });
     }
     const isTest = (file: SourceFile) =>
@@ -928,10 +1022,13 @@ function main(): number {
       throw new InputError(`no file under ${options.root} imports better-auth or hono`);
 
     const unreadCalls = new Set<string>();
-    const findings = [
-      ...files.flatMap((file) => checkFile(file, rules, unreadCalls)),
-      ...checkProject(files, tests, manifests, rules),
-    ];
+    const findings = accepted(
+      [
+        ...files.flatMap((file) => checkFile(file, rules, unreadCalls)),
+        ...checkProject(files, tests, manifests, rules),
+      ],
+      files,
+    );
     for (const note of unreadCalls) console.error(`auth-audit: not read: ${note}`);
     findings.sort((a, b) =>
       a.severity === b.severity

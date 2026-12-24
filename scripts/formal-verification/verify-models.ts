@@ -18,7 +18,8 @@
  * Exit codes:
  *   0  every check has its expected word
  *   1  at least one check has another word (each is named)
- *   2  input error found before the checker started
+ *   2  input error found before the checker started, a "file" outside the
+ *      protocol folder and a "main" or a "name" that starts with a hyphen included
  *
  * Needs: Quint installed in the project (`@informalsystems/quint` in
  * node_modules, here or in a folder above) and Java 17 or newer on PATH for the Apalache checker.
@@ -34,12 +35,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 /** The folder that holds one sub-folder per protocol, unless --dir says otherwise. */
 const DEFAULT_DIR = "verification";
@@ -147,6 +149,14 @@ function requireText(value: unknown, field: string, where: string): string {
   return value;
 }
 
+/** A name that Quint gets as the value of an option. With a hyphen in front it could be one itself. */
+function requireName(value: unknown, field: string, where: string): string {
+  const name = requireText(value, field, where);
+  if (name.trimStart().startsWith("-"))
+    throw new InputError(`${where}: "${field}" must not start with a hyphen: ${name}`);
+  return name;
+}
+
 /** Reads and validates one checks.json. Every problem is an input error. */
 function readChecks(protocolDir: string, protocol: string): Check[] {
   const path = join(protocolDir, "checks.json");
@@ -174,10 +184,14 @@ function readChecks(protocolDir: string, protocol: string): Check[] {
       throw new InputError(`${where} (${id}): "kind" must be one of ${KINDS.join(", ")}`);
     }
     const file = requireText(raw.file, "file", `${where} (${id})`);
-    const mainModule = requireText(raw.main, "main", `${where} (${id})`);
-    const name = requireText(raw.name, "name", `${where} (${id})`);
+    const mainModule = requireName(raw.main, "main", `${where} (${id})`);
+    const name = requireName(raw.name, "name", `${where} (${id})`);
     if (!existsSync(join(protocolDir, file))) {
       throw new InputError(`${where} (${id}): file ${file} does not exist in ${protocol}`);
+    }
+    // The real paths: `..` and a symbolic link leave the folder alike.
+    if (!realpathSync(join(protocolDir, file)).startsWith(`${realpathSync(protocolDir)}${sep}`)) {
+      throw new InputError(`${where} (${id}): file ${file} lies outside the folder ${protocol}`);
     }
     if (typeof maxSteps !== "number" || !Number.isInteger(maxSteps) || maxSteps < 1) {
       throw new InputError(`${where} (${id}): "maxSteps" must be a whole number above zero`);
@@ -271,10 +285,9 @@ function runCheck(
     "verify",
     "--verbosity",
     "1",
-    "--main",
-    check.main,
-    "--invariant",
-    check.name,
+    // In one word with its option, a value is never read as an option.
+    `--main=${check.main}`,
+    `--invariant=${check.name}`,
     "--max-steps",
     String(check.maxSteps),
   ];

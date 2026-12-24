@@ -34,6 +34,11 @@
  * is not judged, except endsWith with a text that begins with neither a dot
  * nor a scheme: it fits foreign sites and counts as none.
  *
+ * The rule raw-request-read leaves out a read that a schema checks at once: an
+ * argument of parse or safeParse (also Async, also as a field of an object
+ * there), or a value whose first use after it is such an argument. JSON.parse and
+ * other readers of a format check nothing and do not count.
+ *
  * Limits: the context is known by the names c, ctx and context; options and
  * handlers that come from another file are not followed (missing options are
  * then a warning).
@@ -91,6 +96,8 @@ interface Rule {
   readonly reflectsOrigin?: boolean;
   readonly files?: "source" | "all";
   readonly skipFiles?: string;
+  /** Not a match whose value a schema checks at once: an argument of parse or safeParse. */
+  readonly unlessParsed?: boolean;
   /** The first major version of hono that the rule is true for. */
   readonly minMajor?: number;
 }
@@ -222,8 +229,8 @@ function isRule(value: unknown): value is Rule {
       (key) => value[key] === undefined || isStringList(value[key]),
     ) &&
     (imported === undefined || (isRecord(imported) && isStringList(Object.values(imported)))) &&
-    ["inHonoFile", "inHonoPackage", "notOnWorkers", "rpc", "reflectsOrigin"].every((key) =>
-      isOptional(value[key], "boolean"),
+    ["inHonoFile", "inHonoPackage", "notOnWorkers", "rpc", "reflectsOrigin", "unlessParsed"].every(
+      (key) => isOptional(value[key], "boolean"),
     ) &&
     (files === undefined || files === "source" || files === "all")
   );
@@ -773,6 +780,64 @@ function reflectsOrigin(file: SourceFile, options = ""): "all" | "some" | "none"
   ).reflects;
 }
 
+/** Objects whose parse() reads a format and checks no shape. */
+const READS_FORMAT =
+  /^(?:JSON|JSON5|Date|URL|qs|querystring|path|url|cookie|csv|toml|TOML|yaml|YAML|superjson|SuperJSON|devalue|dayjs)$/;
+
+/** Whether the value that begins at `index` goes straight into parse or safeParse of a schema. */
+function isParsed(bare: string, index: number): boolean {
+  let at = index;
+  for (;;) {
+    let open = at - 1;
+    let start = -1;
+    let commas = 0;
+    for (let depth = 0; open >= 0; open--) {
+      const ch = bare.charAt(open);
+      if (")]}".includes(ch)) depth++;
+      else if ("([{".includes(ch) && depth-- === 0) break;
+      else if (ch === "," && depth === 0 && commas++ === 0) start = open + 1;
+    }
+    if (open < 0) return false;
+    const own = bare.slice(start === -1 ? open + 1 : start, at);
+    if (!/^\s*(?:\.\.\.\s*|[\w$]+\s*:\s*|["'][^"']*["']\s*:\s*)?(?:await\s+)?$/.test(own))
+      return false;
+    const before = bare.slice(Math.max(0, open - 200), open);
+    if (bare[open] === "(") {
+      const [, member, name] = /(\.\s*)?\b((?:safeParse|parse)(?:Async)?)\s*$/.exec(before) ?? [];
+      if (name !== undefined) {
+        if (name.startsWith("safe")) return true;
+        // parse(schema, value); parse(value) alone may be the reader of any format.
+        if (member === undefined) return commas > 0;
+        const owner = /([\w$]+)\s*[?!]?\.\s*parse(?:Async)?\s*$/.exec(before)?.[1];
+        return owner === undefined || !READS_FORMAT.test(owner);
+      }
+      // Brackets around a value, not a call.
+      if (!/(?:[(,=:[]|\.\.\.|\bawait)\s*$/.test(before)) return false;
+    } else if (!/[(,:[]\s*$/.test(before)) return false;
+    at = open;
+  }
+}
+
+/** Whether a schema checks the value that is read at `index`, there or where its name is used first. */
+function isValidated({ bare }: SourceFile, index: number): boolean {
+  if (isParsed(bare, index)) return true;
+  const name =
+    /(?:\b(?:const|let)\s+|[;{}\n]\s*)([\w$]+)\s*(?::[^=;]*)?=\s*\(?\s*(?:await\s+)?$/.exec(
+      bare.slice(Math.max(0, index - 200), index),
+    )?.[1];
+  if (name === undefined) return false;
+  const end = endOfValue(bare, index);
+  // `body = null` in the catch block beside it is no use.
+  const use = new RegExp(`(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$]|\\s*=(?!=))`).exec(
+    bare.slice(end),
+  );
+  if (use === null) return false;
+  // The whole value: `parse(body.item)` says nothing about the rest of the body.
+  const at = end + use.index;
+  const isWhole = /^\s*(?:[,)}\]]|as\b|\?\?|\|\|)/.test(bare.slice(at + name.length));
+  return isWhole && isParsed(bare, at);
+}
+
 interface Project {
   readonly hasRpc: boolean;
   /** Some package.json names hono. */
@@ -843,7 +908,11 @@ function checkFile(
       const pattern = new RegExp(withContext(file, rule.pattern), "g");
       for (const { index } of file.code.matchAll(pattern))
         // A match that starts inside a string is text about the call.
-        if (file.bare[index] === file.code[index]) report(rule, index);
+        if (
+          file.bare[index] === file.code[index] &&
+          !(rule.unlessParsed === true && isValidated(file, index))
+        )
+          report(rule, index);
     }
     const callee = rule.kind === "call" ? calleeIn(file, rule) : undefined;
     if (callee === undefined) continue;
@@ -939,9 +1008,9 @@ function checkProject(
   const byId = new Map(
     rules.filter((rule) => rule.kind === "project").map((rule) => [rule.id, rule]),
   );
-  const report = (id: string, file: string, line: number) => {
+  const report = (id: string, file: string, line: number, major = Infinity) => {
     const rule = byId.get(id);
-    if (rule !== undefined)
+    if (rule !== undefined && major >= (rule.minMajor ?? 0))
       findings.push({
         rule: id,
         severity: rule.severity,
@@ -1043,10 +1112,15 @@ function checkProject(
     }
   }
 
+  // A settings file of the root counts for the packages below it: the newest version decides.
+  const versions = [...packages].flatMap(([manifest, { major }]) =>
+    manifest === undefined ? [] : [major ?? Infinity],
+  );
+  const newest = versions.length === 0 ? Infinity : Math.max(...versions);
   for (const name of readdirSync(root).filter((entry) => /^tsconfig.*\.json$/.test(entry))) {
     const text = readText(readFileSync(join(root, name), "utf8")).code;
     const match = /"moduleResolution"\s*:\s*"(node|node10)"/i.exec(text);
-    if (match !== null) report("module-resolution-node10", name, lineOf(text, match.index));
+    if (match !== null) report("module-resolution-node10", name, lineOf(text, match.index), newest);
   }
 }
 

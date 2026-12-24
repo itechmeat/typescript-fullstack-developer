@@ -18,7 +18,12 @@
  * that holds only since a later major. A package without Vite gets that one
  * finding and no other. Vite+ (`vite-plus`) brings its own Vite, whose version is
  * not checked. A build without a type check is an error when no script
- * checks types, and a warning when another script does (CI may run it).
+ * checks types, and a warning when another script does (CI may run it), also one of
+ * the workspace root whose tsconfig.json reaches this package.
+ *
+ * A version behind `catalog:` is read from the workspace around the package. At the
+ * root of a workspace where only the packages use Vite nothing can be checked: that
+ * is exit 2, and the message names the packages.
  *
  * Not seen: options that another file, an assignment or a computed value
  * gives, and a type check or a build inside a program that a script starts.
@@ -26,7 +31,8 @@
  * Exit codes:
  *   0  no error (warnings may be listed)
  *   1  at least one error, or with --strict at least one finding
- *   2  input error (no package.json, unreadable config or rules, bad argument)
+ *   2  input error (no package.json, unreadable config or rules, bad argument, a
+ *      workspace root whose packages have Vite and it does not)
  *
  * Needs: Bun. Rules: assets/vite/audit-rules.json (found relative to this
  * script, or given with --rules).
@@ -36,7 +42,9 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseEnv } from "node:util";
 
-import { blank, InputError, isRecord, isTestFile } from "../architecture/source.ts";
+import { blank, InputError, isRecord, isTestFile, readJson } from "../architecture/source.ts";
+import { packagesWith, workspaceAround, workspaceAt, wrongFolder } from "./workspace.ts";
+import type { Workspace } from "./workspace.ts";
 
 type Severity = "error" | "warn";
 
@@ -555,6 +563,34 @@ function optionsOf(source: string): ConfigText {
   return { options, wholeEnv: whole.join("|") };
 }
 
+/** Whether the value is an object or a list whose own entries all stand in the text. */
+function isWrittenOut({ code }: ConfigOption): boolean {
+  if (!/^[{[]/.test(code)) return false;
+  // A spread, a computed key, or in a list anything but an object.
+  const hidden = code.startsWith("{") ? /^\s*(\.\.\.|\[\s*[A-Za-z_$])/ : /^\s*[^\s{\]]/;
+  for (let index = 1; index < code.length; index = endOfValue(code, index) + 1)
+    if (hidden.test(code.slice(index))) return false;
+  return true;
+}
+
+/** The `find` of each entry of an alias list: a string, a regular expression, or null for any other. */
+function findsOf({ value, code }: ConfigOption): (string | RegExp | null)[] {
+  if (value.length !== code.length) return [null];
+  return [...code.matchAll(/(?<![\w$.])find\s*:/g)].map(({ index, 0: key }) => {
+    const start = index + key.length;
+    const find = value.slice(start, endOfValue(code, start)).trim();
+    const [, text] = /^(["'`])([^"'`$]*)\1$/.exec(find)?.slice(1) ?? [];
+    if (text !== undefined) return text;
+    const [, body, flags = ""] = /^\/(.+)\/([a-z]*)$/s.exec(find) ?? [];
+    try {
+      // `g` and `y` keep a position between two tests.
+      return body === undefined ? null : new RegExp(body, flags.replace(/[gy]/g, ""));
+    } catch {
+      return null;
+    }
+  });
+}
+
 // --- the scripts of package.json -------------------------------------------------
 //
 // It knows the operators of a shell, scripts that run other scripts, and the usual
@@ -626,6 +662,12 @@ function isViteBuild(command: Command): boolean {
     args.some((word, index) => word === "build" && !TAKES_A_VALUE.test(args[index - 1] ?? ""))
   );
 }
+
+/** Whether the command itself is Vite, not a filter or a task that names it. */
+const isViteCommand = (command: Command): boolean =>
+  VITE.test(
+    command.find((word) => !/^(\w+=.*|cross-env|env|npx|bunx|bun|--bun|-y)$/.test(word)) ?? "",
+  );
 
 function isTypecheck(command: Command): boolean {
   if (command.some((word) => ONLY_PRINTS.test(word))) return false;
@@ -749,6 +791,86 @@ function uncheckedBuild(scripts: Scripts): string | undefined {
   return name !== undefined && outcome(name).isUnchecked ? name : undefined;
 }
 
+const plainPattern = (pattern: string): string => pattern.replace(/^\.\//, "").replace(/\/+$/, "");
+const isUnder = (inner: string, outer: string): boolean =>
+  outer === "" || inner === outer || inner.startsWith(`${outer}/`);
+
+/** Whether a tsconfig above a package compiles the files of the package itself. */
+function includes({ raw }: Tsconfig, folder: string, target: string): boolean {
+  const path = relative(folder, target).split("\\").join("/");
+  if (path.startsWith("..")) return false;
+  const parts = path.split("/");
+  const above = parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+  const excluded = isStrings(raw.exclude) ? raw.exclude.map(plainPattern) : [];
+  if (excluded.some((pattern) => above.some((part) => new Bun.Glob(pattern).match(part))))
+    return false;
+  if (!isStrings(raw.include)) return raw.files === undefined;
+  return raw.include.map(plainPattern).some((pattern) => {
+    // `apps/*/src` is compared as far as the package goes: `apps/*`.
+    const words = pattern.split("/");
+    const deep = words.indexOf("**");
+    if (deep !== -1 && deep <= parts.length)
+      return new Bun.Glob([...words.slice(0, deep), "**"].join("/")).match(`${path}/x`);
+    return words.length < parts.length
+      ? isUnder(path, pattern)
+      : new Bun.Glob(words.slice(0, parts.length).join("/")).match(path);
+  });
+}
+
+/** Whether a type check that starts at these projects reaches the files of a package. */
+function reaches(projects: readonly string[], followsReferences: boolean, target: string): boolean {
+  const waiting = [...projects];
+  const seen = new Set<string>();
+  for (let path = waiting.pop(); path !== undefined; path = waiting.pop()) {
+    const file = path.endsWith(".json") ? path : join(path, "tsconfig.json");
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    const folder = dirname(file);
+    const tsconfig = readTsconfig(file, () => {});
+    if (tsconfig === null) continue;
+    const isEmpty = Array.isArray(tsconfig.raw.files) && tsconfig.raw.files.length === 0;
+    const isInside = !relative(target, folder).startsWith("..");
+    if (isInside && !(isEmpty && !isStrings(tsconfig.raw.include))) return true;
+    if (!isInside && includes(tsconfig, folder, target)) return true;
+    const { references } = tsconfig.raw;
+    if (!followsReferences || !Array.isArray(references)) continue;
+    for (const item of references)
+      if (isRecord(item) && typeof item.path === "string") waiting.push(resolve(folder, item.path));
+  }
+  return false;
+}
+
+/**
+ * The script of the workspace root that checks the types of a package. A script that
+ * only starts the scripts of the packages (`turbo run typecheck`) does not count: this
+ * package has none.
+ */
+function checkedFromRoot({ root }: Workspace, target: string): string | undefined {
+  const manifest = readJson(join(root, "package.json"));
+  const scripts = isRecord(manifest.scripts) ? manifest.scripts : {};
+  return Object.entries(scripts).find(
+    ([, body]) =>
+      typeof body === "string" &&
+      commandsOf(body).some((command) => {
+        if (!isTypecheck(command)) return false;
+        const at = command.findIndex((word) => TSC.test(word));
+        const before = at === -1 ? command : command.slice(0, at);
+        if (before.some((word) => /^(-r|--recursive|--workspaces|-ws)$/.test(word)))
+          return existsSync(join(target, "tsconfig.json"));
+        if (before.some((word) => OTHER_PACKAGES.test(word) || word.startsWith("--cwd")))
+          return false;
+        const args = at === -1 ? [] : command.slice(at + 1);
+        if (args.some((word) => /\.[cm]?tsx?$/.test(word))) return false;
+        const isBuild = args.some((word) => /^(-b|--build)$/.test(word));
+        const named = args
+          .filter((word, index) => isBuild || /^(-p|--project)$/.test(args[index - 1] ?? ""))
+          .filter((word) => !word.startsWith("-") && existsSync(join(root, word)))
+          .map((word) => join(root, word));
+        return reaches(named.length > 0 ? named : [root], at === -1 || isBuild, target);
+      }),
+  )?.[0];
+}
+
 // --- the audit -------------------------------------------------------------------
 
 function audit(options: Options, rules: Rules): Finding[] {
@@ -786,13 +908,24 @@ function audit(options: Options, rules: Rules): Finding[] {
         (entry): entry is [string, string] => typeof entry[1] === "string",
       ),
     );
+  const workspace = workspaceAround(root);
+  const rangesOf = (field: string): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(stringsOf(field)).map(([name, range]) => [
+        name,
+        workspace?.rangeOf(name, range) ?? range,
+      ]),
+    );
   const installs = {
-    ...stringsOf("dependencies"),
-    ...stringsOf("optionalDependencies"),
-    ...stringsOf("devDependencies"),
+    ...rangesOf("dependencies"),
+    ...rangesOf("optionalDependencies"),
+    ...rangesOf("devDependencies"),
   };
-  const deps = { ...stringsOf("peerDependencies"), ...installs };
+  const deps = { ...rangesOf("peerDependencies"), ...installs };
   const scripts = stringsOf("scripts");
+
+  const own = workspaceAt(root);
+  const inPackages = own === undefined ? [] : packagesWith(own, ["vite", "vite-plus"]);
 
   if (deps.vite === undefined && deps["vite-plus"] !== undefined) {
     add({
@@ -803,6 +936,12 @@ function audit(options: Options, rules: Rules): Finding[] {
       fix: "Compare the release notes of vite-plus with references/vite/upgrading.md",
     });
   } else if (deps.vite === undefined) {
+    // A root with a config, or a script that starts Vite, uses it without naming it.
+    const startsHere =
+      readdirSync(root).some((name) => /^vite\.config.*\.[cm]?[jt]s$/.test(name)) ||
+      Object.values(scripts).flatMap(commandsOf).some(isViteCommand);
+    if (own !== undefined && inPackages.length > 0 && !startsHere)
+      throw wrongFolder("vite-audit.ts", "Vite", own, inPackages);
     add({
       severity: "error",
       rule: "vite-missing",
@@ -814,8 +953,18 @@ function audit(options: Options, rules: Rules): Finding[] {
   }
   let isOld = false;
   const range = installs.vite;
+  /** Another package under the name vite: its version says nothing about Vite. */
+  const standIn = /^npm:(?!(?:rolldown-)?vite(?:@|$))(@?[^@]+)/.exec(range ?? "")?.[1];
   const installedPath = installedPackage(root, "vite/package.json");
-  if (installedPath !== null) {
+  if (standIn !== undefined) {
+    add({
+      severity: "warn",
+      rule: "not-checked",
+      file: "package.json",
+      message: `${standIn} is installed under the name vite, so the version of Vite is not known`,
+      fix: "Compare the release notes of that package with references/vite/upgrading.md",
+    });
+  } else if (installedPath !== null) {
     let installed: unknown;
     try {
       installed = JSON.parse(readText(installedPath) ?? "");
@@ -953,6 +1102,15 @@ function audit(options: Options, rules: Rules): Finding[] {
       }
     }
   }
+  if (configName === undefined && !rootFiles.includes("index.html") && inPackages.length > 0) {
+    add({
+      severity: "warn",
+      rule: "not-checked",
+      file: "package.json",
+      message: `Vite is used in the packages of this workspace, which were not checked: ${inPackages.join(", ")}`,
+      fix: "Run the audit with --root for each package",
+    });
+  }
   /** The value of an option; `*.x` is an option of the config itself. */
   const valueOf = (path: string): string | undefined =>
     config.find((option) => option.matches(path) && (option.isTop || !path.startsWith("*")))?.value;
@@ -977,11 +1135,20 @@ function audit(options: Options, rules: Rules): Finding[] {
   // Type check in the build ------------------------------------------------------
   const buildName = uncheckedBuild(scripts);
   if (buildName !== undefined) {
+    const above =
+      workspace === undefined || workspace.root === root
+        ? undefined
+        : checkedFromRoot(workspace, root);
+    const isChecked = checksTypes(scripts) || above !== undefined;
+    const note =
+      above === undefined
+        ? "Vite never checks types"
+        : `script "${above}" of the workspace root checks this package, but a build of this package alone does not run it`;
     add({
-      severity: checksTypes(scripts) ? "warn" : "error",
+      severity: isChecked ? "warn" : "error",
       rule: "build-without-typecheck",
       file: "package.json",
-      message: `script "${buildName}" runs vite build without a type check that stops it; Vite never checks types`,
+      message: `script "${buildName}" runs vite build without a type check that stops it; ${note}`,
       fix: '"build": "bun run typecheck && vite build" with "typecheck": "bun check"',
     });
   }
@@ -1098,33 +1265,51 @@ function audit(options: Options, rules: Rules): Finding[] {
     });
   }
   // An alias or a plugin in the config, or the imports of package.json, can do the same work.
-  const alias = config.find((option) => option.matches("resolve.alias"))?.value ?? "";
+  const resolveOption = config.find((option) => option.matches("*.resolve") && option.isTop);
+  const aliasOption =
+    config.find((option) => option.matches("resolve.alias")) ??
+    (/\balias\b/.test(resolveOption?.code ?? "") ? resolveOption : undefined);
+  const alias = aliasOption?.value ?? "";
+  const finds = aliasOption === undefined ? [] : findsOf(aliasOption);
   const imports = isRecord(pkg.imports) ? pkg.imports : {};
   const isMapped = (key: string): boolean => {
     if (key in imports) return true;
     const name = key.replace(/\/?\*$/, "");
+    const example = key.replace("*", "x");
     return (
+      finds.some((find) => find instanceof RegExp && find.test(example)) ||
       ["'", '"', "`"].some((quote) => alias.includes(`${quote}${name}`)) ||
       new RegExp(`(?<![\\w$])${name.replaceAll(/[^\w]/g, "\\$&")}\\/?["'\`]?\\s*:`).test(alias)
     );
   };
-  const isAliasRead = alias === "" || /^[{[]/.test(alias);
+  const isAliasRead =
+    !finds.includes(null) &&
+    [resolveOption, aliasOption].every((option) => option === undefined || isWrittenOut(option));
   if (
     pathKeys.size > 0 &&
     !isOld &&
-    isAliasRead &&
     deps["vite-tsconfig-paths"] === undefined &&
     ![...pathKeys].every(isMapped) &&
     valueOf("tsconfigPaths") !== "true"
   ) {
-    add({
-      severity: "warn",
-      rule: "paths-without-option",
-      file: configName ?? "vite.config.ts",
-      message:
-        "tsconfig has paths but resolve.tsconfigPaths is not true; in Vite 8.4 the build resolves them and the dev server does not",
-      fix: "resolve.tsconfigPaths: true, or package.json imports",
-    });
+    if (!isAliasRead)
+      add({
+        severity: "warn",
+        rule: "not-checked",
+        file: configName ?? "vite.config.ts",
+        message:
+          "tsconfig has paths, and resolve or resolve.alias is not written out here, so it is not known whether they match",
+        fix: "Compare the aliases with paths by hand, or set resolve.tsconfigPaths: true",
+      });
+    else
+      add({
+        severity: "warn",
+        rule: "paths-without-option",
+        file: configName ?? "vite.config.ts",
+        message:
+          "tsconfig has paths but resolve.tsconfigPaths is not true; in Vite 8.4 the build resolves them and the dev server does not",
+        fix: "resolve.tsconfigPaths: true, or package.json imports",
+      });
   }
 
   // .gitignore, env files, public/ ------------------------------------------------------

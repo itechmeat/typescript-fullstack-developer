@@ -104,5 +104,5 @@ minor version.
 | `templates/zod/stored.ts` | Versioned stored documents with an upgrade chain; test `templates/zod/stored.test.ts` |
 | `templates/zod/model-output.ts` | One schema for the JSON Schema sent to a model and the parse of its answer; test `templates/zod/model-output.test.ts` |
 | `scripts/zod/border-scan.ts` | Lists outside data typed by a cast, environment reads outside the env module, `z.coerce.boolean()` (no other coercion), `reportInput`, schemas built per call |
-| `scripts/zod/legacy-scan.ts` | Lists removed, deprecated and legacy Zod API; rules in `assets/zod/legacy-api.json` |
+| `scripts/zod/legacy-scan.ts` | Lists removed and deprecated Zod API, and counts in one line what is only a matter of style; rules in `assets/zod/legacy-api.json` |
 | `scripts/zod/contract-diff.ts` | Saves the wire form of exported schemas and reports changes that break old data or old readers |

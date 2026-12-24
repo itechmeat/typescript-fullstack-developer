@@ -527,6 +527,18 @@ describe("A3: decision-check", () => {
     expect(code).toBe(1);
   });
 
+  test("--base takes one commit: an option and a negated ref are input errors", () => {
+    const root = project(RECORDS);
+    git(root, "init", "-q");
+    git(root, "add", ".");
+    git(root, "commit", "-qm", "records");
+    for (const base of ["-a", "^HEAD"]) {
+      expect(() => run("decision-check", ["--root", root, "--base", base])).toThrow(
+        `${base} is not a commit of this repository`,
+      );
+    }
+  });
+
   test("an accepted text stays; the front matter and the text of a proposal may change", () => {
     const root = project(RECORDS);
     git(root, "init", "-q");

@@ -4,19 +4,25 @@
  *
  * Statements:
  *   S1  border-scan and S2 legacy-scan: each rule finds its spellings only.
+ *       The environment as a whole, given to a schema or to a function of the
+ *       env module, is no env-read. What Zod does not deprecate is one line.
  *   S3  Both: text in strings, regular expressions and JSX is not code and
  *       hides no code after it; a file reached twice is scanned once; a link
  *       to nothing is skipped aloud; an unreadable path is exit 2.
  *   S4  contract-diff: a value the old side accepted and the new side refuses
  *       is a break in `data`, the reverse in `readers`, at any depth; the same
- *       set of values written another way is no break.
+ *       set of values written another way is no break. A union that takes
+ *       exactly one option refuses what fits two of them. A field that is new
+ *       checks a key that was unknown: a break where the old object kept it, a
+ *       note where it dropped it. For random schemas and values: what one side
+ *       accepts and the other refuses is never without a line.
  *   S5  contract-diff: nothing to compare and a module that does not load are
  *       exit 2, never "0 breaking" and never exit 1.
  *
  * contract-diff reads JSON Schema from the project's zod. Here that is a stub
  * whose schemas carry their JSON Schema, as Zod 4.6.7 writes it.
  *
- * Run from a scratch project:
+ * Run from a scratch project that has fast-check installed:
  *   cp -r <skill>/tests . && SKILL_ROOT=<skill> bun test tests/cases-zod.test.ts
  */
 
@@ -24,6 +30,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
+import * as fc from "fast-check";
 
 const SCRIPTS = resolve(process.env["SKILL_ROOT"] ?? join(import.meta.dir, ".."), "scripts/zod");
 
@@ -47,6 +55,9 @@ const run = (script: string, cwd: string, args: string) =>
     cwd,
     encoding: "utf8",
   });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 type Case = readonly [code: string, findings: readonly string[], file?: string];
 
@@ -100,11 +111,40 @@ test("S1: border-scan, json-cast and env-read", () => {
     ['if (import.meta.env["DEV"]) f();', []],
     ["const { DEV } = import.meta.env;", []],
     ['import { env } from "./env.ts";', []],
+    ["const s = Settings.parse(process.env);", []],
+    ["const s = z.object({ A: z.string() }).safeParse(\n  Bun.env,\n);", []],
+    ["const s = z.parse(Settings, import.meta.env);", []],
+    ["const s = Settings.parse(process.env.SETTINGS);", env],
+    ["const s = Settings.parse({ a: process.env });", env],
+    ["const s = JSON.parse(process.env);", env],
+    ["const s = read(process.env); Settings.parse(s);", env],
+    ['import { parseEnv } from "./env.ts";\nexport const env = parseEnv(Bun.env);', []],
+    ['import { parseEnv as read } from "@/platform/env";\nread<Env>(process.env, 1);', []],
+    ['import * as settings from "../env.server";\nsettings.load(process.env);', []],
+    ['import { parseEnv } from "./env.ts";\nparseEnv(Bun.env.A);', ["2:env-read"]],
+    ['import { parseEnv } from "./env.ts";\nother.parseEnv(Bun.env);', ["2:env-read"]],
+    ['import { parseEnv } from "./other.ts";\nparseEnv(Bun.env);', ["2:env-read"]],
+    ['import { parseEnv } from "./env.ts";\nspawn("x", { env: process.env });', ["2:env-read"]],
+    ["function parse(env = process.env) {}", env],
     ["process.env.X;", [], "__tests__/a.ts"],
     ["process.env.X;", [], "test/a.ts"],
     ["process.env.X;", [], "drizzle.config.ts"],
     ["const u = (await res.json()) as User;", [], "a.test.ts"],
   ]);
+});
+
+test("S1: --env-module names the module whose functions may take the environment", () => {
+  const call = (from: string) => `import { load } from "${from}";\nload(process.env);\n`;
+  const root = project({
+    "src/config/settings.ts": "export const load = (env: unknown) => env;\n",
+    "src/env.ts": "export const load = (env: unknown) => env;\n",
+    "src/near.ts": call("./config/settings.ts"),
+    "src/alias.ts": call("@/config/settings"),
+    "src/other.ts": call("./other/settings.ts"),
+    "src/wrong.ts": call("./env.ts"),
+  });
+  const { stdout } = run("border-scan.ts", root, "src --env-module src/config/settings.ts");
+  expect(stdout.match(/^\S+(?= env-read)/gm)).toEqual(["src/other.ts:2", "src/wrong.ts:2"]);
 });
 
 test("S1: the rules on Zod calls, under every name of Zod", () => {
@@ -180,10 +220,33 @@ test("S2: legacy-scan", () => {
     ['z.string().min(1, {\n  message: "x",\n});', ["3:message-param"]],
     ["z.object({ message: z.string() });", []],
     ['A.parse({ message: "hi" }); z.object({});', []],
-    ['A.superRefine((v, ctx) => { ctx.addIssue({ message: "x" }); });', old("super-refine")],
+    ['A.superRefine((v, ctx) => { ctx.addIssue({ message: "x" }); });', []],
+    ["type T = z.ZodTypeAny;", old("zod-type-any")],
+    ['z.object({}).strict().strip().describe("x");', []],
     ['A._def; z.literal(Symbol("a"));', ["2:def-property", "2:symbol-literal"]],
     ["appRouter._def.procedures;", []],
   ]);
+});
+
+test("S2: what is not deprecated is one line, and style never fails", () => {
+  const root = project({
+    "a.ts": 'import * as z from "zod";\nz.object({}).strict();\nz.object({}).strip();\n',
+    "b.ts":
+      'import * as z from "zod";\nz.string().superRefine(f);\nz.string().min(1, { message: "x" });\n',
+  });
+  const all = run("legacy-scan.ts", root, ".");
+  expect([all.status, all.stdout.match(/message-param:/g)?.length]).toEqual([1, 1]);
+  expect(all.stdout.match(/^.*(?:strict|super).*$/gm)).toEqual([
+    "not deprecated, another form is preferred (--json lists each): 2 object-strict-strip, 1 super-refine",
+  ]);
+  expect(run("legacy-scan.ts", root, "a.ts --fail-on legacy").status).toBe(0);
+  const legacy = run("legacy-scan.ts", root, "b.ts --fail-on legacy");
+  expect([legacy.status, legacy.stdout.includes("b.ts:2:11 legacy super-refine:")]).toEqual([
+    1,
+    true,
+  ]);
+  expect(run("legacy-scan.ts", root, "a.ts --fail-on style").status).toBe(2);
+  expect(run("legacy-scan.ts", root, "a.ts --json").stdout.match(/"style"/g)?.length).toBe(2);
 });
 
 test("S3: text hides nothing and is not reported", () => {
@@ -246,6 +309,11 @@ const b = object({ t: lit("b") });
 const tree = (name: object) => object({ name, sub: { type: "array", items: { $ref: "#" } } });
 const both = { type: "string", allOf: [{ pattern: "^b" }, { pattern: "c$" }] };
 
+const xorOf = (one: string, two: string) => oneOf(object({ [one]: text }), object({ [two]: text }));
+const loose = { additionalProperties: {} };
+const closed = { additionalProperties: false };
+const optional = (more: object) => ({ ...object({ c: text }, more), required: [] });
+
 test("S4: contract-diff finds a break at any depth, in the right direction", () => {
   const cases: readonly (readonly [string, object, object, string])[] = [
     ["a literal of a union goes", anyOf(lit("x"), lit("y")), anyOf(lit("x")), "data"],
@@ -265,6 +333,40 @@ test("S4: contract-diff finds a break at any depth, in the right direction", () 
     ["a whole literal", number({ const: 1 }), { type: "integer" }, "readers"],
     ["> 1 to >= 1", number({ exclusiveMinimum: 1 }), number({ minimum: 1 }), "readers"],
     ["a coarser step", number({ multipleOf: 5 }), number({ multipleOf: 10 }), "data"],
+    ["a union takes one option", anyOf(text, lit("x")), oneOf(text, lit("x")), "data"],
+    ["a union takes any option", oneOf(text, lit("x")), anyOf(text, lit("x")), "readers"],
+    ["one option, none shared", anyOf(text, number({})), oneOf(text, number({})), ""],
+    ["one option, told apart by a tag", anyOf(a, b), oneOf(a, b), ""],
+    ["one option, both may fit", anyOf(...xorOf("a", "b").oneOf), xorOf("a", "b"), "data"],
+    ["an option that overlaps", oneOf(text), oneOf(text, lit("x")), "data"],
+    [
+      "an option beside an overlap",
+      oneOf(text, lit("x")),
+      oneOf(text, lit("x"), number({})),
+      "readers",
+    ],
+    [
+      "the same overlap, deeper",
+      object({ u: anyOf(oneOf(text, lit("x")), { type: "null" }) }),
+      object({ u: anyOf(oneOf(text, lit("x")), { type: "null" }), n: {} }),
+      "data",
+    ],
+    [
+      "a field in one of two overlapping options",
+      oneOf(object({}), {}),
+      oneOf(optional({}), {}),
+      "",
+    ],
+    ["a field for a loose object", object({}, loose), optional(loose), "data"],
+    ["a field for a stripping object", object({}), optional({}), ""],
+    ["a field for a strict object", object({}, closed), optional(closed), "readers"],
+    [
+      "a field that takes anything",
+      object({}, loose),
+      { ...optional(loose), properties: { c: {} } },
+      "",
+    ],
+    ["a field goes from a loose object", optional(loose), object({}, loose), "readers"],
   ];
   const root = project(STUB);
   for (const [name, before, after, expected] of cases) {
@@ -276,6 +378,122 @@ test("S4: contract-diff finds a break at any depth, in the right direction", () 
     expect([name, sides.join(" "), status]).toEqual([name, expected, expected === "" ? 0 : 1]);
   }
 });
+
+test("S4: a new field of a stripping object is a note that names the refused data", () => {
+  const root = project({
+    ...STUB,
+    "old.ts": contract(object({})),
+    "new.ts": contract(optional({})),
+  });
+  run("contract-diff.ts", root, "snapshot old.ts --out s.json");
+  const there = run("contract-diff.ts", root, "check new.ts --against s.json").stdout;
+  expect(there).toContain(
+    "note A data /c: a new field: the old schema dropped this key unchecked, a value that does not fit the field (string) is now refused",
+  );
+  run("contract-diff.ts", root, "snapshot new.ts --out s.json");
+  const back = run("contract-diff.ts", root, "check old.ts --against s.json").stdout;
+  expect(back).toContain("note A readers /c: the field is no longer declared");
+});
+
+/** Whether a JSON Schema of the kinds built below accepts a value. */
+function accepts(schema: unknown, value: unknown): boolean {
+  if (!isRecord(schema)) return schema !== false;
+  const { type, properties, required, additionalProperties: rest } = schema;
+  if (Array.isArray(schema["anyOf"])) return schema["anyOf"].some((item) => accepts(item, value));
+  if (Array.isArray(schema["oneOf"]))
+    return schema["oneOf"].filter((item) => accepts(item, value)).length === 1;
+  if ("const" in schema) return schema["const"] === value;
+  if (type === "null") return value === null;
+  if (type === "string")
+    return typeof value === "string" && value.length >= Number(schema["minLength"] ?? 0);
+  if (type === "number" || type === "integer")
+    return (
+      typeof value === "number" &&
+      (type === "number" || Number.isInteger(value)) &&
+      value >= Number(schema["minimum"] ?? value)
+    );
+  if (type !== "object") return true;
+  if (!isRecord(value) || !isRecord(properties) || !Array.isArray(required)) return false;
+  return (
+    required.every((name) => String(name) in value) &&
+    Object.entries(value).every(([name, item]) => accepts(properties[name] ?? rest, item))
+  );
+}
+
+test("S4: what one side accepts and the other refuses is never without a line", async () => {
+  const plain = fc.constantFrom<object>(
+    text,
+    lit("x"),
+    lit("red"),
+    { type: "string", minLength: 3 },
+    { type: "null" },
+    {},
+    number({}),
+    number({ minimum: 5 }),
+    { type: "integer" },
+  );
+  const { schema } = fc.letrec<{ schema: object }>((tie) => ({
+    schema: fc.oneof(
+      { maxDepth: 2 },
+      plain,
+      fc.array(tie("schema"), { minLength: 1, maxLength: 3 }).map((list) => anyOf(...list)),
+      fc.array(tie("schema"), { minLength: 1, maxLength: 3 }).map((list) => oneOf(...list)),
+      fc
+        .tuple(
+          fc.dictionary(fc.constantFrom("a", "b"), tie("schema")),
+          fc.constantFrom({}, loose, closed, { additionalProperties: text }),
+          fc.boolean(),
+        )
+        .map(([fields, rest, needed]) => ({
+          ...object(fields, rest),
+          ...(needed ? {} : { required: [] }),
+        })),
+    ),
+  }));
+  const single = ["x", "red", 7, 1.5, null];
+  const some = [undefined, ...single, { a: "x" }, { b: 7 }];
+  const values = [
+    ...single,
+    ...some.flatMap((one) =>
+      some.map((two) => ({
+        ...(one === undefined ? {} : { a: one }),
+        ...(two === undefined ? {} : { b: two }),
+      })),
+    ),
+  ];
+  const fields = (list: readonly object[]) =>
+    `export const S = { ${list.map((json, at) => `f${at}: { _zod: {}, json: ${JSON.stringify(json)} }`).join(", ")} };`;
+  // One run compares many pairs: a pair is two schemas, or one inside two kinds of union.
+  const pair = fc.oneof(
+    fc.tuple(schema, schema),
+    fc.tuple(schema, schema).map(([one, two]) => [anyOf(one, two), oneOf(one, two)] as const),
+    fc.tuple(schema, schema).map(([one, two]) => [oneOf(one), oneOf(one, two)] as const),
+    schema.map((one) => [one, one] as const),
+  );
+  await fc.assert(
+    fc.property(fc.array(pair, { minLength: 40, maxLength: 60 }), (pairs) => {
+      const root = project({
+        ...STUB,
+        "old.ts": fields(pairs.map(([before]) => before)),
+        "new.ts": fields(pairs.map(([, after]) => after)),
+      });
+      run("contract-diff.ts", root, "snapshot old.ts --out s.json");
+      const { stdout } = run("contract-diff.ts", root, "check new.ts --against s.json");
+      const silent = pairs.flatMap(([before, after], at) => {
+        const lost = (from: object, to: object) =>
+          values.some((value) => accepts(from, value) && !accepts(to, value));
+        const said = (side: string) => stdout.includes(` S.f${at} ${side} `);
+        const wrong =
+          (lost(before, after) && !said("data")) ||
+          (lost(after, before) && !said("readers")) ||
+          (JSON.stringify(before) === JSON.stringify(after) && (said("data") || said("readers")));
+        return wrong ? [[before, after]] : [];
+      });
+      expect(silent).toEqual([]);
+    }),
+    { numRuns: 12 },
+  );
+}, 60_000);
 
 test("S5: contract-diff never passes what it did not compare", () => {
   const root = project({

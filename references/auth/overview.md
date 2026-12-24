@@ -5,10 +5,10 @@ a cookie that identifies a user, a role, a tenant, or a check of who may do
 what. It has the defaults, the rules that always hold, the order of the
 work and the list of the other files.
 
-Checked on 2026-12-21 against Better Auth 1.7.32 (with
+Checked on 2026-12-23 against Better Auth 1.7 (with
 `@better-auth/passkey`, `@better-auth/drizzle-adapter` and the command
 `auth` of the same version), Hono 5.0.5, Drizzle ORM 0.45.4, TanStack
-Router 1.172.1, TanStack Query 5.108.9, React 19.3.1, Playwright 1.66.1,
+Router 1.172, TanStack Query 5.108.9, React 19.3.1, Playwright 1.66.1,
 Bun 1.5.0 and TypeScript 7.1.2. "Checked" in this topic means run against
 these versions. What was only read in documentation says so.
 
@@ -147,6 +147,11 @@ templates of the topics `react` and `routing`. `src/session.ts` and
 | `scripts/auth/auth-audit.ts` | Reads the sources: protections switched off, cookies without flags, tokens in web storage, defaults that keep a thief signed in, a policy nobody tests; the rules are in `assets/auth/audit-rules.json` | 0 none, 1 errors, 2 input |
 | `scripts/auth/auth-probe.ts` | Asks the running app of the tests: routes without a session, foreign origins, cookie flags, equal answers, guessing | 0 right, 1 wrong, 2 input or nothing established |
 
+An accepted finding of the audit carries a comment on its line or, alone, on the
+line above: `auth-audit-ignore <rule-id>: <reason>`. A marker without a rule or a
+reason, or one that silences nothing, is an error. When one is acceptable:
+`references/quality-gates/exceptions-and-ratchets.md`.
+
 ## Limits
 
 1. The audit reads text. Options of `betterAuth()` in a const object of the
@@ -156,4 +161,5 @@ templates of the topics `react` and `routing`. `src/session.ts` and
    answers 401 to a stranger also refuses the wrong user: that is the law
    of tenants in `subject-document-routes.test.ts`.
 3. Single sign-on for companies (SAML, SCIM), acting as an OAuth provider
-   for others, and payments are outside this topic.
+   for others, and payments are outside this topic. For sign-in through an
+   outside identity provider the topic has only the row in "Defaults", no guide.

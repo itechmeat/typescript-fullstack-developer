@@ -136,7 +136,7 @@
       "reads": "strings",
       "onlyIfImports": ["better-auth"],
       "message": "A secret is written in the source. Everybody with the repository can sign a session.",
-      "fix": "Read it from the environment through the configuration schema.",
+      "fix": "Read it from the environment through the configuration schema. In a file that only a schema generator reads, generate the value: `1:${crypto.randomUUID()}`, as templates/auth/server/src/auth-cli.ts does.",
       "reference": "references/auth/secrets-and-logging.md"
     },
     {

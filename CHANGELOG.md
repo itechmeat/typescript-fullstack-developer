@@ -5,6 +5,59 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-24
+
+### Security
+
+- `auth`: in the server template a passkey counts as an enrolled second factor. Before,
+  somebody who knew only the password of an account with a passkey could add a factor of
+  their own and get a session with full rights. If you copied `session-guards.ts`, copy it
+  again.
+- The names of changed files can no longer act as options of the formatter and the linter,
+  in `format-changed.ts` and in the hook template `lefthook.yml`. A file named `--config=...`
+  in a foreign branch could run its code. Copy the hook again.
+- `--base` takes only a commit, in six scripts. `verify-models.ts` refuses a model outside
+  its protocol folder.
+- `skill-audit.ts` judges each opened file and database by its own arguments, so a
+  `readonly: true` elsewhere in the file no longer hides a write.
+
+### Added
+
+- `auth-audit.ts` knows `auth-audit-ignore <rule-id>: <reason>`.
+- `db-scan.ts` has the warning `string-built-name` for a table or column name that comes
+  from a variable. A name from a constant list of the same file is no finding.
+
+### Changed
+
+- `vite-audit.ts` and `vitest-audit.ts` at the root of a workspace name the packages to scan
+  and exit 2, in place of a false error. They and `react-scan.ts` read `catalog:` versions.
+- `react-scan.ts` and `component-audit.ts` judge a file by the package that owns it.
+- `contract-diff.ts` tells `z.xor` from `z.union`, and reports a new optional field: a break
+  on a loose object, a note on a stripping one.
+- `legacy-scan.ts` counts matters of style in one line. `ZodTypeAny` is deprecated and fails
+  by default.
+- `log-scan.ts` reports `.catch(() => undefined)` as a warning, like `() => null`.
+- `component-audit.ts` states the fault of a link rendered by a button only when it has read
+  the component; otherwise it asks to look at the page.
+- `hono-audit.ts` leaves out a rule that is true on Hono 5 only when the project has Hono 4,
+  and says that the templates need Hono 5.
+- The strict type check of an app covers `e2e`.
+
+### Fixed
+
+- False findings on correct code: a path alias written as a regular expression, a type check
+  owned by the workspace root, a loop over tables, a NOT NULL column after an unfiltered
+  DELETE, a body read inside `safeParse`, the whole environment given to a schema.
+- `schema-drift.ts` keeps functions and regular expressions of the Drizzle configuration, and
+  its header says that it runs that file.
+- Texts that disagreed: strict bodies only on a new route, `--watch` as the default in
+  development, when an optional field needs a new version of a stored document, which root
+  `tsc --noEmit` does not check, which inputs React resets, which popovers close on Escape.
+- `auth` says that it has no guide for sign-in through an outside identity provider, and
+  `bun` names both places of a catalog.
+- Dates of checks that were older than the release they named.
+- The README states the verdict of the evaluation: better results, not proven by its rule.
+
 ## [0.4.1] - 2026-12-24
 
 ### Added
@@ -335,6 +388,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.4.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.1...v0.3.2

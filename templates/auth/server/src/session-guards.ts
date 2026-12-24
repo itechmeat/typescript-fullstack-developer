@@ -41,13 +41,19 @@ const NEEDS_SECOND_FACTOR: ReadonlySet<string> = new Set([
   "/organization/remove-member",
   "/organization/update-member-role",
 ]);
-/** They change how the user signs in, or show the secret of the codes: when the account has a second factor already. */
+/**
+ * They change how the user signs in, or show the secret of the codes: when the account has a
+ * second factor already, an authenticator app or a passkey.
+ */
 const NEEDS_IT_WHEN_ENROLLED: ReadonlySet<string> = new Set([
+  "/two-factor/enable",
   "/two-factor/disable",
   "/two-factor/generate-backup-codes",
   "/two-factor/get-totp-uri",
   "/passkey/generate-register-options",
   "/passkey/verify-registration",
+  "/passkey/update-passkey",
+  "/passkey/delete-passkey",
 ]);
 
 // ------------------------------------------------------------------------------
@@ -76,13 +82,23 @@ export async function assuranceOf(context: Context | null | undefined): Promise<
   return (await getSessionFromCtx(context)) === null ? "two-factor" : "one-factor";
 }
 
+/** `twoFactorEnabled` speaks of the app only: an account with a passkey alone has a second factor too. */
+async function isEnrolled(
+  context: Context,
+  user: { readonly id: string; readonly [field: string]: unknown },
+): Promise<boolean> {
+  if (user["twoFactorEnabled"] === true) return true;
+  const where = [{ field: "userId", value: user.id }];
+  return (await context.context.adapter.count({ model: "passkey", where })) > 0;
+}
+
 async function requireSecondFactor(context: Context): Promise<void> {
   const always = NEEDS_SECOND_FACTOR.has(context.path);
   if (!always && !NEEDS_IT_WHEN_ENROLLED.has(context.path)) return;
   const current = await getSessionFromCtx(context);
   // Without a session the endpoint itself refuses.
   if (current === null || isTwoFactor(current.session["assurance"])) return;
-  if (!always && current.user["twoFactorEnabled"] !== true) return;
+  if (!always && !(await isEnrolled(context, current.user))) return;
   throw new APIError("FORBIDDEN", {
     code: "TWO_FACTOR_REQUIRED",
     message: "Sign in again with a second factor to do this",

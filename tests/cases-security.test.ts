@@ -6,6 +6,8 @@
  *   S2  Its look-alike gets no sign.
  *   S3  What is no sign but was not judged gets the note that says so.
  *   S4  The powers of a program are named however it reaches them.
+ *   S7  A database or a file that is opened is a write, unless the arguments of
+ *       that call say in plain words that it only reads.
  *   S5  A file that cannot be opened ends with exit 2 and hides no other sign.
  *   S6  Nothing of the skill runs, a macro included.
  * Needs only Bun: SKILL_ROOT=<skill> bun test tests/cases-security.test.ts
@@ -257,6 +259,91 @@ describe("skill-audit", () => {
       const named = notes.map(({ file, detail }) => ({ file, kind: detail }));
       expect(perCase(cases, named)).toEqual(all(cases, power));
     }
+  });
+
+  /** Each code behind the line that imports what it opens. */
+  const opened = (imports: string, codes: string): string[] =>
+    cut(codes).map((code) => `${imports}\n${code}`);
+  const BUN = 'import { Database } from "bun:sqlite";';
+  const NODE = 'import { DatabaseSync } from "node:sqlite";';
+  const FS = 'import * as fs from "node:fs";';
+  const OPEN = 'import { open } from "node:fs/promises"; import { openSync } from "fs";';
+
+  const WRITES = [
+    ...opened(
+      BUN,
+      `new Database("a", { readonly: true }); new Database("b"); | new Database("a", options);
+        const o = { readonly: true }; new Database("a"); go(o); | new Database;
+        new Database("a", { readonly: true, ...more }); | new Database("a", { readonly: isReader });
+        new Database("a", { readonly: true, readonly: false }); | make(Database); | export { Database };
+        new Database("a", isReader ? { readonly: true } : {}); | class Store extends Database {}
+        const Store = Database; new Store("a", { readonly: true }); | Database.open("a");`,
+    ),
+    ...opened(NODE, `new DatabaseSync("a"); | new DatabaseSync("a", { readonly: true });`),
+    ...cut(`import Store from "bun:sqlite"; new Store("a"); | export * from "bun:sqlite";
+      import * as sqlite from "bun:sqlite"; new sqlite.Database("a");
+      import { Database as Store } from "bun:sqlite"; new Store("a");
+      const { Database: Store } = await import("bun:sqlite"); new Store("a");
+      new (require("bun:sqlite").Database)("a"); | import { backup } from "node:sqlite"; backup(a, b);
+      import db from "./a.db" with { type: "sqlite" }; db.run(sql);`),
+    ...opened(
+      FS,
+      `fs.openSync(a, "w"); | fs.open(a, "r+", done); | fs.open(a, flags); | fs["openSync"](a, "a");
+        await fs.promises.open(a, "wx"); | const { open: o } = fs.promises; await o(a, "w");
+        const files = fs.promises; files.open(a, "w"); | promisify(fs.open)(a, "w");
+        fs.ftruncateSync(fd); | fs.chownSync(a, 1, 1); | fs.lchown(a, 1, 1, done); | fs.fchmodSync(fd, 0);
+        fs.utimesSync(a, 1, 1); | fs.futimesSync(fd, 1, 1); | fs.lutimes(a, 1, 1, done);
+        fs.mkdtempDisposableSync(a); | new fs.WriteStream(a); | fs.readFileSync(a, { flag: "w+" });
+        fs.createReadStream(a, { flags: "w+" });`,
+    ),
+    ...opened(
+      OPEN,
+      `await open(a, "w"); | await open(join(a, b("c, d")), "as"); | openSync(a, isNew ? "w" : "r");
+        openSync(a, constants.O_WRONLY); | openSync(a, 577); | const o = openSync; o(a, "w");`,
+    ),
+    `${OPEN}\nopenSync(a, constants.O_RDONLY | constants.O_TRUNC);`,
+    ...cut(`(await import("fs/promises")).open(a, "w"); | require("fs").promises.open(a, "w");
+      import { promises as files } from "fs"; files.open(a, "w"); | export { open } from "fs";`),
+  ];
+  const READS = [
+    ...opened(
+      BUN,
+      `new Database(name(a, b), { strict: true, readonly: true }); | Database.open("a", { "readonly": true });
+        let db: Database; db = new Database("a", { readonly: true }); | if (x instanceof Database) go();
+        function all(db: Database) { return db.query("x").all() } | const kinds = { Database: 1 };`,
+    ),
+    ...opened(NODE, `new DatabaseSync("a", { readOnly: true });`),
+    ...cut(`import { SQLiteError } from "bun:sqlite"; if (e instanceof SQLiteError) go();
+      import type { Database } from "bun:sqlite"; let db: Database;
+      import * as sqlite from "bun:sqlite"; new sqlite.Database("a", { readonly: true });
+      const { Database } = await import("bun:sqlite"); new Database("a", { readonly: true });
+      window.open("https://example.com", "w");`),
+    '// import db from "./a.db" with { type: "sqlite" };\ngo();',
+    ...opened(
+      FS,
+      `fs.openSync(a, "r"); | fs.open(a, (error, fd) => go(fd, "w")); | fs.open(a, "rs", done);
+        window.open(a, "w"); | indexedDB.open(a, 2); | fs.readFileSync(a, { flag: "r" });
+        fs.createReadStream(a, { start, end }); | const text = "fs.openSync(a, w)";`,
+    ),
+    ...opened(
+      OPEN,
+      `await open(a); | openSync("a, \\"w\\"", "r"); | openSync(a, constants.O_RDONLY); | openSync(a, undefined);
+        const open = text.indexOf("<"); if (open > 0) go(open);`,
+    ),
+    `${OPEN}\nawait open(a, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));`,
+  ];
+
+  test.each([
+    ["writes", WRITES],
+    ["", READS],
+  ] as const)("S7: what is opened, and the power is %j", (power, codes) => {
+    const cases = ts(...codes);
+    const notes = audit(skill(cases)).notes.filter(({ kind }) => kind === "powers");
+    const named = notes.map(({ file, detail }) => ({
+      file,
+      kind: String(detail).includes("writes") ? "writes" : "",
+    }));
+    expect(perCase(cases, named)).toEqual(all(cases, power));
   });
 
   test("binary files of one kind are one line of the text and all in --json", () => {

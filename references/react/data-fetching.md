@@ -88,7 +88,7 @@ none of these and makes a second copy to keep in sync.
 3. **Several queries in one region start together:** `useSuspenseQueries`
    or `usePrefetchQuery` in the parent. In a loader or a handler it is
    `queryClient.query(options)`; `prefetchQuery`, `fetchQuery` and
-   `ensureQueryData` are deprecated in 5.108.9. `query` rejects where
+   `ensureQueryData` are deprecated since 5.104 or earlier. `query` rejects where
    `prefetchQuery` did not: a prefetch that nobody awaits is
    `void queryClient.query(options).catch(noop)`, with `noop` of the library.
    Two `useSuspenseQuery` calls in one component start one after another; in

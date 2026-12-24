@@ -33,17 +33,19 @@
           "type": "string"
         },
         "file": {
-          "description": "The Quint file, relative to the protocol folder.",
+          "description": "The Quint file, relative to the protocol folder. It must not leave that folder.",
           "type": "string",
           "pattern": "\\.qnt$"
         },
         "main": {
           "description": "The module to check.",
-          "type": "string"
+          "type": "string",
+          "pattern": "^\\s*[^\\s-]"
         },
         "name": {
           "description": "The definition to check as an invariant.",
-          "type": "string"
+          "type": "string",
+          "pattern": "^\\s*[^\\s-]"
         },
         "maxSteps": {
           "description": "The bound: the longest execution the checker explores. Lowering it is a weakening.",

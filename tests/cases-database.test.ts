@@ -8,8 +8,12 @@
  *   S4  db-scan: a deferred SQLite transaction that reads before it writes.
  *   S3  migration-audit --base, --db: a comparison that did not happen is said.
  *   S4  db-scan: every file gets the findings of its row and no other.
+ *   S7  db-scan: a name in a statement is another finding than a value, and none when it
+ *       comes from literals of the file; a loop over tables is no N+1.
+ *   S8  migration-audit: a table that the migration emptied takes a NOT NULL column.
  *   S5  db-scan: package scripts, unread places, unreadable input.
- *   S6  schema-drift: the answer of the kit decides, not a print of the schema.
+ *   S6  schema-drift: the answer of the kit decides, not a print of the schema, and the
+ *       kit gets the configuration of the project whole.
  *
  * In a table a line is `rule, rule | text`, `-` is no finding, `\n` is a line
  * break and ` --> ` a statement breakpoint.
@@ -202,6 +206,14 @@ test("S3 --base compares by content, also a path that is not ASCII, and says whe
   expect([first.code, first.out.includes("not checked: HEAD has no")]).toEqual([0, true]);
 });
 
+test.each(["-a", "-r", "^HEAD", "HEAD..HEAD", "nowhere"])("S3 --base %s is no commit", (ref) => {
+  const dir = folder(migrations("sqlite", ["SELECT 1;"]));
+  commit(dir);
+  const ran = audit(dir, "--base", ref);
+  expect([ran.code, ran.out]).toEqual([2, ""]);
+  expect(ran.err).toContain(`unknown git ref: ${ref}`);
+});
+
 test("S3 --db: tables without the migrations table are a warning, an empty database is not", () => {
   const dir = folder(migrations("sqlite", []));
   const db = new Database(join(dir, "app.db"), { create: true });
@@ -280,6 +292,179 @@ timestamp-without-time-zone | if (x) /${"`"}/.exec(y);\np.timestamp("z");
 - | db.query<Row, []>("SELECT a " + "FROM t").all();\np.real("coffee_ratio"); p.real("syntax_score"); x = { weight: p.real() };\ndb.run(${"`DROP TABLE ${TABLE_NAME}`"}); db.run(${"`DROP TABLE ${quoteIdentifier(name)}`"});\np.timestamp("a", { "withTimezone": true }); p.timestamp("b", { ...tz, withTimezone: true });\nf(ids.map((i) => g(i)), db.delete(t))
 - | add.run(${"`user:${id}`"}); pattern.exec(${"`x${s}`"}); cp.exec(${"`ls ${s}`"});\np.check("c", gt(t.end, t.start)); p.check("d", sql${"`${t.a} > 0`"});\ndo { x(); } while (x);\nawait db.delete(t);
 `);
+
+/** `q` stands for the statement: a row is `rules | code around it | statement`. */
+const LISTS = [
+  'const TABLES = ["a", "b"] as const;',
+  "const SPECS = [\n  { table: 'a', column: \"x\" },\n  { table: 'b', column: \"y\" },\n];",
+  'const COLUMNS = { created: "created_at", number: "number" } as const;',
+  'const grown = ["a"];\ngrown.push(input);',
+].join("\n");
+const NAME = "string-built-name";
+const VALUE = "string-built-statement";
+const inLoop = (head: string, sql: string) => `for (const ${head}) client.run(\`${sql}\`, [v]);`;
+const inside = (sql: string) =>
+  `function f(table: string, column: string, v: string) { client.run(\`${sql}\`); }`;
+const NAMES: readonly (readonly [rules: string, code: string])[] = [
+  // From literals of the file: nothing to ask.
+  ["-", inLoop("table of TABLES", "DELETE FROM ${table} WHERE id = ?")],
+  ["-", inLoop("table of ['a', 'b']", 'DELETE FROM "${table}" WHERE id = ?')],
+  ["-", inLoop("spec of SPECS", "DELETE FROM ${spec.table} WHERE ${spec.column} = ANY($1)")],
+  ["-", inLoop("{ table, column: c } of SPECS", "DELETE FROM ${table} WHERE ${c} IN (?, ?)")],
+  ["-", inLoop("[word, column] of Object.entries(COLUMNS)", "SELECT ${column} FROM t")],
+  ["-", "TABLES.forEach((table) => client.run(`DELETE FROM ${table}`));"],
+  ["-", "const g = (sort: 'a') => client.query(`SELECT id FROM t ORDER BY ${COLUMNS[sort]}`);"],
+  [
+    "-",
+    'const g = (up: boolean) => client.query(`SELECT id FROM t ORDER BY a ${up ? "ASC" : "DESC"}`);',
+  ],
+  ["-", 'const table = "a";\nclient.run(`DELETE FROM ${table} WHERE id = ?`, [v]);'],
+  ["-", 'for (const table of TABLES) client.run("DELETE FROM " + table + " WHERE id = ?", [v]);'],
+  // The number of a parameter, and a list of parameters.
+  ["-", "const g = (n: string[]) => client.query(`SELECT a FROM t WHERE b = $${n.length}`, n);"],
+  [
+    "-",
+    'const g = (n: string[]) => client.query(`SELECT a FROM t WHERE b IN (${n.map(() => "?").join(", ")})`);',
+  ],
+  // A name from somewhere else, in each place of a name.
+  [NAME, inside("DELETE FROM ${table} WHERE id = ?")],
+  [NAME, inside('SELECT a FROM t JOIN "${table}" ON true')],
+  [NAME, inside("INSERT INTO ${table} (${column}) VALUES (?)")],
+  [NAME, inside("INSERT INTO t (a, ${column}) VALUES (?, ?)")],
+  [NAME, inside("UPDATE t SET a = 1, ${column} = ? WHERE id = ?")],
+  [NAME, inside("SELECT a, ${column} AS b FROM t")],
+  [NAME, inside("SELECT count(${column}) FROM t")],
+  [NAME, inside("SELECT a FROM t WHERE a = 1 AND ${column} IS NOT NULL")],
+  [NAME, inside("SELECT a FROM t WHERE lower(${column}) = ?")],
+  [NAME, inside("SELECT a FROM t WHERE t.${column} = ?")],
+  [NAME, inside("SELECT a FROM t ORDER BY a, ${column} LIMIT 5")],
+  [NAME, inside("CREATE INDEX i ON t (${column})")],
+  [NAME, inside("ALTER TABLE log_${table} ADD COLUMN a text")],
+  [NAME, inside("PRAGMA table_info(${table})")],
+  [NAME, "const g = (table: string) => client.run('DELETE FROM ' + table);"],
+  [NAME, "const g = (table: string) => sql.unsafe(`DELETE FROM ${table} WHERE id = $1`, [v]);"],
+  // The list is open: grown, reassigned, from outside, or the name means something else here.
+  [NAME, inLoop("table of grown", "DELETE FROM ${table}")],
+  [NAME, inLoop("table of ['a', input]", "DELETE FROM ${table}")],
+  [NAME, inLoop("table of await load()", "DELETE FROM ${table}")],
+  [NAME, "for (const table of TABLES) rows.map((table) => client.run(`DELETE FROM ${table}`));"],
+  [NAME, "for (const table of TABLES) f(table);\nclient.run(`DELETE FROM ${table}`);"],
+  [NAME, 'let table = "a";\ntable = input;\nclient.run(`DELETE FROM ${table}`);'],
+  [NAME, "TABLES.reduce((all, table) => client.run(`DELETE FROM ${table}`));"],
+  [NAME, "TABLES.forEach((table) => { table = input; client.run(`DELETE FROM ${table}`); });"],
+  // A value stays an error, also beside a name, in quotes, and where a name could stand.
+  [VALUE, inLoop("table of TABLES", "DELETE FROM ${table} WHERE id = ${v}")],
+  [VALUE, inLoop("table of TABLES", "DELETE FROM ${table} WHERE id = '${table}'")],
+  [`${NAME}, ${VALUE}`, inside("DELETE FROM ${table} WHERE id = '${v}'")],
+  [`${NAME}, ${VALUE}`, inside("SELECT a FROM t WHERE ${column} = ${v}")],
+  [VALUE, inside("SELECT a FROM t WHERE ${v} = b")],
+  [VALUE, inside("SELECT a FROM t WHERE ${v}")],
+  [VALUE, inside("INSERT INTO t (a) VALUES (${v})")],
+  [VALUE, inside("INSERT INTO t (a, b) VALUES (?, ${v})")],
+  [VALUE, inside("UPDATE t SET a = ${v}")],
+  [VALUE, inside("SELECT a FROM t LIMIT ${v}")],
+  [VALUE, inside("SELECT a FROM t ORDER BY a LIMIT ${v}")],
+  [VALUE, inside("SELECT a FROM t ORDER BY a <-> ${v}")],
+  [VALUE, inside("SELECT a FROM t WHERE a IS DISTINCT FROM ${v}")],
+  [VALUE, inside("SELECT a FROM t WHERE a IN (${v})")],
+  [VALUE, inside("SELECT a FROM t WHERE a = lower(${v})")],
+  [VALUE, inside("SELECT a FROM t WHERE a BETWEEN 1 AND ${v}")],
+  [VALUE, inside("ALTER TABLE t ADD COLUMN a text DEFAULT ${v}")],
+  [VALUE, "const g = (v: string) => client.run('DELETE FROM t WHERE id = ' + v);"],
+  ["unsafe-dynamic", "const g = (v: string) => sql.unsafe(`DELETE FROM t WHERE id = ${v}`);"],
+];
+
+test("S7 a name in a statement is a question about its origin, a value is an error", () => {
+  const file = (i: number) => `src/f${i}.ts`;
+  const pragmas = 'c.run("PRAGMA foreign_keys, PRAGMA busy_timeout, PRAGMA journal_mode");';
+  const files = NAMES.map(
+    ([, code], i) => [file(i), [IMPORTS[0], LISTS, code].join("\n")] as const,
+  );
+  const rows = NAMES.map(([rules, code]) => ({ rules, code }));
+  const output = scan(folder({ "p.ts": pragmas, ...Object.fromEntries(files) }));
+  expectTable(rows, file, output);
+  expect(output.out).toContain("allow list");
+  const one = scan(
+    folder({ "p.ts": pragmas, "a.ts": `${IMPORTS[0]}\n${inside("DELETE FROM ${table}")}` }),
+  );
+  expect(one.code).toBe(0);
+});
+
+test("S7 a loop over tables is no N+1, a loop over rows is", () => {
+  const lines = (code: string) => {
+    const { out } = scan(folder({ "a.ts": code }));
+    const parsed: unknown = JSON.parse(out);
+    const findings = isRecord(parsed) ? parsed["findings"] : undefined;
+    return Array.isArray(findings) ? findings.filter(isRecord).map((it) => it["line"]) : [];
+  };
+  for (const code of [
+    "for (const table of [users, posts]) await db.delete(table);",
+    "for (const table of [users, posts]) {\n  const [row] = await db.select({ n: count() }).from(table);\n}",
+    "for (const { table, rows } of seeds) await db.insert(table).values(rows);",
+    "for (const spec of specs) await db.update(spec.table).set({ a: 1 });",
+    "for (const name of names) await db.query[name].findMany();",
+    "for (const name of ['a', 'b']) await db.execute(sql`DELETE FROM ${sql.identifier(name)}`);",
+    "for (const name of ['a', 'b']) await db.run(`TRUNCATE ${name}`);",
+    "await Promise.all(tables.map((table) => db.delete(table)));",
+  ])
+    expect([code, lines(code)]).toEqual([code, []]);
+  for (const code of [
+    "\nfor (const id of [first, second]) await db.delete(users).where(eq(users.id, id));",
+    "for (const table of tables)\n  for (const id of ids) await db.delete(table).where(eq(table.id, id));",
+    "for (const table of tables) { await db.delete(table);\n  await db.select().from(users); }",
+    "\nfor (const user of users) await db.insert(posts).values({ user });",
+    "\nfor (const id of ids) await db.execute(sql`DELETE FROM users WHERE id = ${id}`);",
+  ])
+    expect([code, lines(code)]).toEqual([code, [2]]);
+});
+
+test.each(["sqlite", "postgresql"])(
+  "S8 an emptied table takes a NOT NULL column: %s",
+  (dialect) => {
+    const add = "ALTER TABLE t ADD COLUMN c text NOT NULL;";
+    const isRefused = (sql: string) =>
+      audit(
+        folder(migrations(dialect, [sql.replaceAll(" --> ", "\n--> statement-breakpoint\n")])),
+      ).out.includes("not-null-without-default");
+    for (const sql of [
+      `DELETE FROM t; --> ${add}`,
+      `DELETE FROM "t"; --> UPDATE u SET id = 1; --> INSERT INTO u VALUES (1); --> ${add}`,
+      `DELETE FROM t; --> ${add} --> INSERT INTO t VALUES (1, 'a', 'b', 'c');`,
+    ])
+      expect([sql, isRefused(sql)]).toEqual([sql, false]);
+    for (const sql of [
+      add,
+      `${add} --> DELETE FROM t;`,
+      `DELETE FROM u; --> ${add}`,
+      `DELETE FROM t WHERE a = 1; --> ${add}`,
+      `DELETE FROM t; --> INSERT INTO "t"(id) VALUES (1); --> ${add}`,
+      `DELETE FROM t; --> INSERT INTO t(id) SELECT id FROM u; --> ${add}`,
+      `DELETE FROM t; --> WITH x AS (SELECT 1) INSERT INTO t(id) SELECT * FROM x; --> ${add}`,
+      `DELETE FROM t; --> DROP TABLE t; --> ALTER TABLE u RENAME TO t; --> ${add}`,
+    ])
+      expect([sql, isRefused(sql)]).toEqual([sql, true]);
+  },
+);
+
+test("S8 what SQLite does with the column agrees", () => {
+  const runs = (...statements: readonly string[]) => {
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE t (id int)");
+    db.run("INSERT INTO t VALUES (1)");
+    try {
+      for (const statement of statements) db.run(statement);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      db.close();
+    }
+  };
+  const add = "ALTER TABLE t ADD COLUMN c text NOT NULL";
+  expect(runs(add)).toBe(false);
+  expect(runs("BEGIN", "DELETE FROM t", add, "COMMIT")).toBe(true);
+  expect(runs("DELETE FROM t", "INSERT INTO t VALUES (2)", add)).toBe(false);
+});
 
 const DOMAIN = table(String.raw`
 domain-imports-database | import {\n  eq,\n} from "drizzle-orm";
@@ -365,4 +550,23 @@ test.each([
   });
   fs.chmodSync(join(root, "node_modules/.bin/drizzle-kit"), 0o755);
   expect(run("schema-drift.ts", "--root", join(root, "packages/db")).code).toBe(code);
+});
+
+test("S6 the kit gets the functions and the patterns of the configuration", () => {
+  const root = folder({
+    // A kit that loads the configuration it is given, as the real one does.
+    "node_modules/.bin/drizzle-kit": `#!/usr/bin/env bun
+const { default: config } = await import(process.argv[process.argv.indexOf("--config") + 1]);
+const isWhole = config.name() === "own" && config.only.test("app_a") && config.schema === "./s.ts";
+console.log(isWhole && config.out !== "drizzle" ? "No schema changes" : "Error: a part is lost");
+`,
+    "name.ts": 'export const own = () => "own";',
+    "drizzle.config.ts":
+      'import { own } from "./name.ts";\nexport default { out: "drizzle", schema: "./s.ts", name: () => own(), only: /^app_/ };',
+    "drizzle/0000_a.sql": "SELECT 1;",
+  });
+  fs.chmodSync(join(root, "node_modules/.bin/drizzle-kit"), 0o755);
+  const { code, err } = run("schema-drift.ts", "--root", root);
+  expect([code, err]).toEqual([0, ""]);
+  expect(run("schema-drift.ts", "--help").out).toContain("runs the project's kit configuration");
 });

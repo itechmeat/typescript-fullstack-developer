@@ -5,9 +5,9 @@ components or hooks. It gives the rules that always hold and says which
 other file of the folder a task needs.
 
 Every fact in this folder was checked against React 19.3.1 (the newest
-release on 2026-12-21) with `@types/react` 19.3.4, React Compiler
+release on 2026-12-23) with `@types/react` 19.3.4, React Compiler
 (`babel-plugin-react-compiler`) 1.0.0, TanStack Query 5.108.9, Vite
-8.4.6, `@vitejs/plugin-react` 6.4.0, Vitest 5.1.2, Oxlint 1.99.0,
+8.4, `@vitejs/plugin-react` 6.4.0, Vitest 5.1.2, Oxlint 1.99.0,
 TypeScript 7.1.2 and Bun 1.5.0. A fact that changed in a 19.x minor says
 so. When the project pins an older React, check a fact before relying on
 it: `bun pm ls react`, then the release post of that minor on react.dev.

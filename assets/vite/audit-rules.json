@@ -1,5 +1,5 @@
 {
-  "$comment": "Rules read by scripts/vite/vite-audit.ts and scripts/vite/bundle-leak-scan.ts. Checked against Vite 8.4.6 on 2026-12-21. 'options' are keys of vite.config.*: 'esbuild' at any place outside the calls in plugins, 'server.cors' directly inside server, '*.cors' in an object without an option name, such as a variable or a spread. 'value' is a JavaScript regular expression for the text of the value; WHOLE_ENV stands for process.env and the variables that hold it. 'since' is the first major of Vite that the rule holds for. 'error' fails the audit, 'warn' fails it only with --strict.",
+  "$comment": "Rules read by scripts/vite/vite-audit.ts and scripts/vite/bundle-leak-scan.ts. Checked against Vite 8.4 on 2026-12-21. 'options' are keys of vite.config.*: 'esbuild' at any place outside the calls in plugins, 'server.cors' directly inside server, '*.cors' in an object without an option name, such as a variable or a spread. 'value' is a JavaScript regular expression for the text of the value; WHOLE_ENV stands for process.env and the variables that hold it. 'since' is the first major of Vite that the rule holds for. 'error' fails the audit, 'warn' fails it only with --strict.",
   "minimumMajor": 8,
   "configPatterns": [
     {

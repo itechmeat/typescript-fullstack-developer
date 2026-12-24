@@ -18,8 +18,11 @@
  *              that start with a dot are skipped, and so are declaration
  *              files. Files: .ts .tsx .js .jsx .mts .mjs. Rules of scope
  *              `tsx` read .tsx, .jsx, and .js and .mjs files that hold JSX.
- * --root       the project folder with package.json. Default: the
- *              current folder. Decides the rules marked `when`.
+ * --root       the project folder: paths count from it, and its package.json
+ *              is checked and decides the rules marked `when`. Default: the
+ *              current folder for the paths, and for each file the package
+ *              that owns it, the nearest package.json above. A package of
+ *              several that has no React and does not import it is passed over.
  * --fail-on    the lowest severity that makes the exit code 1. Default:
  *              error (warnings are listed and do not fail).
  * --rules      the rule list. Default: assets/react/scan-rules.json of
@@ -33,7 +36,8 @@
  * function declared outside the effect, a key or a promise made in a
  * variable, a prop destructured in the body, and the Provider of a context
  * that comes from a package under a name without `Context` are not seen. A
- * file whose brackets it cannot follow gets the warning `unread`. Read each
+ * file whose brackets it cannot follow gets the warning `unread`. A version
+ * behind `catalog:` is read from the workspace around the package. Read each
  * reported line before changing it. Rules of React that the compiler checks
  * are reported by scripts/react/compiler-report.ts and by Oxlint, not here.
  *
@@ -47,6 +51,9 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+
+import { InputError } from "../architecture/source.ts";
+import { ownerOf, workspaceAround } from "../vite/workspace.ts";
 
 const USAGE = `Usage: bun react-scan.ts [paths...] [--root <dir>] [--fail-on error|warning|none] [--rules <file>] [--no-project] [--json]
 
@@ -102,7 +109,7 @@ function fail(message: string): never {
 }
 
 function parseArgs(argv: readonly string[]) {
-  let root = process.cwd();
+  let root: string | undefined;
   let failOn: Severity | "none" = "error";
   let rulesPath = resolve(import.meta.dir, "../../assets/react/scan-rules.json");
   let json = false;
@@ -131,7 +138,7 @@ function parseArgs(argv: readonly string[]) {
     } else if (arg.startsWith("-")) fail(`unknown option ${arg}`);
     else paths.push(arg);
   }
-  return { root, failOn, rulesPath, json, project, paths };
+  return { givenRoot: root, failOn, rulesPath, json, project, paths };
 }
 
 interface RuleFile {
@@ -585,15 +592,11 @@ function usesCompilerIn({ code }: Source): boolean {
   );
 }
 
-function projectFindings(
-  root: string,
-  all: Record<string, string>,
-  usesCompiler: boolean,
-): Finding[] {
+function projectFindings({ folder, all, usesCompiler }: Project, base: string): Finding[] {
   const findings: Finding[] = [];
   const add = (severity: Severity, rule: string, message: string, fix: string, reference: string) =>
     findings.push({
-      file: "package.json",
+      file: relative(base, join(folder, "package.json")),
       line: 0,
       severity,
       rule,
@@ -614,10 +617,10 @@ function projectFindings(
     );
     return findings;
   }
-  // `catalog:`, a tag or a path says no version: the installed package does.
+  // A tag or a path says no version: the installed package does.
   const versionOf = (name: string): string | undefined => {
     const range = all[name] === undefined ? undefined : withoutAlias(all[name]);
-    return range === undefined || majors(range).length > 0 ? range : installed(root, name);
+    return range === undefined || majors(range).length > 0 ? range : installed(folder, name);
   };
   const reactRange = versionOf("react");
   const reactMajors = reactRange === undefined ? [] : majors(reactRange);
@@ -680,7 +683,7 @@ function projectFindings(
         "references/react/compiler.md",
       );
     }
-    const configs = viteConfig(root);
+    const configs = viteConfig(folder);
     if (configs.length > 0 && !configs.some(usesCompilerIn)) {
       add(
         "warning",
@@ -694,19 +697,45 @@ function projectFindings(
   return findings;
 }
 
-const { root, failOn, rulesPath, json, project, paths } = parseArgs(process.argv.slice(2));
+/** What the package.json of a file decides. */
+interface Project {
+  readonly folder: string;
+  readonly hasManifest: boolean;
+  readonly all: Record<string, string>;
+  readonly usesCompiler: boolean;
+  readonly usesRsc: boolean;
+  /** A library with React as a peer keeps the directives for the bundler of its user. */
+  readonly isLibrary: boolean;
+}
+
+function readProject(folder: string, rules: RuleFile): Project {
+  const manifest = readManifest(folder);
+  const workspace = manifest === undefined ? undefined : workspaceAround(folder);
+  const written = {
+    ...manifest?.peerDependencies,
+    ...manifest?.devDependencies,
+    ...manifest?.dependencies,
+  };
+  const all = Object.fromEntries(
+    Object.entries(written).map(([name, range]) => [
+      name,
+      workspace?.rangeOf(name, range) ?? range,
+    ]),
+  );
+  return {
+    folder,
+    hasManifest: manifest !== undefined,
+    all,
+    usesCompiler: rules.compilerPackages.some((name) => name in all),
+    usesRsc: rules.rscPackages.some((name) => name in all),
+    isLibrary: manifest?.peerDependencies?.["react"] !== undefined,
+  };
+}
+
+const { givenRoot, failOn, rulesPath, json, project, paths } = parseArgs(process.argv.slice(2));
+const root = givenRoot ?? process.cwd();
 const ruleFile = loadRules(rulesPath);
 if (!existsSync(root) || !statSync(root).isDirectory()) fail(`no such folder: ${root}`);
-const manifest = readManifest(root);
-const all = {
-  ...manifest?.peerDependencies,
-  ...manifest?.devDependencies,
-  ...manifest?.dependencies,
-};
-const usesCompiler = ruleFile.compilerPackages.some((name) => name in all);
-const usesRsc = ruleFile.rscPackages.some((name) => name in all);
-// A library with React as a peer keeps the directives for the bundler of its user.
-const isLibrary = manifest?.peerDependencies?.["react"] !== undefined;
 
 const files: string[] = [];
 const targets = paths.length > 0 ? paths.map((path) => resolve(root, path)) : [join(root, "src")];
@@ -717,9 +746,41 @@ try {
 }
 if (files.length === 0) fail("no source files found");
 
-const findings: Finding[] =
-  project && manifest !== undefined ? projectFindings(root, all, usesCompiler) : [];
-if (project && manifest === undefined)
+/** The project of each file. The files of a folder have the same one. */
+const projects = new Map<string, Project>();
+const folders = new Map<string, Project>();
+try {
+  for (const folder of new Set(files.map((file) => dirname(file)))) {
+    const owner = givenRoot ?? ownerOf(folder) ?? root;
+    const found = projects.get(owner) ?? readProject(owner, ruleFile);
+    projects.set(owner, found);
+    folders.set(folder, found);
+  }
+} catch (error) {
+  if (error instanceof InputError) fail(error.message);
+  throw error;
+}
+const projectOf = (file: string): Project =>
+  folders.get(dirname(file)) ?? readProject(root, ruleFile);
+
+/** Whether a file of a package imports React, which the package then has to name. */
+const importsReact = (owner: Project): boolean =>
+  files.some(
+    (file) =>
+      projectOf(file) === owner &&
+      /\b(?:from|import)\s*["']react(?:-dom)?(?:\/[^"']*)?["']/.test(
+        readSource(readFile(file), !/\.m?ts$/.test(file)).code,
+      ),
+  );
+
+const findings: Finding[] = [];
+for (const owner of project ? projects.values() : [])
+  if (
+    owner.hasManifest &&
+    (projects.size === 1 || owner.all["react"] !== undefined || importsReact(owner))
+  )
+    findings.push(...projectFindings(owner, root));
+if (project && [...projects.values()].some(({ hasManifest }) => !hasManifest))
   findings.push({
     file: "package.json",
     line: 0,
@@ -778,6 +839,7 @@ for (const file of files) {
     if (original[index] === "\n") starts.push(index + 1);
   const isComponentFile = /\.[jt]sx$/.test(file) || source.hasJsx;
   const shown = relative(root, file) || file;
+  const { usesCompiler, usesRsc, isLibrary } = projectOf(file);
   let found: Component[] | undefined;
   const components = () => (found ??= componentsIn(source.bare));
   if (!source.complete)
@@ -840,8 +902,9 @@ if (json) {
       {
         root,
         files: files.length,
-        compiler: usesCompiler,
-        serverComponents: usesRsc,
+        packages: [...projects.keys()].map((folder) => relative(root, folder) || "."),
+        compiler: [...projects.values()].some(({ usesCompiler }) => usesCompiler),
+        serverComponents: [...projects.values()].some(({ usesRsc }) => usesRsc),
         counts,
         findings: shownFindings,
       },

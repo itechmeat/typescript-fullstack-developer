@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Finds Zod API written from memory of Zod 3 or early Zod 4: removed
- * parameters and methods, deprecated forms and legacy spellings. Agents
+ * parameters and methods and deprecated forms. Agents
  * write these by habit; some compile and do nothing (an ignored error
  * parameter), some fail only at run time.
  *
@@ -14,7 +14,11 @@
  * --root     start in this folder: the default paths, the paths and files
  *            named here and what is read next to the project count from it.
  * --fail-on  the lowest severity that makes the exit code 1. Default:
- *            deprecated (removed and deprecated fail, legacy is listed).
+ *            deprecated. Each finding of removed and deprecated API has a
+ *            line of its own. What Zod does not deprecate is counted in one
+ *            line at the end: legacy (the documentation names another form;
+ *            --fail-on legacy lists each and fails on it) and style (a
+ *            matter of taste: it never fails). --json holds every finding.
  * --rules    the rule list. Default: assets/zod/legacy-api.json of this
  *            skill. Each rule has id, severity, pattern, message,
  *            replacement and optional conditions: lineAlso (the line must
@@ -60,12 +64,16 @@ Examples:
 
 Exit codes: 0 nothing at or above --fail-on, 1 findings, 2 input error.`;
 
-const SEVERITIES = ["legacy", "deprecated", "removed"] as const;
+const SEVERITIES = ["style", "legacy", "deprecated", "removed"] as const;
 type Severity = (typeof SEVERITIES)[number];
 
 function isSeverity(value: unknown): value is Severity {
   return SEVERITIES.some((severity) => severity === value);
 }
+
+/** A severity that --fail-on takes: style never fails. */
+const canFail = (value: unknown): value is Exclude<Severity, "style"> =>
+  isSeverity(value) && value !== "style";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -547,7 +555,7 @@ function main(argv: readonly string[]): number {
     else if (arg === "--json") json = true;
     else if (arg === "--fail-on") {
       const value = argv[++index];
-      if (value !== "none" && !isSeverity(value))
+      if (value !== "none" && !canFail(value))
         throw new InputError("--fail-on needs removed, deprecated, legacy or none");
       failOn = value;
     } else if (arg === "--rules") {
@@ -572,6 +580,13 @@ function main(argv: readonly string[]): number {
   const threshold = failOn === "none" ? Number.POSITIVE_INFINITY : SEVERITIES.indexOf(failOn);
   const failing = findings.filter((finding) => SEVERITIES.indexOf(finding.severity) >= threshold);
 
+  const listed = findings.filter(
+    ({ severity }) => !(severity === "style" || (severity === "legacy" && failOn !== "legacy")),
+  );
+  const counted = new Map<string, number>();
+  for (const { rule } of findings.filter((finding) => !listed.includes(finding)))
+    counted.set(rule, (counted.get(rule) ?? 0) + 1);
+
   if (json) {
     console.log(
       JSON.stringify(
@@ -581,12 +596,16 @@ function main(argv: readonly string[]): number {
       ),
     );
   } else {
-    for (const finding of findings) {
+    for (const finding of listed) {
       console.log(
         `${finding.file}:${finding.line}:${finding.column} ${finding.severity} ${finding.rule}: ${finding.message}`,
       );
       console.log(`    ${finding.text}`);
       console.log(`    use: ${finding.replacement}`);
+    }
+    if (counted.size > 0) {
+      const what = [...counted].map(([rule, count]) => `${count} ${rule}`).join(", ");
+      console.log(`not deprecated, another form is preferred (--json lists each): ${what}`);
     }
     const counts = SEVERITIES.map(
       (severity) =>

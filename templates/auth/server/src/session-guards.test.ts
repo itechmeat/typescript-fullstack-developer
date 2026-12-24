@@ -187,6 +187,37 @@ test("G2: a passkey is two factors, and only one that has verified the user sign
   expect(await remove(url, cookiesOf(verified))).toEqual([204, null]);
 });
 
+test("G2: a password session cannot add a factor of its own to an account with a passkey", async () => {
+  const { cookie } = await owner();
+  const optionsPath = "/api/auth/passkey/generate-register-options";
+  const options = (with_: string) => fixture.app.request(optionsPath, { headers: as(with_) });
+  // The first factor of an account can only be added by a session with one.
+  expect((await options(cookie)).status).toBe(200);
+
+  const userId = fixture.db.select().from(user).get()?.id ?? "";
+  const key = softwarePasskey(ORIGIN);
+  fixture.db
+    .insert(passkey)
+    .values({ id: "p1", userId, ...key.row })
+    .run();
+  expect(await codeOf(await options(cookie))).toBe("TWO_FACTOR_REQUIRED");
+  const attempts: readonly (readonly [string, object])[] = [
+    ["passkey/verify-registration", { response: {} }],
+    ["passkey/delete-passkey", { id: "p1" }],
+    ["passkey/update-passkey", { id: "p1", name: "Mine" }],
+    ["two-factor/enable", { password: ada.password }],
+  ];
+  for (const [path, body] of attempts) {
+    const refused = await fixture.post(`/api/auth/${path}`, body, as(cookie));
+    expect([path, refused.status, await codeOf(refused)]).toEqual([
+      path,
+      403,
+      "TWO_FACTOR_REQUIRED",
+    ]);
+  }
+  expect(fixture.db.select().from(passkey).all()).toHaveLength(1);
+});
+
 test("G3: the assurance is not a field that a client may write", async () => {
   const { cookie, url } = await owner();
   const written = await fixture.post(

@@ -74,6 +74,9 @@ and keep it in the repository. Before merging a change, run
 data (direction `data`) and what breaks old readers (direction
 `readers`). Refinements, the flags of a regular expression and the protocol
 of `z.httpUrl()` are not compared; a clean result covers the shape only.
+A new optional field of a stripping object is a note, not a break: only a
+writer that already sent that key with another type is refused. On a loose
+object it is a break, because the old schema kept the value.
 
 ## Versioned stored data
 
@@ -117,8 +120,9 @@ A migration that rewrites all rows is still useful, but it does not
 remove the need to read old versions: caches, queues, backups and client
 storage are not migrated by it.
 
-A change that only adds an optional field may stay in the same version:
-old documents still parse. Removing, renaming, retyping or tightening a
+A change that only adds an optional field may stay in the same version when
+no older code writes the document back: old documents still parse. Where an
+old instance may rewrite it, see "Read, change, write back" below. Removing, renaming, retyping or tightening a
 field needs a new version. `contract-diff.ts` on the module of stored
 schemas tells which case a change is.
 
@@ -129,7 +133,8 @@ old instance reads a document that a new instance wrote with an extra
 field, strips the field, changes something else and writes the document
 back: the new field is gone, and no error was raised.
 
-1. When old code may rewrite a document, a new field means a new version.
+1. When old code may rewrite a document and the field must not be lost, a new
+   field means a new version.
    The old code then refuses the document instead of damaging it.
 2. A path that must preserve fields it does not know (a proxy, a generic
    editor) reads with `z.looseObject`.

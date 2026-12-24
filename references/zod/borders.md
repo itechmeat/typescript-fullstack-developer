@@ -30,7 +30,9 @@ anything else reads the value. Three reasons:
    file, which message. That is where it can be answered well.
 
 `scripts/zod/border-scan.ts` lists casts on outside data and environment
-reads outside the env module. The five constants that Vite writes into the
+reads outside the env module. The whole environment given to a schema
+(`Settings.parse(process.env)`) or to a function of the env module is allowed.
+The five constants that Vite writes into the
 bundle (`import.meta.env.BASE_URL`, `DEV`, `PROD`, `MODE`, `SSR`) are no
 settings, so they are allowed everywhere.
 

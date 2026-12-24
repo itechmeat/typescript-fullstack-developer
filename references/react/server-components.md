@@ -3,7 +3,7 @@
 Read this when a task, an example or a library mentions Server
 Components, `"use client"`, `"use server"`, Server Functions or React
 APIs that only work on a server, and the project is a client-rendered
-Vite app. Checked against React 19.3.1, Vite 8.4.6 and the react.dev
+Vite app. Checked against React 19.3.1, Vite 8.4 and the react.dev
 reference of 2026-12-21.
 
 ## Contents

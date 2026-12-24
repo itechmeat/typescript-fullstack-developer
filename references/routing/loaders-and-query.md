@@ -43,7 +43,7 @@ loader: async ({ context, deps }) => {
 ```
 
 1. **`queryClient.query()` replaces `ensureQueryData`, `fetchQuery` and
-   `prefetchQuery`**, which are deprecated in 5.108.9. The type-aware rule
+   `prefetchQuery`**, which are deprecated since 5.104 or earlier. The type-aware rule
    `typescript/no-deprecated` reports the old names.
 2. **The options as they are.** The `staleTime` of the query and an
    invalidation decide whether the loader asks the server. Do not add

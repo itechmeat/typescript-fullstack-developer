@@ -72,7 +72,7 @@ it becomes one of the dishonest ways above.
 | --- | --- | --- | --- |
 | A list of exceptions in a file next to the check | The default: known violations of a rule that is on, item by item | The fields of the table above; the check reports stale, expired and reasonless entries | Excusing a new violation to get a change through |
 | A folder-level lint override that turns one rule off | Only while that rule is being adopted: it is on as `error` at the top level, and the override names only the folders that had findings when it was measured | One rule per override; a comment above the rule naming the rule, the count of findings left, the date, the owner and the end condition ("remove a folder when it is clean"); the list of folders only shrinks | A rule that is not being adopted, a new folder, a whole tree, a second rule in the same block |
-| An inline ignore of an audit of this skill (`css-audit-ignore`, `component-audit-ignore`) | The audit cannot see a fact that makes this line right, and the fact holds as long as the line does | The rule id and a reason that states the fact, on the line itself or alone on the line above; it covers that one line | A real violation, a backlog, a deadline |
+| An inline ignore of an audit of this skill (`css-audit-ignore`, `component-audit-ignore`, `auth-audit-ignore`) | The audit cannot see a fact that makes this line right, and the fact holds as long as the line does | The rule id and a reason that states the fact, on the line itself or alone on the line above; it covers that one line | A real violation, a backlog, a deadline |
 
 1. **The folder override is printed by a script.**
    `scripts/lint-format/rule-adoption.ts --rule <rule> --owner <name>`

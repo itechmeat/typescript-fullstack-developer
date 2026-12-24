@@ -5,9 +5,9 @@ into the URL, guards a page, or reviews navigation in a client-rendered
 React application. It has the defaults, the rules that always hold, the
 order of the work and the list of the other files.
 
-Checked on 2026-12-21 against TanStack Router 1.172.1,
-`@tanstack/router-plugin` 1.170.3, TanStack Query 5.108.9, React 19.3.1,
-Vite 8.4.6, Zod 4.6.7, Vitest 5.1.2 and TypeScript 7.1.2.
+Checked on 2026-12-23 against TanStack Router 1.172,
+`@tanstack/router-plugin` 1.170, TanStack Query 5.108.9, React 19.3.1,
+Vite 8.4, Zod 4.6.7, Vitest 5.1.2 and TypeScript 7.1.2.
 
 ## Contents
 

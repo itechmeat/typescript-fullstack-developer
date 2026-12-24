@@ -89,7 +89,9 @@ change to production, because it is one.
    dropped or renamed column breaks it: expand and contract.
 4. **Does it fail on real data?** `ADD COLUMN ... NOT NULL` without a
    DEFAULT fails on a table with rows; a new UNIQUE or CHECK fails on rows
-   that break it. Query production (read only) for such rows first.
+   that break it. Query production (read only) for such rows first. After
+   an unfiltered DELETE of the table in the same migration, with no insert
+   in between, the column is safe (run on SQLite 3.54 and on PGlite).
 5. **One statement per chunk.** Statements are separated by `-->
    statement-breakpoint`. The `bun:sqlite` migrator runs only the first
    statement of a chunk and records the migration as applied (run: the

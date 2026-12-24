@@ -150,6 +150,20 @@ function git(root: string, args: readonly string[]): string {
   return run.stdout;
 }
 
+/**
+ * The commit a ref names. Everything after this works with the hash: a ref that
+ * starts with a hyphen would be an option of git, and `^main` or `a..b` is no commit.
+ */
+function commitOf(root: string, ref: string): string {
+  const verify = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`];
+  const run = ref.startsWith("-")
+    ? undefined
+    : spawnSync("git", verify, { cwd: root, encoding: "utf8" });
+  const hash = run?.status === 0 ? run.stdout.trim() : "";
+  if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new InputError(`unknown ref: ${ref}`);
+  return hash;
+}
+
 /** The text of many files at one commit, read by one process: a process for each takes minutes. */
 function readBlobs(top: string, commit: string, files: readonly string[]): Map<string, string> {
   const blobs = new Map<string, string>();
@@ -678,7 +692,7 @@ const isRead = (file: string): boolean =>
 
 function scan(root: string, base: string): { found: Candidate[]; generated: number } {
   const top = git(root, ["rev-parse", "--show-toplevel"]).replace(/\n$/, "");
-  const mergeBase = git(top, ["merge-base", base, "HEAD"]).trim();
+  const mergeBase = git(top, ["merge-base", commitOf(top, base), "HEAD"]).trim();
   // Names end with NUL, so git quotes none of them, and no setting of the user changes the format.
   const names = (args: readonly string[]): string[] =>
     git(top, args)
@@ -692,6 +706,7 @@ function scan(root: string, base: string): { found: Candidate[]; generated: numb
     "--find-renames",
     "--ignore-submodules",
     mergeBase,
+    "--",
   ]);
   const wanted: string[] = [];
   for (let index = 0; index < fields.length; index += 2) {

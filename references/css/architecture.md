@@ -3,7 +3,7 @@
 Read this when starting the styles of a project, adding a stylesheet or a
 module, bringing in CSS from a package, or when two rules fight. Cascade
 behaviour below was run in Chromium 161 and Firefox 162; build behaviour
-in Vite 8.4.6 with Lightning CSS 1.33.0, on 2026-12-21.
+in Vite 8.4 with Lightning CSS 1.33.0, on 2026-12-21.
 
 ## Contents
 

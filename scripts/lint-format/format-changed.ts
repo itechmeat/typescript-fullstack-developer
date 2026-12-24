@@ -137,6 +137,17 @@ function git(root: string, args: readonly string[], allowFailure = false): strin
   return run.stdout;
 }
 
+/**
+ * The commit a ref names. Everything after this works with the hash: a ref that
+ * starts with a hyphen would be an option of git, and `^main` or `a..b` is no commit.
+ */
+function commitOf(root: string, ref: string): string {
+  const verify = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`];
+  const hash = ref.startsWith("-") ? "" : (git(root, verify, true) ?? "").trim();
+  if (!/^[0-9a-f]{40,64}$/.test(hash)) throw new InputError(`unknown ref: ${ref}`);
+  return hash;
+}
+
 function nulList(text: string | null): string[] {
   return text === null ? [] : text.split("\0").filter((entry) => entry !== "");
 }
@@ -157,15 +168,11 @@ function changedFiles(options: Options): string[] {
     add(nulList(git(root, ["diff", "--cached", "--name-only", "-z", "--diff-filter=d"])));
   } else {
     if (options.base !== null) {
-      if (
-        git(root, ["rev-parse", "--verify", "--quiet", `${options.base}^{commit}`], true) === null
-      ) {
-        throw new InputError(`unknown ref: ${options.base}`);
-      }
-      const mergeBase = (git(root, ["merge-base", options.base, "HEAD"]) ?? "").trim();
-      add(nulList(git(root, ["diff", "--name-only", "-z", "--diff-filter=d", mergeBase])));
+      const base = commitOf(root, options.base);
+      const mergeBase = (git(root, ["merge-base", base, "HEAD"]) ?? "").trim();
+      add(nulList(git(root, ["diff", "--name-only", "-z", "--diff-filter=d", mergeBase, "--"])));
     } else if (hasHead) {
-      add(nulList(git(root, ["diff", "--name-only", "-z", "--diff-filter=d", "HEAD"])));
+      add(nulList(git(root, ["diff", "--name-only", "-z", "--diff-filter=d", "HEAD", "--"])));
     } else {
       add(nulList(git(root, ["ls-files", "-z", "--full-name", "--cached"])));
     }
@@ -204,8 +211,11 @@ function runTool(
   let code = 0;
   let output = "";
   let checked = false;
-  for (let start = 0; start < files.length; start += CHUNK) {
-    const run = spawnSync(tool(root, name), [...args, ...files.slice(start, start + CHUNK)], {
+  // A name may look like an option (`--write`) or, to Oxfmt also behind `--`, like a pattern
+  // that leaves files out (`!a.ts`). With `./` in front it is a path to both tools.
+  const paths = files.map((file) => `./${file}`);
+  for (let start = 0; start < paths.length; start += CHUNK) {
+    const run = spawnSync(tool(root, name), [...args, ...paths.slice(start, start + CHUNK)], {
       cwd: root,
       encoding: "utf8",
       maxBuffer: 256 * 1024 * 1024,

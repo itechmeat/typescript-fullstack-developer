@@ -1,5 +1,5 @@
 {
-  "$comment": "Rules read by scripts/hono/hono-audit.ts. kind 'text': a regular expression tested on the whole text of a file without comments; a match that starts inside a string does not count. kind 'call': the calls of 'callee' under the name the file gives it, and of the names in 'imported' where the file imports them from that module. 'maxArgs' finds calls with at most that many arguments, 'requireAll' lists patterns that must all appear in the arguments, 'requireKeys' keys that the options must hold ('optionsAt' is their position), 'forbid' patterns that must not appear, 'unless' a pattern that clears the call. {c} stands for the context: c, ctx or context. 'name' skips a text rule where the file takes that name from another package, 'inHonoFile' where the file does not name Hono. 'when' limits a call to arguments that match, 'rpc' a rule to projects with an RPC client or an exported app type, 'inHonoPackage' to packages that name hono when some do, 'notOnWorkers' to packages without a wrangler file, 'reflectsOrigin' to calls of cors() whose origin function returns the origin of any caller. 'minMajor' skips the rule in a package with an older major version of hono. kind 'project': checked by the script over the whole project; only the text lives here. files: 'source' skips test files, 'all' checks every file; 'skipFiles' is tested on the path inside the package. Checked against Hono 5.0.5.",
+  "$comment": "Rules read by scripts/hono/hono-audit.ts. kind 'text': a regular expression tested on the whole text of a file without comments; a match that starts inside a string does not count. kind 'call': the calls of 'callee' under the name the file gives it, and of the names in 'imported' where the file imports them from that module. 'maxArgs' finds calls with at most that many arguments, 'requireAll' lists patterns that must all appear in the arguments, 'requireKeys' keys that the options must hold ('optionsAt' is their position), 'forbid' patterns that must not appear, 'unless' a pattern that clears the call. {c} stands for the context: c, ctx or context. 'name' skips a text rule where the file takes that name from another package, 'inHonoFile' where the file does not name Hono. 'when' limits a call to arguments that match, 'rpc' a rule to projects with an RPC client or an exported app type, 'inHonoPackage' to packages that name hono when some do, 'notOnWorkers' to packages without a wrangler file, 'reflectsOrigin' to calls of cors() whose origin function returns the origin of any caller. 'unlessParsed' leaves out a match whose value goes straight into parse or safeParse of a schema. 'minMajor' skips the rule in a package with an older major version of hono. kind 'project': checked by the script over the whole project; only the text lives here. files: 'source' skips test files, 'all' checks every file; 'skipFiles' is tested on the path inside the package. Checked against Hono 5.0.5.",
   "rules": [
     {
       "id": "v4-adapter-import",
@@ -95,6 +95,7 @@
       "kind": "text",
       "pattern": "\\b{c}\\s*\\.\\s*req\\s*\\.\\s*(?:json|parseBody|formData|query|queries|param)\\s*(?:<[^>]*>)?\\s*\\(",
       "files": "source",
+      "unlessParsed": true,
       "message": "A handler reads request input without a validator",
       "fix": "Add validate(target, schema) before the handler and read c.req.valid(target)",
       "reference": "references/hono/validation.md"
@@ -352,12 +353,13 @@
       "id": "hono-version",
       "severity": "warning",
       "kind": "project",
-      "message": "package.json does not depend on hono 5; the rules of this topic are written for Hono 5",
+      "message": "package.json does not depend on hono 5; the rules of this topic are written for Hono 5, and the templates that a fix names need it",
       "fix": "Upgrade (references/hono/app-structure.md, Moving from Hono 4 to Hono 5) or check each rule against the installed version",
       "reference": "references/hono/overview.md"
     },
     {
       "id": "module-resolution-node10",
+      "minMajor": 5,
       "severity": "error",
       "kind": "project",
       "message": "tsconfig uses moduleResolution node (node10), which cannot resolve the subpaths of Hono 5 such as hono/cookie",

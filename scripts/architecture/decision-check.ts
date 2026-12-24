@@ -383,8 +383,15 @@ function folderAt(root: string, commit: string, now: string): string {
 
 /** Records that were decided where HEAD left `base` and whose text has changed since. */
 function historyProblems(root: string, folder: string, base: string): Finding[] {
-  const commit = git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]);
-  if (!commit.ok) throw new InputError(`${base} is not a commit of this repository`);
+  const commit = git(root, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    "--end-of-options",
+    `${base}^{commit}`,
+  ]);
+  if (base.startsWith("-") || !/^[0-9a-f]{40,64}$/.test(commit.out.trim()))
+    throw new InputError(`${base} is not a commit of this repository`);
   const shared = git(root, ["merge-base", commit.out.trim(), "HEAD"]);
   if (!shared.ok) throw new InputError(`HEAD and ${base} share no commit here. Fetch the history`);
   const at = shared.out.trim();
