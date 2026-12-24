@@ -6,7 +6,7 @@ theme. It gives the rules that always hold and says which other file of
 the folder a task needs.
 
 Every fact in this folder was checked against `@base-ui/react` 1.10.0
-(released 2026-12-18), the shadcn CLI 4.24.1, React 19.3.1, Vite 8.4.5,
+(released 2026-12-18), the shadcn CLI 4.24.1, React 19.3.1, Vite 8.4.6,
 Vitest 5.1.2 in browser mode with Playwright 1.66.1, Zod 4.6.7,
 TypeScript 7.1.2 and Bun 1.5.0, on 2026-12-21. A fact that changed in a
 1.x minor says so.

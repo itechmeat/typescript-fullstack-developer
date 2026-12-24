@@ -103,8 +103,18 @@ describe("POST /api/notes", () => {
       body: JSON.stringify({ text: "", tags: ["a".repeat(40)], secret: "do-not-echo" }),
     });
     const error = await expectError(res, 400, "invalid_input");
-    expect(error.details?.map((detail) => detail.path)).toEqual(["/text", "/tags/0"]);
+    expect(error.details?.map((detail) => detail.path)).toEqual(["/text", "/tags/0", "/secret"]);
     expect(JSON.stringify(error)).not.toContain("do-not-echo");
+  });
+
+  test("a misspelled key: 400, not a note without its tags", async () => {
+    const { app } = setup();
+    const res = await app.request("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(await bearer("u1")).headers },
+      body: JSON.stringify({ text: "Milk", tag: ["shop"] }),
+    });
+    await expectError(res, 400, "invalid_input");
   });
 
   test("a JSON body without Content-Type is read as {} and refused", async () => {

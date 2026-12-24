@@ -2,7 +2,7 @@
 
 Read this when an app renders HTML on the server with Vite and no
 framework on top, or when changing such a setup. It goes as far as the
-Vite guide goes. Checked against Vite 8.4.5 with React 19.3 on Bun 1.5.0
+Vite guide goes. Checked against Vite 8.4.6 with React 19.3 on Bun 1.5.0
 (the dev setup below ran there and served rendered HTML).
 
 ## Contents
@@ -145,7 +145,7 @@ createHttpServer((req, res) => {
 ## What is changing
 
 The Environment API (release candidate in Vite 8) moves SSR to
-per-environment module runners. `ssrLoadModule` still works in 8.4.5 and
+per-environment module runners. `ssrLoadModule` still works in 8.4.6 and
 is listed for removal in the next major: `future: { removeSsrLoadModule: "warn" }`
 shows every use. New code that only needs the guide's setup can keep
 `ssrLoadModule`; a framework-level setup should follow the Environment

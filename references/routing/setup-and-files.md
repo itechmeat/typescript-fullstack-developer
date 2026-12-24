@@ -2,7 +2,7 @@
 
 Read this when adding the router to a project, naming a route file, or
 when the route tree and the files disagree. Checked against TanStack
-Router 1.172.1, `@tanstack/router-plugin` 1.170.3, Vite 8.4.5.
+Router 1.172.1, `@tanstack/router-plugin` 1.170.3, Vite 8.4.6.
 
 ## Contents
 

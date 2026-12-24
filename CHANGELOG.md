@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-24
+
+### Added
+
+- `db-scan.ts` warns about a SQLite transaction that reads before it writes and does not
+  begin with `{ behavior: "immediate" }`.
+
+### Changed
+
+- Checked against Vite 8.4.6 with Rolldown 1.6.0. It lowers standard decorators, so they
+  need no Babel or SWC plugin any more.
+
+### Fixed
+
+- `migration-audit.ts` accepts dropping a table that the same migration created.
+- `hono`: the body schema of the route template is strict, so a misspelled key is a 400 and
+  not a lost value.
+- The templates that need Hono 5 say so and name the form for Hono 4.
+
 ## [0.4.0] - 2026-12-24
 
 Every topic was checked again by running its statements, scripts and templates. The scripts
@@ -316,6 +335,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.4.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.0...v0.3.1

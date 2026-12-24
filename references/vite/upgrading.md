@@ -2,7 +2,7 @@
 
 Read this when moving a project to a new major of Vite (today: to 8), when
 code or a guide written for an older Vite meets the current one, or when
-the build prints a deprecation. Checked against Vite 8.4.5 and the
+the build prints a deprecation. Checked against Vite 8.4.6 and the
 migration guides of Vite 7 and Vite 8.
 
 ## Contents
@@ -19,7 +19,7 @@ migration guides of Vite 7 and Vite 8.
 
 1. **One major at a time.** From 6, apply the 7 guide, build and test,
    then the 8 guide. Each guide assumes the previous one is done.
-2. **Pin the minor** (`~8.4.5`) and upgrade minors on purpose: the
+2. **Pin the minor** (`~8.4.6`) and upgrade minors on purpose: the
    documentation allows type definition changes in a minor.
 3. **Supported versions:** the current minor gets fixes; the previous
    major's last minor gets important fixes and security patches; the one
@@ -63,7 +63,7 @@ Vite 8 replaced esbuild and Rollup with Rolldown and Oxc.
 | `require()` of externals kept as `require()` | `esmExternalRequirePlugin` when ESM output needs imports |
 | `import.meta.url` no longer polyfilled in UMD and IIFE output | Define it with an output intro if a library format needs it |
 | `build()` throws `BundleError` with an `errors` array | Read `.errors` in scripts |
-| Native decorators are not lowered by Oxc | A Babel or SWC plugin for decorator code |
+| Standard decorators are lowered from 8.4.6 on (run); up to 8.4.5 they stay in the output | Upgrade; before that a Babel or SWC plugin for decorator code |
 | Plugin `load`/`transform` results get a module type from the extension | Return `moduleType: "js"` (plugins.md) |
 | `transformWithEsbuild` needs esbuild installed | Move plugins to `transformWithOxc`, or install esbuild |
 | `system` and `amd` output formats gone | Use `es` |
@@ -87,7 +87,7 @@ project on it moves to `vite@^8` and removes the alias.
 
 ## Deprecations to clear now
 
-These work in 8.4.5 and are planned for removal in the next major. The
+These work in 8.4.6 and are planned for removal in the next major. The
 `future` option turns each into a warning; `future: "warn"` turns on all
 of them:
 
@@ -118,6 +118,6 @@ Application code rarely meets these; plugins and custom SSR servers do.
 | `You or a plugin you are using have set optimizeDeps.esbuildOptions` | Deprecated option | `optimizeDeps.rolldownOptions` |
 | `Failed to load transformWithEsbuild` | esbuild is no longer installed by Vite | `bun add -d esbuild`, or update the plugin |
 | `x is not a function` or `got: object` from a CommonJS import | Interop change | dependencies.md "CommonJS interop" |
-| Decorators fail to parse or run | Oxc does not lower native decorators | Babel or SWC plugin with a code filter |
+| Standard decorators fail to parse in the browser | Vite up to 8.4.5 left them in the output | Vite 8.4.6, or a Babel or SWC plugin with a code filter |
 | Different chunk names or sizes | New bundler | Review the chunk list once; adjust `codeSplitting` |
 | `[BUNDLER_INITIALIZE_ERROR] 'chrome111' is already specified` | The same browser twice in `build.target` | One version per browser |

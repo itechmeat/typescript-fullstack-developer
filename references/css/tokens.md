@@ -66,14 +66,14 @@ Each colour token holds its light and its dark value. The theme only sets
    follows the device without a script: under an emulated dark device the
    page turned dark, and the class `light` turned it back (checked in
    `templates/css/styles.browser.test.tsx`). The class works in a lowered
-   build too: with Vite 8.4.5's default target, under a light and under a
+   build too: with Vite 8.4.6's default target, under a light and under a
    dark device, no class followed the device and each class won over it.
    An inline `color-scheme` switches native `light-dark()` only (rule 6).
 5. **`light-dark()` takes two colours**; two images only since 2026-09-14
    (newly available), never lengths. An image or a length that differs by
    theme is a token with its dark value set twice: under `:root.dark` and
    under `@media (prefers-color-scheme: dark) { :root:not(.light) { ... } }`.
-6. **Keep `light-dark()` native in the build.** Vite 8.4.5 with its default
+6. **Keep `light-dark()` native in the build.** Vite 8.4.6 with its default
    target lowers it into variables switched by `prefers-color-scheme` and
    by rules that declare `color-scheme`. Then an inline `color-scheme` does
    nothing, and a region theme no longer works. Raise `build.cssTarget` as

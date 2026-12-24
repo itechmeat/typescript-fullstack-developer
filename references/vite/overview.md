@@ -4,8 +4,8 @@ Read this file first for any work that builds or serves a front end with
 Vite. It gives the rules that always hold and says which other file of
 the folder a task needs.
 
-Every fact in this folder was checked against Vite 8.4.5 (the newest
-release on 2026-12-21) with Rolldown 1.5.1, Lightning CSS 1.33.0,
+Every fact in this folder was checked against Vite 8.4.6 (the newest
+release on 2026-12-21) with Rolldown 1.6.0, Lightning CSS 1.33.0,
 `@vitejs/plugin-react` 6.4.0, React 19.3, TypeScript 7.1.2, Bun 1.5.0 and
 Node 26.15.1, by running it in a scratch project or reading the Vite 8
 documentation. A fact that holds for one version names it. When the
@@ -58,7 +58,7 @@ project uses an older Vite, check first: `bunx vite --version`, then
 3. **Dev and build are different pipelines.** Dev serves single modules
    with a pre-bundle of dependencies; the build bundles with Rolldown. A
    green build does not prove dev works (tsconfig `paths` resolve in
-   8.4.5 builds and fail in dev), and a working dev server does not prove
+   8.4.6 builds and fail in dev), and a working dev server does not prove
    the build works. Run both before calling a change done.
 4. **One dev server per project, on a fixed port.** `strictPort: true`;
    when Vite reports another dev process for the project, use its URL
@@ -119,7 +119,7 @@ patterns that both scripts read.
 
 ## Limits to state honestly
 
-1. Facts hold for Vite 8.4.5 on Linux. Windows and macOS behaviour is
+1. Facts hold for Vite 8.4.6 on Linux. Windows and macOS behaviour is
    taken from the documentation where it is mentioned.
 2. HMR and Fast Refresh were observed in Chromium only.
 3. The Environment API is a release candidate. Only the parts a plugin

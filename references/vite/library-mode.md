@@ -3,7 +3,7 @@
 Read this when a package of components or browser code is built with
 Vite for other projects to install: the entry, externals, formats, CSS,
 type declarations and the `package.json` that publishes it. Checked
-against Vite 8.4.5 and TypeScript 7.1.2, with a consumer project that
+against Vite 8.4.6 and TypeScript 7.1.2, with a consumer project that
 type checks against the result under `moduleResolution` `bundler` and
 `nodenext`.
 

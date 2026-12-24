@@ -20,6 +20,7 @@
  *
  * How to adapt: nothing to edit. Wrap each query in `tracedQuery` in the
  * repository, and call `tracedFetch` where the code called `fetch`.
+ * Needs Hono 5. On Hono 4 `createMiddleware` of `hono/factory` stands in for `defineMiddleware`.
  * Reading: references/observability/tracing.md
  */
 import {

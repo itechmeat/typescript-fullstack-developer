@@ -83,7 +83,8 @@ const NoteListQuery = z.object({
   tag: oneOrMany,
 });
 
-export const NewNote = z.object({
+// Strict: a misspelled key is an answer of 400, not a value that is silently lost.
+export const NewNote = z.strictObject({
   text: z.string().trim().min(1).max(2000),
   tags: z.array(z.string().trim().min(1).max(32)).max(10).default([]),
 });

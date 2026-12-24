@@ -2,7 +2,7 @@
 
 Read this when errors of visitors must become visible, when measuring how
 fast pages are for them, or when a stack points into minified code. Checked
-with Chromium (Playwright 1.66.1), web-vitals 6.2.3, Vite 8.4.5, React
+with Chromium (Playwright 1.66.1), web-vitals 6.2.3, Vite 8.4.6, React
 19.3.1 and Hono 5.0.5.
 
 ## Contents

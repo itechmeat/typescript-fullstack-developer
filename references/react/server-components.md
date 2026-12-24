@@ -3,7 +3,7 @@
 Read this when a task, an example or a library mentions Server
 Components, `"use client"`, `"use server"`, Server Functions or React
 APIs that only work on a server, and the project is a client-rendered
-Vite app. Checked against React 19.3.1, Vite 8.4.5 and the react.dev
+Vite app. Checked against React 19.3.1, Vite 8.4.6 and the react.dev
 reference of 2026-12-21.
 
 ## Contents
@@ -40,7 +40,7 @@ architecture decision for the owner, not a step of a feature task.
 
 ## Directives in a Vite app
 
-1. Do not write `"use client"` at the top of files. Vite 8.4.5 drops
+1. Do not write `"use client"` at the top of files. Vite 8.4.6 drops
    it in the build, without a warning when `@vitejs/plugin-react` is in the
    config (checked). It documents nothing and invites the reader to look
    for a server that does not exist.

@@ -453,7 +453,7 @@ describe("S8: a generated file is skipped, and counted", () => {
 
 describe("S9: the .gitignore of a repository holds in its packages", () => {
   test("vite-audit: read from every folder up to the repository, and from none above it", () => {
-    const vite = { "package.json": '{ "devDependencies": { "vite": "8.4.5" } }' };
+    const vite = { "package.json": '{ "devDependencies": { "vite": "8.4.6" } }' };
     const missing = (files: Readonly<Record<string, string>>, at: string): boolean =>
       bun(script("vite/vite-audit.ts"), ["--root", "."], join(project(files), at)).out.includes(
         "gitignore-dist",

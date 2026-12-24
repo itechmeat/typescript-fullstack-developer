@@ -12,6 +12,7 @@
  *
  * How to adapt: edit the SUBJECT block (the claims and the user).
  *
+ * Needs Hono 5. On Hono 4 `createMiddleware` of `hono/factory` stands in for `defineMiddleware`.
  * Reading: references/hono/security.md, references/hono/context-and-middleware.md
  */
 import { defineMiddleware } from "hono/handler";

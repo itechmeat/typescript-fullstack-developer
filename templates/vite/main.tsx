@@ -9,7 +9,7 @@
  *
  * SUBJECT: the root component and the global stylesheet.
  * Reading: references/vite/env-and-modes.md, references/vite/build.md
- * Checked against Vite 8.4.5, React 19.3, TypeScript 7.1.2.
+ * Checked against Vite 8.4.6, React 19.3, TypeScript 7.1.2.
  */
 
 import { StrictMode } from "react";

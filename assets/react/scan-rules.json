@@ -1,6 +1,6 @@
 {
   "description": "Source patterns read by scripts/react/react-scan.ts. Each rule is a regular expression matched against the code of a file; comments, strings and JSX text hold no finding. Severity: error = removed API or a defect the lint does not report; warning = legacy form or a default of this skill that needs a reason to break. 'when' limits a rule to projects with ('compiler') or without ('no-rsc') a setup. 'scope' limits it to files with components ('tsx') or to all source files ('all'). 'inside' limits it to the arguments of a call. 'only' and 'unless' are read against the whole file, with $1 as the pattern caught it; 'prop' asks that $1 is a destructured prop whose value no later code passes to a setter or compares. 'component' asks for a component or a hook around the match. 'tests' false leaves out test files and stories. 'compilerPackages' and 'rscPackages' are the package names that decide 'when'.",
-  "checkedAgainst": "react 19.3.1, react-dom 19.3.1, @types/react 19.3.4, @tanstack/react-query 5.108.9, babel-plugin-react-compiler 1.0.0, vite 8.4.5",
+  "checkedAgainst": "react 19.3.1, react-dom 19.3.1, @types/react 19.3.4, @tanstack/react-query 5.108.9, babel-plugin-react-compiler 1.0.0, vite 8.4.6",
   "compilerPackages": ["babel-plugin-react-compiler"],
   "rscPackages": [
     "@vitejs/plugin-rsc",

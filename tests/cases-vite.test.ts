@@ -41,9 +41,9 @@ function run(script: string, files: Files, args: readonly string[] = [], env: Fi
   return { status, stdout, stderr, rules };
 }
 
-const VITE = '{"devDependencies":{"vite":"~8.4.5"}}';
+const VITE = '{"devDependencies":{"vite":"~8.4.6"}}';
 const clean = (pkg: object = {}): Files => ({
-  "package.json": JSON.stringify({ devDependencies: { vite: "~8.4.5" }, ...pkg }),
+  "package.json": JSON.stringify({ devDependencies: { vite: "~8.4.6" }, ...pkg }),
   ".gitignore": "dist\n*.local\n",
 });
 const audit = (files: Files, pkg: object = {}): string[] =>
@@ -138,9 +138,9 @@ describe("V4: the project around the config", () => {
     audit({ ...files, ".gitignore": text });
   test("the version", () => {
     expect(range("~7.1.0")).toEqual(["warn vite-old-major"]);
-    for (const wide of ["latest", "*", ">=5", "8", "^8.4.5"])
+    for (const wide of ["latest", "*", ">=5", "8", "^8.4.6"])
       expect([wide, range(wide)]).toEqual([wide, ["warn vite-caret-range"]]);
-    expect([range("8.4.5"), range("catalog:")]).toEqual([[], ["warn not-checked"]]);
+    expect([range("8.4.6"), range("catalog:")]).toEqual([[], ["warn not-checked"]]);
     const above = { "node_modules/vite/package.json": '{"version":"7.1.0"}' };
     const hoisted = run("vite-audit.ts", { ...above, "web/package.json": VITE }, ["--root", "web"]);
     expect(hoisted.rules).toContain("warn vite-old-major");

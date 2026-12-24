@@ -1,6 +1,6 @@
 {
   "description": "Rules read by scripts/css/css-audit.ts. The checks are code in the script; this file gives each rule its severity, message, fix and reference, and holds the lists the checks read. Severity: error = against a rule that always holds in the topic css; warning = allowed with a reason (an ignore marker). Set a rule's severity to \"off\" to switch it off in a copy of this file.",
-  "checkedAgainst": "Chromium 161 and Firefox 162 (Playwright 1.66.1), Vite 8.4.5 with Lightning CSS 1.33.0, 2026-12-21",
+  "checkedAgainst": "Chromium 161 and Firefox 162 (Playwright 1.66.1), Vite 8.4.6 with Lightning CSS 1.33.0, 2026-12-21",
   "rules": [
     {
       "id": "important",

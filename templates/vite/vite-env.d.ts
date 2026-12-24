@@ -9,7 +9,7 @@
  * public values, each with the VITE_ prefix.
  *
  * Reading: references/vite/env-and-modes.md
- * Checked against Vite 8.4.5 and TypeScript 7.1.2.
+ * Checked against Vite 8.4.6 and TypeScript 7.1.2.
  */
 
 interface ViteTypeOptions {

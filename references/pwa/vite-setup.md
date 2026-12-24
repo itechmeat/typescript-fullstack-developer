@@ -1,7 +1,7 @@
 # Building it: Vite, a TypeScript worker, React and a Hono push server
 
 Read this when setting up or changing the PWA build. Everything here was
-run on 2026-12-21 with Vite 8.4.5, vite-plugin-pwa 2.0.0, Workbox 7.4.1,
+run on 2026-12-21 with Vite 8.4.6, vite-plugin-pwa 2.0.0, Workbox 7.4.1,
 @vitejs/plugin-react 6.4.0, React 19.3.1, TypeScript 7.1.2, Bun 1.5.0,
 Vitest 5.1.2 on Node 26.15.1, Hono 5.0.5 (on 2026-12-22), web-push 4.0.0 and idb 8.0.4, from
 the templates in `templates/pwa/` copied into an empty project.
@@ -80,7 +80,7 @@ packages and their versions are the topic `vitest`
 4. The worker build follows Vite's `build.sourcemap`: with `"hidden"` it
    writes `dist/sw.js.map` without a comment pointing at it. Delete maps
    before deploying (topic `vite`).
-5. vite-plugin-pwa 2.0.0 on Vite 8.4.5 prints "`inlineDynamicImports`
+5. vite-plugin-pwa 2.0.0 on Vite 8.4.6 prints "`inlineDynamicImports`
    option is deprecated" while building the worker. It comes from the
    plugin's own build options; the build is correct. Do not try to fix
    it in the app config.

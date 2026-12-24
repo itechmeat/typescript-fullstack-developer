@@ -3,7 +3,7 @@
 Read this when building for deployment, choosing browser targets,
 splitting chunks, configuring source maps, emitting a manifest for a
 server, deploying under a sub-path, or handling a failed chunk load after
-a deploy. Checked against Vite 8.4.5 and Rolldown 1.5.1.
+a deploy. Checked against Vite 8.4.6 and Rolldown 1.6.0.
 
 ## Contents
 

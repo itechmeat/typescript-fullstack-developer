@@ -57,6 +57,8 @@ it (run: 0 ms with a timeout of 3000 ms).
 1. **Start every transaction that writes with `{ behavior: "immediate" }`.**
    It takes the write lock at the start, so a second writer waits up to
    `busy_timeout` instead of failing in the middle of its work.
+   `scripts/database/db-scan.ts` finds one that reads and writes in its own body,
+   not one that does so through functions it calls.
 2. Reads need no transaction unless several reads must see one snapshot.
 3. Keep write transactions short: the lock blocks every other writer of
    the database, not of one table.

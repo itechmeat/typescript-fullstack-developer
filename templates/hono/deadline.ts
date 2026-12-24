@@ -13,6 +13,7 @@
  *
  * How to adapt: nothing to edit; pass the budget in milliseconds.
  *
+ * Needs Hono 5. On Hono 4 `createMiddleware` of `hono/factory` stands in for `defineMiddleware`.
  * Reading: references/hono/serving-on-bun.md
  */
 import { defineMiddleware } from "hono/handler";

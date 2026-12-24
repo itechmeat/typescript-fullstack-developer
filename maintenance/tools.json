@@ -232,7 +232,7 @@
     {
       "name": "Vite",
       "package": "vite",
-      "version": "8.4.5",
+      "version": "8.4.6",
       "names": ["Vite"],
       "topics": [
         "vite",
@@ -252,7 +252,7 @@
       "name": "Rolldown",
       "package": "rolldown",
       "within": "vite",
-      "version": "1.5.1",
+      "version": "1.6.0",
       "names": ["Rolldown"],
       "topics": ["vite"],
       "docs": "https://rolldown.rs"

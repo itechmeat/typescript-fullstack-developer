@@ -3,7 +3,7 @@
 Read this when a page is slow to render or scroll, when a long list or a
 large page renders all at once, when the stylesheet grows, when CSS may be
 unused, or when the page must print. Behaviour was run in Chromium 161 and
-Firefox 162 and built with Vite 8.4.5 on 2026-12-21; the meaning of
+Firefox 162 and built with Vite 8.4.6 on 2026-12-21; the meaning of
 properties is from MDN.
 
 ## Contents
@@ -97,7 +97,7 @@ lay out at once; in a loop that is one layout per item.
 
 1. **Global CSS is small.** The global stylesheets of this topic's templates
    with both components built to 8.25 kB, 2.79 kB compressed with gzip
-   (Vite 8.4.5). Everything component-specific lives in modules that load
+   (Vite 8.4.6). Everything component-specific lives in modules that load
    with their components.
 2. **Vite inlines `@import` at build time**: no chain of requests in
    production. Do not `@import` a URL from another origin; it is a request

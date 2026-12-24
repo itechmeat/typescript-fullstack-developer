@@ -24,6 +24,8 @@
  *      script does not read (in a MERGE, `DELETE t FROM t`), and a DO block
  *      that deletes, drops or builds a statement with EXECUTE, are errors to
  *      review: the marker clears them too.
+ *      Dropping a table that an earlier statement of the same migration created
+ *      loses nothing and is no finding.
  *   2. A SQLite table rebuild (`INSERT INTO __new_t ... SELECT ... FROM t`,
  *      `DROP TABLE t`) that does not copy every column of the previous
  *      snapshot (each one named in the SELECT) loses them: an error without the
@@ -468,6 +470,25 @@ function createdTable(code: string): string | undefined {
   return table === undefined ? undefined : tableKey(table);
 }
 
+/**
+ * A table that the migration itself makes: dropping it later loses no data. With
+ * IF NOT EXISTS it can be an old one, unless it is temporary or the snapshot has no such table.
+ */
+function scratchTable(code: string, before: Migration["before"]): string | undefined {
+  const [, temporary, optional, name] =
+    new RegExp(
+      String.raw`^\s*CREATE\s+(?:(?:GLOBAL|LOCAL)\s+)?(TEMP(?:ORARY)?\s+)?(?:UNLOGGED\s+)?TABLE\s+(IF\s+NOT\s+EXISTS\s+)?${IDENT}`,
+      "i",
+    ).exec(code) ?? [];
+  if (name === undefined) return undefined;
+  const isKnown = (table: string): boolean =>
+    [...(before?.keys() ?? [])].some((known) => known.toLowerCase() === table);
+  const own = lastPart(name).toLowerCase();
+  if (temporary === undefined && optional !== undefined && (before === undefined || isKnown(own)))
+    return undefined;
+  return tableKey(name);
+}
+
 /** The table of an ALTER TABLE and its actions, one by one: own level only, names as plain words. */
 function alterTable(code: string): { table: string; actions: readonly string[] } | undefined {
   const head = new RegExp(
@@ -607,13 +628,18 @@ function auditSql(migration: Migration, dialect: string, findings: Finding[]): v
     );
   }
 
+  const scratch = new Set<string>();
   for (const statement of statements) {
     const code = statement.code;
+    const made = scratchTable(code, migration.before);
+    if (made !== undefined) scratch.add(made);
     const drop = new RegExp(String.raw`^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, "i").exec(
       code,
     );
     if (drop?.[1] !== undefined) {
       const table = lastPart(drop[1]);
+      // Only once: a table that gets the name later is not the one made here.
+      if (scratch.delete(tableKey(drop[1])) && !/,/.test(code)) continue;
       const copies = rebuilt.get(table.toLowerCase());
       if (copies !== undefined) {
         report(

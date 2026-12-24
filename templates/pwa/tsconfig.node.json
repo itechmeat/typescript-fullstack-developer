@@ -4,7 +4,7 @@
   // run them on Node, so the types are Node's, as in the topic `vite`. No DOM:
   // the tests have their own program (tsconfig.test.json) and the push server
   // is a package of its own in server/.
-  // Checked against TypeScript 7.1.2 and Vite 8.4.5.
+  // Checked against TypeScript 7.1.2 and Vite 8.4.6.
   // SUBJECT: "include" when a plugin lives next to the configs.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",

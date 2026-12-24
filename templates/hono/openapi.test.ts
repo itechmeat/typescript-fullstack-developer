@@ -27,7 +27,7 @@ import {
 // SUBJECT: the documented routes -------------------------------------------------
 
 const Note = z.object({ id: z.string(), text: z.string() }).meta({ ref: "Note" });
-const NewNote = z.object({ text: z.string().min(1).max(2000) });
+const NewNote = z.strictObject({ text: z.string().min(1).max(2000) });
 
 function buildApp() {
   const api = new Hono().post(

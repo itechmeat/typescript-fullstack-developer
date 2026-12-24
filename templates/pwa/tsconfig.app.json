@@ -4,7 +4,7 @@
   // `pwa-prompts.module.d.css.ts`); differences: the service worker has its
   // own program and "vite-plugin-pwa/vanillajs" types "virtual:pwa-register".
   // The tests are checked by tsconfig.test.json of the topic `vite`.
-  // Checked against TypeScript 7.1.2, Vite 8.4.5, vite-plugin-pwa 2.0.0.
+  // Checked against TypeScript 7.1.2, Vite 8.4.6, vite-plugin-pwa 2.0.0.
   // SUBJECT: "include" and "exclude" if the source is not in src/.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",

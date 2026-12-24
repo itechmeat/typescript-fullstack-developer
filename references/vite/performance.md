@@ -3,7 +3,7 @@
 Read this when the dev server starts or reloads slowly, the first page
 load takes long, HMR lags, or the build is slow. Measure first; every
 rule here names the measurement that shows it applies. Checked against
-Vite 8.4.5.
+Vite 8.4.6.
 
 ## Contents
 
@@ -27,7 +27,7 @@ Vite 8.4.5.
 | Build CPU | `vite build --profile` |
 | Why HMR reloads the page | `vite --debug hmr` |
 
-A baseline on a small app: the Vite 8.4.5 dev server was ready in about
+A baseline on a small app: the Vite 8.4.6 dev server was ready in about
 80 ms and a production build of a React app took about 85 ms. A large
 gap from such numbers on a similar app is a configuration problem, not
 Vite's speed.
@@ -111,7 +111,7 @@ server: { warmup: { clientFiles: ["./src/app/Layout.tsx", "./src/lib/big-utils.t
 
 ## Experimental options
 
-These exist in 8.4.5 and are off by default. Turn one on only to solve a
+These exist in 8.4.6 and are off by default. Turn one on only to solve a
 measured problem, and say in the config why:
 
 | Option | Effect |

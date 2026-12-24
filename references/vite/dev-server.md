@@ -3,7 +3,7 @@
 Read this when starting the dev server, sending API calls from the front
 end to a backend in development, exposing the server to another device,
 or when HMR, the port or the file watcher misbehave. Checked against Vite
-8.4.5 with a Bun 1.5.0 API server behind the proxy.
+8.4.6 with a Bun 1.5.0 API server behind the proxy.
 
 ## Contents
 
@@ -107,7 +107,7 @@ loosening below has been the cause of published advisories.
 | `server.fs.strict` and `allow` | the workspace root | Add one folder at a time with `searchForWorkspaceRoot(process.cwd())` kept in the list |
 | `server.fs.deny` | `.env`, `.env.*`, `*.{crt,pem,key,p12,pfx,cer,der}`, `.npmrc`, `.yarnrc.yml`, `**/.git/**` | Setting it replaces the list: copy the defaults in |
 
-Checked with Vite 8.4.5: `/.env` and `/.env.production` answer 403, and a
+Checked with Vite 8.4.6: `/.env` and `/.env.production` answer 403, and a
 request with `Host: evil.example.com` answers 403. The deny list does not
 cover `public/`: everything there is served and copied as it is
 (assets-and-workers.md).

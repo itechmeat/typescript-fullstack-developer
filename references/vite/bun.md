@@ -2,7 +2,7 @@
 
 Read this when a Vite project uses Bun to install packages, run scripts or
 run Vite itself, or when a script calls the Vite JavaScript API. Checked
-with Vite 8.4.5, Bun 1.5.0 and Node 26.15.1 on Linux. Bun itself
+with Vite 8.4.6, Bun 1.5.0 and Node 26.15.1 on Linux. Bun itself
 (lockfile, `bunfig.toml`, `bun run` and `bunx` flags) is the topic `bun`;
 this file covers only how the two meet.
 
@@ -45,7 +45,7 @@ The `vite` command is a script with a `#!/usr/bin/env node` line.
 | `bun build.ts` that imports `build` from `vite` | Bun, and Bun loads `.env` files first |
 
 `bunx vite --version` prints the runtime, for example
-`vite/8.4.5 linux-x64 node-v26.15.1`.
+`vite/8.4.6 linux-x64 node-v26.15.1`.
 
 ## `.env` files: the sharp edge
 
@@ -120,7 +120,7 @@ await build({ mode: "production", logLevel: "warn" });
 | Task | Command |
 | --- | --- |
 | New project | `bunx create-vite@9.4.2 web --template react-ts --no-interactive` |
-| Add Vite | `bun add -d vite@~8.4.5 @vitejs/plugin-react` |
+| Add Vite | `bun add -d vite@~8.4.6 @vitejs/plugin-react` |
 | Dev server | `bun run dev` |
 | Type check | `bun run typecheck` (`references/typescript/compiler-config.md`) |
 | Tests | `bun run test` (Vitest on Node; bare `bun test` is Bun's runner) |

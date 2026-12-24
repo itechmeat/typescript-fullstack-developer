@@ -78,6 +78,20 @@
       "reference": "references/database/transactions.md"
     },
     {
+      "id": "deferred-sqlite-write",
+      "severity": "warning",
+      "tests": false,
+      "kind": "call",
+      "callee": "[\\w$.]*\\.transaction",
+      "reads": "strings",
+      "forbid": [
+        "^\\s*\\(?\\s*(?<t>[\\w$]+)[^()]*\\)?\\s*=>(?![\\s\\S]*\\b(?:immediate|exclusive)\\b)(?=[\\s\\S]*\\.(?:get|all|run|values)\\(\\s*\\))[\\s\\S]*?\\b\\k<t>\\s*\\.\\s*(?:select|selectDistinct|query|get|all|values)\\b[\\s\\S]*?\\b\\k<t>\\s*\\.\\s*(?:insert|update|delete)\\s*\\("
+      ],
+      "message": "This transaction reads before it writes and begins deferred: when another connection commits in between, the write fails at once with SQLITE_BUSY_SNAPSHOT, and busy_timeout does not wait for it.",
+      "fix": "Pass { behavior: \"immediate\" } as the second argument.",
+      "reference": "references/database/transactions.md"
+    },
+    {
       "id": "check-with-parameter",
       "severity": "error",
       "kind": "call",

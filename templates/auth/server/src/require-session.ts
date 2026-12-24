@@ -21,6 +21,7 @@
  * Put it into the route, before the validators: a stranger learns nothing
  * about the shape of the input.
  *
+ * Needs Hono 5. On Hono 4 `createMiddleware` of `hono/factory` stands in for `defineMiddleware`.
  * SUBJECT: nothing. Reading: references/auth/csrf-and-cors.md,
  * references/auth/server-setup.md
  */

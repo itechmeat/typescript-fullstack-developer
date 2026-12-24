@@ -3,7 +3,7 @@
 Read this when front-end code reads a variable, when a `.env` file is
 added or changed, when builds for several stages are needed, or before
 anything that looks like a key, a token or a password goes near the
-front end. Checked against Vite 8.4.5 and Bun 1.5.0.
+front end. Checked against Vite 8.4.6 and Bun 1.5.0.
 
 ## Contents
 
@@ -26,7 +26,7 @@ prefix, no obfuscation and no `define` trick changes that.
 
 ## What reaches the bundle
 
-| Source | In the client code | Checked with Vite 8.4.5 |
+| Source | In the client code | Checked with Vite 8.4.6 |
 | --- | --- | --- |
 | `VITE_X` in a `.env` file or the shell | Yes, as a string, at every use of `import.meta.env.VITE_X`; a use of the whole `import.meta.env` inlines every `VITE_` variable, used or not | Inlined in the build; inlined into every module in dev |
 | `X` without the prefix in a `.env` file or the shell | No: `import.meta.env.X` is `undefined` | Not in the build |

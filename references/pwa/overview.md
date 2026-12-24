@@ -5,7 +5,7 @@ it work offline, sends it push messages or uses a device capability. It
 gives the rules that always hold and says which other file a task needs.
 
 Versions checked on 2026-12-21: vite-plugin-pwa 2.0.0, Workbox 7.4.1,
-web-push 4.0.0, idb 8.0.4, fake-indexeddb 6.2.9, Vite 8.4.5, Vitest
+web-push 4.0.0, idb 8.0.4, fake-indexeddb 6.2.9, Vite 8.4.6, Vitest
 5.1.2, Playwright 1.66.1, React 19.3.1, Hono 5.0.5 (on 2026-12-22), Zod 4.6.7, TypeScript
 7.1.2, Bun 1.5.0, Node 26.15.1, Lighthouse 13.9.1. Browser support comes from MDN browser-compat-data 8.1.14 (built
 2026-12-17), read by a program, against the releases current that day:

@@ -2,7 +2,7 @@
 
 Read this when a reload of a page gives 404, when the app is served from a
 folder, or when wiring the build into a server. Checked against TanStack
-Router 1.172.1, Vite 8.4.5, Hono 5.0.5 with `@hono/bun` 1.0.3, by opening a
+Router 1.172.1, Vite 8.4.6, Hono 5.0.5 with `@hono/bun` 1.0.3, by opening a
 built app in Chromium at `/` and at `/app/`.
 
 ## Contents

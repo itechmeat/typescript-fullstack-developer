@@ -3,7 +3,7 @@
 Read this when the dev server reloads by itself after start, when a
 package works in the build but not in dev (or the reverse), when an
 import of a CommonJS package returns the wrong value, or when a linked or
-edited package does not update. Checked against Vite 8.4.5.
+edited package does not update. Checked against Vite 8.4.6.
 
 ## Contents
 
@@ -47,7 +47,7 @@ Then start with `vite --force`, or delete `node_modules/.vite`. The
 browser also caches pre-bundled files for a year; after `--force` the
 version query changes, so a normal reload is enough.
 
-`vite optimize` still exists in 8.4.5 and prints that calling it is
+`vite optimize` still exists in 8.4.6 and prints that calling it is
 deprecated: pre-bundling runs by itself.
 
 ## Rules
@@ -92,7 +92,7 @@ between dev and build. `import x from "cjs-package"` gives
 `module.exports` when the importer is `.mjs`/`.mts`, or sits in a
 package with `"type": "module"`, or the package does not set
 `__esModule`. Otherwise it gives `module.exports.default`; when the package
-has none, dev gives `undefined` and the build `module.exports` (8.4.5): use
+has none, dev gives `undefined` and the build `module.exports` (8.4.6): use
 named imports there.
 
 1. The symptom of a wrong guess is `x is not a function`, or in React

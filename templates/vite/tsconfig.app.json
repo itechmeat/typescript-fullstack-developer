@@ -5,7 +5,7 @@
   // "allowArbitraryExtensions" lets the compiler read the generated
   // `x.module.d.css.ts` for `import styles from "./x.module.css"`, so a
   // misspelt class is an error (references/css/tooling.md).
-  // Checked against TypeScript 7.1.2 and Vite 8.4.5.
+  // Checked against TypeScript 7.1.2 and Vite 8.4.6.
   // SUBJECT: "include" and "exclude" if the source is not in src/.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",

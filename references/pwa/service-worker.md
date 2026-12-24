@@ -78,7 +78,7 @@ with vite-plugin-pwa 2.0.0 and Workbox 7.4.1.
 3. `updateViaCache` defaults to `"imports"`: the main script is always
    fetched from the network, imports may come from the HTTP cache. Since
    Chrome 68 the HTTP cache is ignored for the main script anyway. Still
-   send `Cache-Control: no-cache` for the worker; `vite preview` 8.4.5
+   send `Cache-Control: no-cache` for the worker; `vite preview` 8.4.6
    does.
 4. A tab that stays open for days sees no navigation. The template calls
    `registration.update()` every hour and when the tab becomes visible,

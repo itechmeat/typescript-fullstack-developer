@@ -3,7 +3,7 @@
 Read this when starting the styles of a project, adding a stylesheet or a
 module, bringing in CSS from a package, or when two rules fight. Cascade
 behaviour below was run in Chromium 161 and Firefox 162; build behaviour
-in Vite 8.4.5 with Lightning CSS 1.33.0, on 2026-12-21.
+in Vite 8.4.6 with Lightning CSS 1.33.0, on 2026-12-21.
 
 ## Contents
 
@@ -36,7 +36,7 @@ in Vite 8.4.5 with Lightning CSS 1.33.0, on 2026-12-21.
    Module repeats it on its first line.** The first statement the browser
    reads fixes the order. This is the one rule for every topic; the topics
    `vite` and `shadcn-base-ui` follow it. The build that decided it (Vite
-   8.4.5, two modules `a` and `b`, each `@layer components { ... }`, and
+   8.4.6, two modules `a` and `b`, each `@layer components { ... }`, and
    the global stylesheet with the statement and a `reset` and `tokens`
    block):
 
@@ -79,7 +79,7 @@ a script:
 @import "some-package/styles.css" layer(reset);
 ```
 
-Vite 8.4.5 resolved the package path and inlined the file as
+Vite 8.4.6 resolved the package path and inlined the file as
 `@layer reset{...}`. A bare `import "some-package/styles.css"` in a script
 stays unlayered and beats everything.
 

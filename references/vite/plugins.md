@@ -3,7 +3,7 @@
 Read this when adding a plugin, choosing between a plugin and a built-in
 feature, or writing a plugin of a few hooks for one project: a virtual
 module, a transform, an HTML change, a dev server middleware. Checked
-against Vite 8.4.5, Rolldown 1.5.1 and `@vitejs/plugin-react` 6.4.0.
+against Vite 8.4.6, Rolldown 1.6.0 and `@vitejs/plugin-react` 6.4.0.
 
 ## Contents
 

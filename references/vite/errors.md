@@ -3,7 +3,7 @@
 Read this when Vite prints an error or a warning, or when the app behaves
 differently in dev, in the build or after a deploy. Find the message or
 the symptom, apply the fix, then read the linked file for the reason.
-Every quoted message was produced with Vite 8.4.5 unless marked as taken
+Every quoted message was produced with Vite 8.4.6 unless marked as taken
 from the documentation.
 
 ## Contents

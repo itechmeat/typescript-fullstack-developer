@@ -110,8 +110,8 @@ optional.
    body")`**, and a `Content-Type` that lists several types is
    `HTTPException(400, "Invalid Content-Type")` (checked). Both reach
    `onError`, so they take the error shape there.
-3. **Unknown keys are dropped** by `z.object` (checked). Use
-   `z.strictObject` where an unknown key must be refused.
+3. **Unknown keys are dropped** by `z.object` (checked). A request body is a
+   `z.strictObject`, so a misspelled key is a 400 and not a lost value.
 4. **Forms:** a repeated field becomes an array; a field named `tags[]`
    is always an array and keeps the `[]` in its key (checked: the schema
    key must be `"tags[]"`). A file is a `File`: `z.instanceof(File)`, and

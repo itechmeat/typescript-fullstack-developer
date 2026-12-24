@@ -2,7 +2,7 @@
 
 Read this when writing or importing styles, choosing between a global
 stylesheet and a CSS Module, using a modern CSS feature, or when the
-built CSS differs from the source. Checked against Vite 8.4.5 and
+built CSS differs from the source. Checked against Vite 8.4.6 and
 Lightning CSS 1.33.0, which Vite 8 installs as its own dependency.
 
 ## Contents
@@ -106,7 +106,7 @@ Checked with the default target:
 
 ## The CSS pipeline
 
-| Setting | Default in 8.4.5 | Use |
+| Setting | Default in 8.4.6 | Use |
 | --- | --- | --- |
 | `css.transformer` | `"postcss"` | `"lightningcss"` is experimental; it is faster and needs `css.lightningcss.cssModules` instead of `css.modules` |
 | `build.cssMinify` | `"lightningcss"` | Keep |

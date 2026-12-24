@@ -6,7 +6,7 @@ gives the rules that always hold and says which other file of the folder
 a task needs.
 
 Behaviour stated in this folder was run in Chromium 161 and Firefox 162
-(Playwright 1.66.1) and built with Vite 8.4.5 and Lightning CSS 1.33.0 on
+(Playwright 1.66.1) and built with Vite 8.4.6 and Lightning CSS 1.33.0 on
 2026-12-21. WebKit could not run on the checking machine, so Safari facts
 come from the Baseline data only. Support statements come from web-features
 3.51.0 (the Baseline data), read on 2026-12-21. The current browsers on

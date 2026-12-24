@@ -4,7 +4,7 @@ Read this when setting up the compiler, when deciding whether to write
 `useMemo`, `useCallback` or `memo`, when a component is slow although the
 compiler is on, or when the compiler skips a component. Checked against
 `babel-plugin-react-compiler` 1.0.0 (the newest release on 2026-12-21),
-React 19.3.1, Vite 8.4.5, `@vitejs/plugin-react` 6.4.0 and
+React 19.3.1, Vite 8.4.6, `@vitejs/plugin-react` 6.4.0 and
 `@rolldown/plugin-babel` 0.3.2.
 
 ## Contents
@@ -48,7 +48,7 @@ follows the rules of React; it cannot make an impure component correct.
    compiled components, `scripts/react/compiler-report.ts` lists what was
    skipped, and `grep -c compiler-runtime` over the files of
    `bunx vite build --minify false --outDir <scratch folder>` is not 0
-   (0 without the compiler; run with Vite 8.4.5). `memo_cache_sentinel` proves
+   (0 without the compiler; run with Vite 8.4.6). `memo_cache_sentinel` proves
    nothing: React DOM contains it.
 5. The test config uses the same plugins, or component tests run
    uncompiled code (the topic `vitest`, `mergeConfig` with the Vite

@@ -25,7 +25,7 @@ MDN browser-compat-data 8.1.14.
    app, not only the start page. vite-plugin-pwa 2.0.0 writes the file
    (`manifest.webmanifest` by default) and adds the link to the HTML it
    builds; do not also write the link by hand.
-2. Serve it as `application/manifest+json`. `vite preview` 8.4.5 does.
+2. Serve it as `application/manifest+json`. `vite preview` 8.4.6 does.
 3. Keep the manifest in `manifest.ts` as a typed object
    (`satisfies Partial<ManifestOptions>` from `vite-plugin-pwa`): a typo
    in a member name is a compile error, and the tests can read it.

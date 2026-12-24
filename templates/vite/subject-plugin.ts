@@ -18,7 +18,7 @@
  *
  * How to adapt: edit the SUBJECT block; rename the plugin and the module id.
  * Reading: references/vite/plugins.md
- * Checked against Vite 8.4.5, Rolldown 1.5.1, TypeScript 7.1.2, Bun 1.5.0.
+ * Checked against Vite 8.4.6, Rolldown 1.6.0, TypeScript 7.1.2, Bun 1.5.0.
  */
 
 import type { Plugin } from "vite";

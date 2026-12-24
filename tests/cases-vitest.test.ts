@@ -193,7 +193,7 @@ function audit(files: Files, pkg: Record<string, unknown> = {}, ...args: string[
   const root = project({
     "package.json": JSON.stringify({
       scripts: { test: "vitest run" },
-      devDependencies: { vitest: "5.1.2", vite: "8.4.5" },
+      devDependencies: { vitest: "5.1.2", vite: "8.4.6" },
       ...pkg,
     }),
     ".gitignore": ".vitest\ncoverage\n",
@@ -209,7 +209,7 @@ function audit(files: Files, pkg: Record<string, unknown> = {}, ...args: string[
 }
 const configured = (options: string, around?: string): string[] =>
   audit({ "vitest.config.ts": config(options, around) });
-const VERSIONS = { vitest: "5.1.2", vite: "8.4.5" };
+const VERSIONS = { vitest: "5.1.2", vite: "8.4.6" };
 
 /** What a row changes in the clean project: how its text is read is the first word. */
 const CHANGES: Readonly<Record<string, (text: string, name: string) => string[]>> = {

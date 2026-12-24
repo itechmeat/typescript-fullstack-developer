@@ -88,7 +88,9 @@ Templates (copy, then edit the block marked `SUBJECT`). They are one
 working API: they pass `bun run typecheck` (`bun check`) under the strict
 application tsconfig of the topic `typescript` and `bun test` together,
 with `hono`, `@hono/bun`, `@hono/zod-validator`, `zod`, `hono-openapi` and
-`@scalar/hono-api-reference` installed.
+`@scalar/hono-api-reference` installed. They need Hono 5: on Hono 4 the import of
+`hono/handler` fails, and Bun then says that it cannot find the package `hono`. The
+old names are in the table of [app-structure.md](app-structure.md).
 
 | Template | For |
 | --- | --- |

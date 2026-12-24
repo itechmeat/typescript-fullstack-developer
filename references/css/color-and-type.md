@@ -49,7 +49,7 @@ degrees. Baseline widely available since 2025-11-09.
    ```
 
    They are Baseline newly available (2024-09-16), and a build cannot lower
-   a relative colour that reads a `var()`: Vite 8.4.5 kept it unchanged
+   a relative colour that reads a `var()`: Vite 8.4.6 kept it unchanged
    with its default target. A fallback declaration before it is lost, because
    the value holds a `var()` (see
    [progressive-enhancement.md](progressive-enhancement.md)): use `@supports`.

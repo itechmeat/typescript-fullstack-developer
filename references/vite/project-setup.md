@@ -2,7 +2,7 @@
 
 Read this when creating a Vite project, laying out its TypeScript
 configuration, writing its `package.json` scripts, or deciding how types
-are checked. Checked against Vite 8.4.5, `create-vite` 9.4.2, Vitest 5.1.2,
+are checked. Checked against Vite 8.4.6, `create-vite` 9.4.2, Vitest 5.1.2,
 `@vitejs/plugin-react` 6.4.0, TypeScript 7.1.2 and Bun 1.5.0.
 
 ## Contents
@@ -28,11 +28,11 @@ cd web && bun install
    only some strict checks and adds `@types/node`; replace its tsconfig
    files with the ones of `templates/vite/` and the project then compiles
    under the strict set of the topic `typescript`.
-3. Without a template: `bun add -d vite@~8.4.5 @vitejs/plugin-react vitest
+3. Without a template: `bun add -d vite@~8.4.6 @vitejs/plugin-react vitest
    @vitest/browser-playwright playwright typescript @types/node @types/react
    @types/react-dom` and `bun add react react-dom zod`, then copy
    `templates/vite/`. No `@types/bun` until a file runs on Bun (below).
-4. Pin the minor of Vite in a TypeScript project (`"vite": "~8.4.5"`).
+4. Pin the minor of Vite in a TypeScript project (`"vite": "~8.4.6"`).
    The Vite documentation allows incompatible changes to its type
    definitions in a minor release; a caret range lets them arrive with an
    unrelated install.

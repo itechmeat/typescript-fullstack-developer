@@ -14,7 +14,7 @@
  * - devOptions stay off: a worker in the dev server serves stale code.
  *   Check offline behaviour with `vite build && vite preview`.
  *
- * Checked against Vite 8.4.5, vite-plugin-pwa 2.0.0, @vitejs/plugin-react 6.4.0.
+ * Checked against Vite 8.4.6, vite-plugin-pwa 2.0.0, @vitejs/plugin-react 6.4.0.
  */
 
 import react from "@vitejs/plugin-react";

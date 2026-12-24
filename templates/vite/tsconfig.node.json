@@ -6,7 +6,7 @@
   // under `bun run`, so the types are Node's: a `Bun.*` call here is a type
   // error, not a crash at build time. Scripts that Bun runs get their own
   // program (references/vite/project-setup.md). No DOM.
-  // Checked against TypeScript 7.1.2 and Vite 8.4.5.
+  // Checked against TypeScript 7.1.2 and Vite 8.4.6.
   // SUBJECT: "include" when plugins live elsewhere.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",

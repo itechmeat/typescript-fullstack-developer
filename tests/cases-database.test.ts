@@ -5,6 +5,7 @@
  * Statements:
  *   S1  migration-audit: every statement gets the findings of its row.
  *   S2  migration-audit: the 1.0 layout gets the Postgres warnings.
+ *   S4  db-scan: a deferred SQLite transaction that reads before it writes.
  *   S3  migration-audit --base, --db: a comparison that did not happen is said.
  *   S4  db-scan: every file gets the findings of its row and no other.
  *   S5  db-scan: package scripts, unread places, unreadable input.
@@ -217,6 +218,38 @@ test("S1: the advice for a lost column never asks to edit an applied migration",
   const { out } = audit(folder(migrations("postgresql", ["ALTER TABLE t DROP COLUMN a;"])));
   expect(out).toContain("not merged yet");
   expect(out).toContain("--base");
+});
+
+test("S1: dropping a table that the migration made is no loss, dropping any other is", () => {
+  const drops = (sql: string) =>
+    audit(
+      folder(migrations("sqlite", [sql.replaceAll(" --> ", "\n--> statement-breakpoint\n")])),
+    ).out.includes("destructive-statement");
+  const fill = "INSERT INTO m VALUES (1);";
+  expect(drops(`CREATE TABLE m (a int); --> ${fill} --> DROP TABLE m;`)).toBe(false);
+  expect(drops("CREATE TEMP TABLE IF NOT EXISTS `m` (a int); --> DROP TABLE m;")).toBe(false);
+  expect(drops("DROP TABLE m; --> CREATE TABLE m (a int);")).toBe(true);
+  expect(drops("CREATE TABLE IF NOT EXISTS t (a int); --> DROP TABLE t;")).toBe(true);
+  const renamed = "ALTER TABLE t RENAME TO m; --> DROP TABLE m;";
+  expect(drops(`CREATE TABLE m (a int); --> DROP TABLE m; --> ${renamed}`)).toBe(true);
+});
+
+test("S4: a SQLite transaction that reads and then writes begins immediate", () => {
+  const read = "const r = tx.select().from(t).get();";
+  const change = "tx.update(t).set({ a: 1 }).run();";
+  const found = (call: string) =>
+    scan(folder({ "src/a.ts": `import { eq } from "drizzle-orm";\n${call}\n` })).out.includes(
+      "deferred-sqlite-write",
+    );
+  expect(found(`db.transaction((tx) => { ${read} ${change} });`)).toBe(true);
+  expect(found(`db.transaction(\n  (tx) => {\n${read}\n${change}\n  },\n);`)).toBe(true);
+  expect(found(`db.transaction((tx) => { ${read} ${change} }, { behavior: "immediate" });`)).toBe(
+    false,
+  );
+  expect(found(`db.transaction((tx) => { ${read} seen.delete(r); });`)).toBe(false);
+  expect(found(`db.transaction((tx) => { ${change} });`)).toBe(false);
+  const awaited = "const r = await tx.select().from(t); await tx.delete(t);";
+  expect(found(`await db.transaction(async (tx) => { ${awaited} });`)).toBe(false);
 });
 
 const IMPORTS = ["bun-sqlite", "pg-core"].map(

@@ -2,7 +2,7 @@
 
 Read this when a screen feels slow, typing lags, a list stutters, or
 someone proposes `memo`, `useMemo`, virtualization or a state library for
-speed. Checked against React 19.3.1, React Compiler 1.0.0 and Vite 8.4.5.
+speed. Checked against React 19.3.1, React Compiler 1.0.0 and Vite 8.4.6.
 
 ## Contents
 

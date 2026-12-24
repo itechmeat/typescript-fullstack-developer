@@ -18,7 +18,7 @@
  * pass their own values.
  *
  * Reading: references/vite/env-and-modes.md; schema rules: the topic `zod`.
- * Checked against Vite 8.4.5, Zod 4.6.7, TypeScript 7.1.2, Bun 1.5.0.
+ * Checked against Vite 8.4.6, Zod 4.6.7, TypeScript 7.1.2, Bun 1.5.0.
  */
 
 import * as z from "zod";

@@ -2,7 +2,7 @@
 
 Read this when starting a component library on Base UI, adding it to an
 existing app, or using the shadcn CLI or a registry. Checked against
-`@base-ui/react` 1.10.0, shadcn CLI 4.24.1, Vite 8.4.5 and Vitest 5.1.2.
+`@base-ui/react` 1.10.0, shadcn CLI 4.24.1, Vite 8.4.6 and Vitest 5.1.2.
 
 ## Contents
 
@@ -111,7 +111,7 @@ export default defineConfig({
 ```
 
 With this line a new component import in a warm cache ran without a
-reload (checked with Vite 8.4.5 and Vitest 5.1.2).
+reload (checked with Vite 8.4.6 and Vitest 5.1.2).
 
 ## The shadcn CLI as a reader
 

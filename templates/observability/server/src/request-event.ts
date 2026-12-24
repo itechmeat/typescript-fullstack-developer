@@ -18,6 +18,7 @@
  * - The duration ends when the handler returns. A stream runs on after that:
  *   log its end inside the stream callback.
  *
+ * Needs Hono 5. On Hono 4 `createMiddleware` of `hono/factory` stands in for `defineMiddleware`.
  * SUBJECT: `RequestFacts`, the fields that this system wants to search by.
  * Reading: references/observability/request-event.md
  */

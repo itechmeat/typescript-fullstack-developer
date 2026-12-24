@@ -2,7 +2,7 @@
 
 Read this when writing or changing `vite.config.ts`: its typing, its
 shape, reading the environment in it, resolving imports, `define`, and
-the order of plugins. Checked against Vite 8.4.5.
+the order of plugins. Checked against Vite 8.4.6.
 
 ## Contents
 
@@ -109,12 +109,12 @@ The default is the `imports` field of `package.json`:
 
 `import { api } from "#app/api.ts"` then works in Vite (dev and build),
 in TypeScript with `moduleResolution: bundler`, in Bun and in Node, with
-no Vite option and no tsconfig `paths` (checked with Vite 8.4.5 and
+no Vite option and no tsconfig `paths` (checked with Vite 8.4.6 and
 TypeScript 7.1.2).
 
 When a project already uses tsconfig `paths`:
 
-1. Set `resolve.tsconfigPaths: true`. In Vite 8.4.5 `vite build`
+1. Set `resolve.tsconfigPaths: true`. In Vite 8.4.6 `vite build`
    resolves `paths` even without it, but the dev server does not and
    fails with `Failed to resolve import "@/x.ts"`. A green build proves
    nothing about dev here.
@@ -142,7 +142,7 @@ define: { __APP_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "dev") }
    `declare const __APP_VERSION__: string;`
 3. **Never define a whole object from the environment.**
    `define: { "process.env": process.env }` writes every variable of the
-   build machine into the bundle. In a test build with Vite 8.4.5 the
+   build machine into the bundle. In a test build with Vite 8.4.6 the
    output held the full shell environment, API keys included. Define each
    key by name.
 4. An object value is copied at each use; two uses are two objects (Oxc

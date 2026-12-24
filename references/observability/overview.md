@@ -7,7 +7,7 @@ of the other files.
 
 Checked on 2026-12-21 against Pino 10.4.0, OpenTelemetry for JavaScript
 (API 1.10.0, SDK 3.2.0, OTLP exporters 0.303.0), web-vitals 6.2.3,
-Hono 5.0.5, Zod 4.6.7, Vite 8.4.5, Vitest 5.1.2, Bun 1.5.0 and TypeScript
+Hono 5.0.5, Zod 4.6.7, Vite 8.4.6, Vitest 5.1.2, Bun 1.5.0 and TypeScript
 7.1.2. "Checked" in this topic means run against these versions. What was
 only read in documentation says so.
 

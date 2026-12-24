@@ -3,7 +3,7 @@
 Read this when setting up the CSS side of a project, when the built CSS
 differs from the source, when a class name or a property is wrong and
 nothing complained, or before reviewing a stylesheet. Checked with Vite
-8.4.5 (Lightning CSS 1.33.0), Oxfmt 0.84.0, Oxlint 1.99.0, TypeScript
+8.4.6 (Lightning CSS 1.33.0), Oxfmt 0.84.0, Oxlint 1.99.0, TypeScript
 7.1.2, browserslist 4.30.0 and Bun 1.5.0 on 2026-12-21. The Vite CSS
 pipeline itself (modules, the transformer, ordering) is the topic `vite`;
 the formatter and linter setup is the topic `lint-format`.

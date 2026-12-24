@@ -2,7 +2,7 @@
 
 Read this when importing an image, a font, a text file or any non-code
 file, when deciding between `src/` and `public/`, or when adding a web
-worker or a `.wasm` module. Checked against Vite 8.4.5 and TypeScript
+worker or a `.wasm` module. Checked against Vite 8.4.6 and TypeScript
 7.1.2.
 
 ## Contents
@@ -121,7 +121,7 @@ const worker = new Worker(new URL("./solver.worker.ts", import.meta.url), { type
 3. **Worker plugins are separate.** `plugins` apply to workers in dev
    only; for the build, list them again in `worker.plugins`, as a
    function that returns new plugin instances.
-4. **`worker.format`** is `"iife"` by default. In Vite 8.4.5 a dynamic
+4. **`worker.format`** is `"iife"` by default. In Vite 8.4.6 a dynamic
    `import()` inside an `iife` worker is inlined into the worker file; with
    `worker.format: "es"` it stays a separate chunk. Choose `"es"` when the
    worker imports code lazily and the targets support module workers.

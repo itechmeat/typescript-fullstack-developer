@@ -20,7 +20,7 @@
  * compiler cannot handle is left as written, the build does not fail).
  *
  * Reading: references/react/compiler.md
- * Checked against Vite 8.4.5, @vitejs/plugin-react 6.4.0,
+ * Checked against Vite 8.4.6, @vitejs/plugin-react 6.4.0,
  * @rolldown/plugin-babel 0.3.2, @babel/core 7.29.21, babel-plugin-react-compiler 1.0.0.
  */
 

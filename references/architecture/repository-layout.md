@@ -105,7 +105,7 @@ would travel into the browser.
 ```
 
 Bun, Vite and Vitest read the TypeScript of a workspace package as it is
-(checked with the versions above, Vite 8.4.5 and Vitest 5.1.2). So there is
+(checked with the versions above, Vite 8.4.6 and Vitest 5.1.2). So there is
 no build step, no watch process per package and no stale `dist` that hides a
 change. Build a package only when it is published to a registry.
 
