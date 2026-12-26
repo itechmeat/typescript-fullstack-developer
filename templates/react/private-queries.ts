@@ -13,7 +13,7 @@
  * key: `privateKey(userId, "documents", organizationId)`.
  *
  * SUBJECT: nothing. Reading: references/react/data-fetching.md
- * Checked against @tanstack/react-query 5.108.9.
+ * Checked against @tanstack/react-query 5.108.10.
  */
 import type { QueryClient } from "@tanstack/react-query";
 

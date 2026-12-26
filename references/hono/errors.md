@@ -2,7 +2,7 @@
 
 Read this when adding error handling, when an error response has an
 unexpected shape or status, when a 404 or 405 is wrong, or when an error
-is lost. Facts checked on Hono 5.0.5. Error types and messages in general
+is lost. Facts checked on Hono 5.0.6. Error types and messages in general
 are the topic `typescript`.
 
 ## Contents

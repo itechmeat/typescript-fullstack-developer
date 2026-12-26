@@ -3,7 +3,7 @@
 Read this when a route sends a response in pieces (events, a long
 download, model output), when it upgrades to a WebSocket, or when a
 stream or socket does not end, is cut, or loses its errors. Facts checked
-on Hono 5.0.5, `@hono/bun` 1.0.3 and Bun 1.5.0. Template:
+on Hono 5.0.6, `@hono/bun` 1.0.3 and Bun 1.5.0. Template:
 `templates/hono/realtime-routes.ts` with its test
 `templates/hono/realtime-routes.test.ts`.
 
@@ -51,7 +51,7 @@ All three stream helpers come from `hono/streaming` and take
 
 1. **Catch inside the callback.** With an error handler as the third argument
    `streamSSE` sends `error.message` to the browser after the handler ran (run with
-   Hono 5.0.5); without one it only prints the error and the browser learns nothing.
+   Hono 5.0.6); without one it only prints the error and the browser learns nothing.
 2. `streamSSE` sets `Content-Type: text/event-stream`, `Cache-Control:
    no-cache` and `Transfer-Encoding: chunked` (checked).
 3. **`data` is a string.** Send JSON with `JSON.stringify`. A value with

@@ -2,7 +2,7 @@
 
 Read this when a route reads a path parameter, the query, a header, a
 cookie or the body, when a validator answers 400 unexpectedly, or when
-choosing between the validators Hono offers. Facts checked on Hono 5.0.5,
+choosing between the validators Hono offers. Facts checked on Hono 5.0.6,
 `@hono/zod-validator` 0.9.2, `@hono/standard-validator` 0.4.3 and Zod
 4.6.7. How to write schemas is the topic `zod`; this file covers how Hono
 feeds them.
@@ -123,7 +123,7 @@ optional.
 6. The body is cached: after validation `c.req.json()` still works.
    `cloneRawRequest(c.req)` from `hono/request` gives a fresh `Request` for
    forwarding. Do not rely on `c.req.json()` returning the same object
-   twice: the migration guide says it does in version 5, but in 5.0.5 two
+   twice: the migration guide says it does in version 5, but in 5.0.6 two
    calls gave two objects (checked).
 
 ## Headers and cookies
@@ -157,7 +157,7 @@ shape, thrown as `HTTPException(400)` with the issues in `err.cause`.
 
 The best-practices page of the documentation recommends
 `defineHandler()` for every handler. This skill does not follow it yet:
-in 5.0.5 the type definitions mark it `@experimental` ("The API might be
+in 5.0.6 the type definitions mark it `@experimental` ("The API might be
 changed"), its 400 is a third error shape, and a status set with
 `c.status()` is not in the RPC types. A `response` schema validates what
 the handler returns and answers 500 on a mismatch.

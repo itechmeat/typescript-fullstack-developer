@@ -2,7 +2,7 @@
 
 Read this when an API publishes an OpenAPI document or a reference page,
 when a client is generated from the document, or when the document and
-the routes disagree. Facts checked on Hono 5.0.5, `hono-openapi` 1.7.0,
+the routes disagree. Facts checked on Hono 5.0.6, `hono-openapi` 1.7.0,
 `@scalar/hono-api-reference` 0.12.34 and Zod 4.6.7. Template:
 `templates/hono/openapi.ts` with its test `templates/hono/openapi.test.ts`.
 

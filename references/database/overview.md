@@ -138,6 +138,20 @@ its usage with `--help`; exit 2 means an input error):
 Asset: `assets/database/scan-rules.json` is the rule list that
 `db-scan.ts` reads.
 
+### When db-scan is worth a run
+
+It is an additional check. Run it once when a change touches SQL written by hand, raw
+fragments, the storage or arithmetic of money, the borders of a transaction, or queries in
+a loop, and when you review a database layer that you do not know. Skip it for ordinary
+changes through the query builder.
+
+Read each finding against the code. The scan follows patterns inside one file: it misses
+mistakes and flags right code. Leave right code as it is, and leave old findings outside
+your change to a task of their own. Where the project keeps the scan clean, a false finding
+gets `db-scan-ignore <rule>: <reason>` in a comment on its line or, alone, on the line above.
+A marker without a reason, or one that silences nothing, is an error itself. `--skip <rule>`
+leaves a whole rule out. The scan belongs in the gate only when the project decided that.
+
 ## Limits to state honestly
 
 1. Most Postgres facts were run on PGlite, a single-connection Postgres 19

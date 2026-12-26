@@ -2,7 +2,7 @@
 
 Read this when laying out a Hono app, adding a resource, moving handlers
 between files, or when a route answers 404 although it is written.
-Facts checked on Hono 5.0.5.
+Facts checked on Hono 5.0.6.
 
 ## Contents
 
@@ -152,7 +152,7 @@ Use a factory when several route modules share variables. In Hono 5
    body. There is no `app.head()`, and a handler registered with
    `app.on("HEAD", ...)` is never called (checked). The handler does run,
    so it must have no effect that a `GET` may not have. For a route that
-   streams, use Hono 5.0.5 or newer: see
+   streams, use the newest Hono 5: see
    [streaming-and-websockets.md](streaming-and-websockets.md).
 2. **`app.query()` registers the HTTP QUERY method** (new in 5), and the
    default `allowMethods` of `cors()` includes `QUERY`.

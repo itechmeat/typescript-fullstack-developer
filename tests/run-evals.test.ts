@@ -9,6 +9,7 @@
  *   E4  A run without an answer is a failure and is repeated; a finished one is not.
  *   E5  At the given share of a usage limit no new run starts.
  *   E6  Nothing to work on is an input error.
+ *   E7  What the agent did to the history of its repository does not change what is kept.
  */
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -126,6 +127,29 @@ test("E5: at the share of the limit no new run starts", () => {
   const { start, started } = agent("ready", 0.95);
   expect(start("run").code).toBe(1);
   expect(started()).toBe(1);
+});
+
+test("E7: a rewritten or removed history changes nothing, and the skill is no change", () => {
+  const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+  made.push(folder);
+  const kept = ["true", "rm -rf .git", "rm -rf .git && git init -q && git add -A"].map(
+    (history, index) => {
+      const out = join(folder, `out-${index}`);
+      const work = `mkdir -p .agents && mv .claude/skills .agents/ 2>/dev/null; echo new > made.txt; ${history}; echo '{"type":"result","is_error":false,"result":"done"}'`;
+      const child = Bun.spawnSync(
+        ["bun", SCRIPT, "run", "--out", out, "--only", ID, "--jobs", "1", "--", "sh", "-c", work],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(child.exitCode).toBe(0);
+      return ["with", "without"].map((side) =>
+        readFileSync(join(out, ID, side, "changes.diff"), "utf8"),
+      );
+    },
+  );
+  const [[first] = []] = kept;
+  expect(first).toContain("+++ b/made.txt");
+  expect(first?.split("diff --git")).toHaveLength(2);
+  for (const change of kept.flat()) expect(change).toBe(first ?? "");
 });
 
 test("E6: nothing to work on is an input error", () => {

@@ -4,7 +4,7 @@ Read this when building a modal, a menu or a tooltip without a component
 library, an FAQ or disclosure, a select, a form control, or anything that
 must sit next to its trigger. The accordion template is
 `templates/css/accordion/`. Behaviour was run in Chromium 161 and Firefox
-162 on 2026-12-21; attribute values are from MDN; support is from
+162 on 2026-12-21, menu width and tooltips on 2026-12-26; attribute values are from MDN; support is from
 web-features 3.51.0. In a project with Base UI, its parts are the default
 for menus, selects and dialogs (topic `shadcn-base-ui`); this file covers
 the native elements and how to style them.
@@ -107,7 +107,9 @@ A popover opened by `popovertarget` is anchored to its button without an
     margin-block-start: var(--space-2xs);
     position-area: block-end span-inline-end;
     position-try-fallbacks: flip-block;
+    min-inline-size: anchor-size(inline); /* at least as wide as the button */
   }
+  .tooltip[popover] { margin: 0; margin-block: var(--space-3xs); position-area: block-start; position-try-fallbacks: flip-block; }
 }
 ```
 
@@ -126,6 +128,19 @@ A popover opened by `popovertarget` is anchored to its button without an
 4. **A popover opened from a script has no implicit anchor**: pass it,
    `menu.showPopover({ source: button })` (it then opened under the button
    in both engines), or use an explicit anchor.
+5. **As wide as its trigger**: `min-inline-size: anchor-size(inline)`. A button of
+   220 px gave a menu of 220 px, and a longer option still widened it. With
+   `inline-size` it never widens, and an option that cannot wrap ran out of it.
+6. **A list longer than the room**: `max-block-size: 100%; overflow: auto` ends the
+   menu at the edge of the window. It then never flips, and under a low button
+   70 px were left; `position-try-order: most-block-size` took the side with more room,
+   for a short menu too, which then opens upwards although it fits below.
+7. **A tooltip stays on screen by itself**: `position-area: block-start` centred it over
+   the trigger and pushed it inwards at the edge. Centred with `translate: -50%` it
+   ran 75 px out of the window.
+8. **`anchor()` in an inset needs `position-anchor: auto`** for the implicit anchor.
+   Without it the popover sat in the corner; `position-area` does not need it.
+9. A marker that travels to the active tab: [motion-design.md](motion-design.md).
 
 ## Disclosure and accordion: details
 

@@ -94,7 +94,7 @@ function SubjectsPage() {
       </p>
       {rows.length === 0 ? (
         <p>
-          <output>No subjects match this search.</output>
+          <output>{q === "" ? "No subjects yet." : "No subjects match this search."}</output>
         </p>
       ) : (
         <ul>

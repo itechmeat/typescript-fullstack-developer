@@ -4,8 +4,9 @@
  * against the rules of the topic `css`: layers declared and used by name,
  * colours and durations from tokens, focus kept visible, motion that
  * respects reduced motion, logical properties, no breakpoint ladder, no
- * !important, no fixed heights, no unknown properties, no CSS-in-JS
- * runtime and no styles written by scripts.
+ * !important, no fixed heights, no width that ignores the scroll bar, a
+ * body that stays no scroll container, font families from tokens, no
+ * unknown properties, no CSS-in-JS runtime and no styles written by scripts.
  *
  *   bun css-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none]
  *                    [--rules <file>] [--json]
@@ -31,8 +32,9 @@
  * :root, html, body or a theme class or attribute alone, or in `@theme`.
  *
  * Project rules (reduced motion, color-scheme, layer order, registered
- * properties) look at all scanned files together: scan the whole style
- * folder, not one file, or they report what another file provides.
+ * properties, the overflow of html and body) look at all scanned files
+ * together: scan the whole style folder, not one file, or they report what
+ * another file provides.
  *
  * A finding is accepted on purpose with a comment on its line or, alone, on
  * the line above: `css-audit-ignore <rule-id>: <reason>`. A marker without a
@@ -49,6 +51,33 @@
  * animations. A custom property belongs to the family its name names
  * (`--card-padding` is space). A token or a property of no family gets no
  * suggestion. Colour tokens are the rule `raw-colour`.
+ *
+ * The width of the viewport (rule `full-viewport-width`): 100vw, also as dvw,
+ * svw, lvw or vi, as a width or a smallest width, alone or as a part of
+ * max(). Not reported: a value that a min(), a clamp(), a subtraction or a
+ * largest width of the same selector caps, unless that is the viewport or more;
+ * a fixed box, a dialog, a popover and a backdrop, also a class or an id that
+ * ends in such a name, which widen no page; ::before, ::after and keyframes; a
+ * project whose html or body cuts sideways overflow. A cap or a fixed position
+ * inside a query says nothing about a width outside all queries. Two different
+ * queries are not compared: with the width in one and the cap in another,
+ * nothing is reported. Not seen: margins of calc(50% - 50vw), a grid column or
+ * a flex basis of 100vw, and a parent that cuts the element off (accept the
+ * finding there).
+ *
+ * The overflow of the page (rule `body-scroll-container`): overflow hidden
+ * sideways on body is reported only when html has an overflow of its own in
+ * the same media query or outside all. Alone, the value goes to the viewport
+ * and body stays no scroll container. Not reported: a page that does not
+ * scroll (overflow hidden or clip on html), and a body with a height, which scrolls
+ * itself.
+ *
+ * Font families (rule `literal-font-family`): a named family in font-family
+ * or font outside the token file, in any rule but @font-face; a list of only
+ * generic families where the selector is not of elements alone and the rule is
+ * in no reset (a layer or a file named reset, base, normalize or preflight).
+ * Not reported: the fallbacks inside var(), generic families after a var(), a
+ * system font, a font of size 0 and the families of icon fonts.
  *
  * The audit reads the text; it does not render. It cannot see a rule that
  * a later layer or a more specific selector overrides. Read each finding.
@@ -93,7 +122,8 @@ const USAGE = `Usage: bun css-audit.ts [paths...] [--root <dir>] [--fail-on erro
 
 Checks stylesheets and the styles in scripts against the rules of the topic
 css: layers, tokens, focus, reduced motion, logical properties, breakpoint
-ladders, !important, fixed heights, unknown properties, CSS-in-JS.
+ladders, !important, fixed heights, 100vw, the overflow of the page, font
+families, unknown properties, CSS-in-JS.
 
 Examples:
   bun css-audit.ts                     audit src/ of the current project
@@ -226,10 +256,13 @@ const RULE_IDS: readonly string[] = [
   "breakpoint-ladder",
   "fixed-height",
   "vh-unit",
+  "full-viewport-width",
+  "body-scroll-container",
   "z-index-war",
   "raw-colour",
   "raw-value-has-token",
   "literal-duration",
+  "literal-font-family",
   "scroll-timeline-without-query",
   "reduced-motion-missing",
   "light-dark-without-scheme",
@@ -473,6 +506,7 @@ function main(argv: readonly string[]): number {
   for (const file of cssFiles)
     checkSheet(file, parameters, known, tokenValues, isTokenContext, stopped, add);
   checkProject(cssFiles, parameters, add);
+  checkPage(cssFiles, add);
   // A marker that silenced nothing is a stale exception. It is not itself silenceable.
   for (const [file, markers] of ignores) {
     for (const marker of markers) {
@@ -554,7 +588,9 @@ function readIgnores(
   for (const { line: start, endLine, text } of comments) {
     const before = (lines[start - 1] ?? "").split(/\/[*/]/)[0] ?? "";
     const after = /\*\/(.*)$/.exec(lines[endLine - 1] ?? "")?.[1] ?? "";
-    const last = /^[\s{}]*$/.test(before + after) ? endLine + 1 : endLine;
+    // The pair around a comment in JSX is no code; a closing brace of a rule is.
+    const last = /^\s*(?:\{\s*\}\s*)?$/.test(before + after) ? endLine + 1 : endLine;
+    if (/^[\s/*]*css-audit-ignore[\s*/]*$/.test(text)) missing(start);
     for (const match of text.matchAll(
       /css-audit-ignore\b[ \t]*([\w-]*)\s*(?::((?:(?!css-audit-ignore)[\s\S])*))?/g,
     )) {
@@ -884,6 +920,8 @@ function checkSheet(
     }
     if (!token && (p.colourProperties.includes(d.property) || isCustom) && hasRawColour(value, p))
       add("raw-colour", shown, d, d.value);
+    if (!token && namesFont(file, d, rule))
+      add("literal-font-family", shown, d, d.rawValue.replace(/\s+/g, " "));
     const family = token ? undefined : propertyFamily(name);
     if (family !== undefined) {
       const values = tokenValues.get(family);
@@ -916,6 +954,45 @@ function reachesFullHeight(value: string): boolean {
     return false;
   return [...value.matchAll(/(?<![\w.-])[+-]?((?:\d*\.)?\d+)vh\b/g)].some(
     ([, number]) => Number(number) >= 90,
+  );
+}
+
+const GENERIC_FAMILY =
+  /^((ui-)?(serif|sans-serif|monospace)|ui-rounded|system-ui|cursive|fantasy|math|emoji|fangsong|generic\([^)]*\))$/;
+const ICON_FONT = /ico(n|moon)|awesome|glyph|material symbols/i;
+/** The words of the `font` shorthand before the size, and the size keywords. */
+const BEFORE_SIZE =
+  /^(italic|oblique|normal|small-caps|bold(er)?|lighter|[1-9]\d{0,3}|((extra|ultra|semi)-)?(condensed|expanded)|[\d.-]+(deg|turn|g?rad))$/;
+
+/** The families of a font-family or font value; a system font (`font: menu`) and a hidden text (`font: 0/0 a`) have none. */
+function fontFamilies(property: string, value: string): string[] {
+  const list = splitTop(value, /,/).map((item) => item.trim());
+  if (property === "font") {
+    const parts = splitTop((list[0] ?? "").replace(/\s*\/\s*/g, "/"), /\s/).filter(Boolean);
+    const size = parts.findIndex((word) => !BEFORE_SIZE.test(word));
+    if (/^0[a-z]*(\/|$)/.test(parts[size] ?? "")) return [];
+    // A size after a var() that holds the weight is no part of the family.
+    list[0] = parts
+      .slice(size + 1)
+      .filter((word) => !/^[\d.]/.test(word))
+      .join(" ");
+  }
+  return list.filter((family) => family !== "");
+}
+
+/** True for a font family that is written out where a token should be read. */
+function namesFont(file: CssFile, d: Declaration, rule: string): boolean {
+  if (d.property !== "font-family" && d.property !== "font") return false;
+  const all = fontFamilies(d.property, d.value.toLowerCase());
+  const written = all.filter((family) => !family.startsWith("var("));
+  if (written.length === 0 || written.some((family) => WIDE_KEYWORD.test(family))) return false;
+  if (written.some((family) => !GENERIC_FAMILY.test(family))) return !ICON_FONT.test(d.rawValue);
+  // A generic family after a token is its fallback.
+  if (written.length < all.length) return false;
+  return !(
+    /reset|base|normalize|preflight/i.test(basename(file.shown)) ||
+    inside(d.context, "layer", /reset|base|normalize|preflight/i) ||
+    !/[.#[&]/.test(rule)
   );
 }
 
@@ -953,6 +1030,153 @@ function hasRawColour(value: string, p: Parameters): boolean {
         !p.allowedColourWords.includes(word) &&
         !p.systemColours.includes(word),
     );
+}
+
+const FULL_WIDTH = /^(calc\(\s*)?100[dsl]?v[wi]\s*\)?$/;
+const FULL_OR_WIDER = /^(calc\(\s*)?[1-9]\d{2,}(\.\d+)?[dsl]?v[wi]\s*\)?$/;
+/** True for the width of the viewport, or a max() that is never below it. */
+function isFullWidth(value: string, width = FULL_WIDTH): boolean {
+  if (width.test(value)) return true;
+  if (!/^max\(.*\)$/s.test(value) || group(value, 3).length !== value.length - 5) return false;
+  return splitTop(group(value, 3), /,/).some((part) => width.test(part.trim()));
+}
+/** False for a largest width that leaves 100vw as it is. */
+const isCap = (value: string): boolean =>
+  !/^(none|initial|unset|revert)$/.test(value) && !isFullWidth(value, FULL_OR_WIDER);
+
+/**
+ * Boxes that widen no page: what the browser lays out against the viewport,
+ * read from the element or from a name such as `.share-dialog`, and the
+ * drawing of a pseudo-element, which its owner cuts off.
+ */
+const NO_PAGE_WIDTH =
+  /::?(backdrop|before|after)\b|(^|[\s>+~])dialog(?![\w-])|:modal\b|\[popover|:popover-open|[.#][\w-]*(dialog|modal|popover|backdrop|overlay)(?![\w-])/;
+
+/** Each selector a declaration styles, with the rules around it, as one text. */
+function selectorsOf(d: Declaration): string[] {
+  const rules = d.context
+    .filter((block) => block.kind === "rule")
+    .map((block) => block.prelude.toLowerCase().replace(/\s+/g, " "));
+  const last = splitTop(rules.pop() ?? "", /,/);
+  return last.map((selector) => [...rules, selector.trim()].join(" { "));
+}
+
+/** The queries around a declaration, or "". A layer and @supports are none: they are taken to hold. */
+const queryOf = (d: Declaration): string =>
+  d.context
+    .filter((block) => block.kind === "at" && !/^(layer|supports)$/.test(block.atName))
+    .map((block) => block.prelude.toLowerCase().replace(/\s+/g, " "))
+    .join(" ");
+
+interface PageBox {
+  readonly root: "html" | "body";
+  /** The media and container queries around the declaration, or "". */
+  readonly query: string;
+  readonly file: CssFile;
+  readonly d: Declaration;
+}
+
+/** The declarations of html and body themselves, not of a state of them such as `html:has(...)`. */
+function pageBoxes(files: readonly CssFile[]): PageBox[] {
+  return files.flatMap((file) =>
+    file.sheet.declarations.flatMap((d) => {
+      const query = queryOf(d);
+      const names = selectorsOf(d).flatMap((selector) =>
+        selector
+          .replace(/^:(?:where|is)\(([^()]*)\)$/, "$1")
+          .split(",")
+          .map((name) => name.trim()),
+      );
+      const roots = new Set(
+        names.flatMap((name) =>
+          name === "body"
+            ? ["body" as const]
+            : name === "html" || name === ":root"
+              ? ["html" as const]
+              : [],
+        ),
+      );
+      return [...roots].map((root) => ({ root, query, file, d }));
+    }),
+  );
+}
+
+/** The two overflow values the last declarations of a box give it, and the one that sets the first. */
+function overflowOf(boxes: readonly PageBox[]): { x: string; y: string; from?: PageBox } {
+  const result: { x: string; y: string; from?: PageBox } = { x: "visible", y: "visible" };
+  for (const box of boxes) {
+    // A var() is not known here, and a wide keyword sets nothing: both count as no overflow.
+    const [first = "visible", second = first] = words(box.d.value.toLowerCase()).map((word) =>
+      /^(hidden|clip|auto|scroll)$/.test(word) ? word : "visible",
+    );
+    if (/^overflow(-x|-inline)?$/.test(box.d.property)) {
+      result.x = first;
+      result.from = box;
+    }
+    if (/^overflow(-y|-block)?$/.test(box.d.property)) result.y = second;
+  }
+  return result;
+}
+
+/** The rules about the width of the page and what scrolls it: they need html and body of every file. */
+function checkPage(files: readonly CssFile[], add: Add): void {
+  const boxes = pageBoxes(files);
+  const of = (root: PageBox["root"], query: string): PageBox[] =>
+    boxes.filter((box) => box.root === root && (box.query === "" || box.query === query));
+
+  const reported = new Set<Declaration>();
+  for (const query of new Set(["", ...boxes.map((box) => box.query)])) {
+    const page = overflowOf(of("html", query));
+    const body = overflowOf(of("body", query));
+    const { from } = body;
+    // The value of body goes to the viewport only while html has none.
+    const ownOverflow = page.x !== "visible" || page.y !== "visible";
+    const scrollsItself = of("body", query).some(
+      ({ d }) =>
+        /^(max-)?(height|block-size)$/.test(d.property) && !/^(auto|none)$/.test(d.value.trim()),
+    );
+    if (body.x !== "hidden" || !ownOverflow || /^(hidden|clip)$/.test(page.y) || scrollsItself)
+      continue;
+    if (from === undefined || reported.has(from.d)) continue;
+    reported.add(from.d);
+    add("body-scroll-container", from.file.shown, from.d, `${from.d.property}: ${from.d.value}`);
+  }
+
+  const cut = (root: PageBox["root"]): boolean =>
+    /^(hidden|clip)$/.test(overflowOf(of(root, "")).x);
+  if (cut("html") || cut("body")) return;
+  for (const { shown, sheet } of files) {
+    // The selectors with one of these anywhere, and those that have it outside all queries.
+    const fixed = { some: new Set<string>(), always: new Set<string>() };
+    const capped = { some: new Set<string>(), always: new Set<string>() };
+    for (const d of sheet.declarations) {
+      const value = d.value.toLowerCase();
+      const isFixed = d.property === "position" && value === "fixed";
+      if (!isFixed && !(/^max-(width|inline-size)$/.test(d.property) && isCap(value))) continue;
+      const { some, always } = isFixed ? fixed : capped;
+      for (const selector of selectorsOf(d)) {
+        some.add(selector);
+        if (queryOf(d) === "") always.add(selector);
+      }
+    }
+    sheet.declarations.forEach((d, index) => {
+      const match = /^(min-)?(width|inline-size)$/.exec(d.property);
+      if (match === null || !isFullWidth(d.value.toLowerCase())) return;
+      if (d.context.some((block) => block.atName.endsWith("keyframes"))) return;
+      const owner = d.context.at(-1);
+      const later = sheet.declarations
+        .slice(index + 1)
+        .some((other) => other.property === d.property && other.context.at(-1) === owner);
+      const reach = queryOf(d) === "" ? "always" : "some";
+      const harmless = selectorsOf(d).every(
+        (selector) =>
+          fixed[reach].has(selector) ||
+          NO_PAGE_WIDTH.test(selector) ||
+          (match[1] === undefined && capped[reach].has(selector)),
+      );
+      if (!later && !harmless) add("full-viewport-width", shown, d, `${d.property}: ${d.value}`);
+    });
+  }
 }
 
 /** The names of an order statement (`@layer a, b;`) without spaces. */

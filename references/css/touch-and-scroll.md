@@ -1,14 +1,16 @@
 # Touch, scrolling and the keyboard on a phone
 
 Read this when a page is used with a finger, when an overlay or a panel
-scrolls, or when fields are filled in on a phone. Size of targets is in
+scrolls, when a table is wider than its place, or when fields are filled in on
+a phone. Size of targets is in
 [accessibility.md](accessibility.md), hover in
-[selectors-and-state.md](selectors-and-state.md). Run in Chromium 161; what
-only a real phone shows is marked "not run".
+[selectors-and-state.md](selectors-and-state.md). Run in Chromium 161, the wide
+table also in Firefox 162; what only a real phone shows is marked "not run".
 
 ## Contents
 
 - Scrolling inside an overlay
+- A wide table whose header stays
 - Touch
 - Gestures of your own
 - Fields on a phone
@@ -26,6 +28,45 @@ only a real phone shows is marked "not run".
    behaviour.
 4. `scrollbar-gutter: stable` keeps the content in place when a scroll bar
    appears.
+
+## A wide table whose header stays
+
+```html
+<div class="slot">
+  <div class="scroller" role="region" aria-labelledby="prices" tabindex="0">
+    <table class="table"><caption id="prices">Prices</caption>...</table>
+  </div>
+</div>
+```
+
+```css
+.slot { container: table / inline-size; }
+.table { min-inline-size: 48rem; } /* SUBJECT: the width its columns need */
+.table thead th { position: sticky; inset-block-start: var(--header-height, 0px); background: var(--background); }
+
+@container table (inline-size < 48rem) {
+  .scroller { overflow-x: auto; overflow-y: clip; }
+}
+```
+
+1. **`overflow-x: auto` alone loses the header.** It makes the wrapper a scroll
+   container in both directions; the header sticks to the wrapper and left the
+   window with it, also when the table was narrow enough (run in both engines).
+2. **`overflow-y: clip` beside it keeps the header on the page in Chromium 161
+   only.** Firefox 162 turns `clip` into `hidden` next to `auto`, and the header
+   scrolls away. Safari was not run. `@supports` does not tell them apart, and
+   `overflow: clip` counts as widely available: only a measurement shows it.
+3. **So the wrapper scrolls only where the table does not fit.** In a wide slot the
+   header stayed in both engines. In a narrow one Firefox loses the header and
+   nothing else: the table scrolls and can be read.
+4. **When the header must stay in every browser**, the wrapper scrolls in both
+   directions: `overflow: auto; max-block-size: 80svh`, and the header gets
+   `inset-block-start: 0`. It held in both engines. The price is a scroll box
+   inside the page, so only for a table that is the main thing on it.
+5. **A first column that stays**: `position: sticky; inset-inline-start: 0` and a
+   background on its cells, and `z-index: 1` on the corner cell.
+6. The name and `tabindex="0"` let people scroll it with the arrow keys
+   ([accessibility.md](accessibility.md), "Zoom, reflow and text spacing").
 
 ## Touch
 

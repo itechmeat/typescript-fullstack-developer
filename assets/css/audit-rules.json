@@ -99,6 +99,22 @@
       "reference": "references/css/layout.md"
     },
     {
+      "id": "full-viewport-width",
+      "files": "css",
+      "severity": "warning",
+      "message": "100vw counts the classic scroll bar: on a page that scrolls down the element is wider than its room, and the page scrolls sideways too",
+      "fix": "Use inline-size: 100% or no width at all; let a wide section break out through the content grid; where 100vw has to stay, cut the overflow with overflow-x: clip on html and body",
+      "reference": "references/css/layout.md"
+    },
+    {
+      "id": "body-scroll-container",
+      "files": "css",
+      "severity": "warning",
+      "message": "overflow hidden on body while html has an overflow of its own: body becomes a scroll container that never scrolls, and position: sticky in it scrolls away",
+      "fix": "Use overflow-x: clip on body, or set the overflow on html or on body alone",
+      "reference": "references/css/layout.md"
+    },
+    {
       "id": "z-index-war",
       "files": "css",
       "severity": "warning",
@@ -129,6 +145,14 @@
       "message": "A literal duration does not drop to zero for reduced motion",
       "fix": "Use a duration token; the token file sets it to 0s under prefers-reduced-motion: reduce",
       "reference": "references/css/motion.md"
+    },
+    {
+      "id": "literal-font-family",
+      "files": "css",
+      "severity": "warning",
+      "message": "A font family outside the token file",
+      "fix": "Put the family with its fallbacks into a token (--font-sans, --font-mono) and read it with var(); inherit it where the page font is meant",
+      "reference": "references/css/tokens.md"
     },
     {
       "id": "scroll-timeline-without-query",

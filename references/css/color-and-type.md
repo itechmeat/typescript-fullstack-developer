@@ -89,7 +89,12 @@ WCAG 2.2, level AA, checked against the Understanding pages on 2026-12-21:
 1. **Ratios are not rounded**: 4.499:1 fails 4.5:1.
 2. **Check every pair a person reads, in every theme**: text on surface,
    muted text on muted surface, the input border on the background, the
-   ring on every surface it touches.
+   ring on every surface it touches. Run
+   `bun <skill>/scripts/css/contrast-check.ts <token files>` after every change of a
+   colour token: it checks the usual pairs in every theme. Name the pairs that your
+   components add with `--pair`, a derived colour such as
+   `color-mix(in oklch, var(--primary), black 12%)` too. It does not see which colours
+   meet on the page: axe on the rendered page does.
 3. **Disabled controls are exempt** but must still look disabled.
 4. **`contrast-color(<colour>)`** returns white or black: white for dark
    navy and black for pale yellow in both engines. It is Baseline newly

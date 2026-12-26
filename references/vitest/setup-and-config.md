@@ -146,10 +146,10 @@ tests in a browser, or one project per package of a monorepo.
 | Code written for an edge runtime | `edge-runtime` |
 
 `jsdom` and `happy-dom` emulate a DOM in Node. They have no layout, a
-partial CSS cascade and no real events; a component that passes there can still
-be broken in a browser. Use one only for a small amount of DOM-touching
-code in a package that has no browser project, and only when the test
-asserts no layout or style. One file can opt in with a
+partial CSS cascade and no real events: a component that passes there can still be broken
+in a browser. When the developers chose one, use it, and say what such a test cannot show.
+Where nobody chose, take one only for a little DOM-touching code in a package without a
+browser project, in tests that assert no layout or style. One file can opt in with a
 `// @vitest-environment happy-dom` comment at its top.
 
 ## Setup files and global setup

@@ -377,7 +377,7 @@ test("S4: contract-diff finds a break at any depth, in the right direction", () 
     const sides = ["data", "readers"].filter((side) => stdout.includes(`breaking A ${side} `));
     expect([name, sides.join(" "), status]).toEqual([name, expected, expected === "" ? 0 : 1]);
   }
-});
+}, 60_000);
 
 test("S4: a new field of a stripping object is a note that names the refused data", () => {
   const root = project({

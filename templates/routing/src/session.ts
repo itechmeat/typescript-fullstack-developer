@@ -17,7 +17,7 @@
  *
  * SUBJECT: the endpoints and the fields of the user.
  * Reading: references/routing/guards-and-context.md
- * Checked against @tanstack/react-query 5.108.9 and Zod 4.6.7.
+ * Checked against @tanstack/react-query 5.108.10 and Zod 4.6.7.
  */
 
 import { type QueryClient, queryOptions } from "@tanstack/react-query";

@@ -26,6 +26,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--cluster-gap, var(--space-xs));
+    overflow-wrap: break-word;
+
+    /* An item with one long word wraps inside instead of running out. */
+    & > * {
+      min-inline-size: 0;
+    }
   }
 
   /* Equal tiles: as many columns as fit at --auto-grid-min each, never a
@@ -48,6 +54,8 @@
     & > :first-child {
       flex-basis: var(--sidebar-width, 16rem);
       flex-grow: 1;
+      /* Without it a long word keeps the sidebar wider than the row. */
+      min-inline-size: 0;
     }
 
     & > :last-child {

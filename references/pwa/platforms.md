@@ -131,7 +131,7 @@ their own storage rules. Design for WebKit.
    "suddenly" stops working.
 6. On a Hono server: `secureHeaders({ permissionsPolicy: { camera: [],
    microphone: [], geolocation: ["self"] } })` sends exactly the header
-   above (run with Hono 5.0.5). The topic `hono` covers the middleware.
+   above (run with Hono 5.0.6). The topic `hono` covers the middleware.
 
 ## A design checklist
 

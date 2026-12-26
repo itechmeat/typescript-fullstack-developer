@@ -408,6 +408,78 @@ test("B1 builtin-scan names the package.json that declares an import", () => {
   expect(out).toContain("ws ((not declared) import)");
 });
 
+const REPLACED = { dependencies: { ioredis: "5" } };
+const PNPM: Files = {
+  "package.json": json(REPLACED),
+  "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+};
+const listed = (more: object): Files => ({ "package.json": json({ ...REPLACED, ...more }) });
+test.each<[string, Files, string]>([
+  ["the lockfile of pnpm", PNPM, "pnpm"],
+  ["the lockfile of npm", { ...listed({}), "package-lock.json": "{}" }, "npm"],
+  ["the lockfile of yarn", { ...listed({}), "yarn.lock": "" }, "yarn"],
+  ["packageManager", listed({ packageManager: "pnpm@11.1.0" }), "pnpm"],
+  ["a module whose name starts alike", { ...PNPM, "a.ts": 'import "bundle-name";' }, "pnpm"],
+  // A file that asks for Bun, or names something else, runs without it too.
+  ...[
+    'const run = typeof Bun === "undefined" ? spawn : Bun.spawn(["a"]);',
+    "if (globalThis.Bun) Bun.serve({ port: 1 });",
+    'import { Bun } from "./bakery.ts";\nBun.bake({ a: 1 });',
+    "const f = (Bun: Oven) => Bun.bake({ a: 1 });",
+    "shop.Bun.bake({ a: 1 });",
+    '// Bun.serve({ port: 1 });\nconst a = "Bun.serve({ port: 1 })";',
+    "// #!/usr/bin/env bun",
+  ].map((text): [string, Files, string] => [text, { ...PNPM, "src/a.ts": text }, "pnpm"]),
+  [
+    "the global as the text of a page",
+    { ...PNPM, "src/a.tsx": "const a = <code>Bun.serve(options)</code>;" },
+    "pnpm",
+  ],
+])("B2 builtin-scan gives a project without Bun no advice: %s", (_, files, manager) => {
+  const { code, out, err } = run("builtin-scan.ts", files, []);
+  expect([code, out]).toEqual([2, ""]);
+  expect(err).toContain(`uses Bun; ${manager} installs it`);
+  expect(err).toContain("--migrate");
+  const moving = run("builtin-scan.ts", files, ["--migrate"]);
+  expect([moving.code, moving.err]).toEqual([1, ""]);
+  expect(moving.out).toContain("ioredis (package.json dependencies)");
+});
+
+test.each<[string, Files]>([
+  ["no other manager is named", listed({})],
+  ["Bun installs it", { ...listed({}), "bun.lock": "{}" }],
+  ["the types of Bun", { ...PNPM, ...listed(TYPES) }],
+  ["a script", { ...PNPM, ...listed({ scripts: { dev: "bun src/a.ts" } }) }],
+  ["a workflow", { ...PNPM, ...step("bun test") }],
+  ["an image", { ...PNPM, ...image("") }],
+  ["an import of bun", { ...PNPM, "src/a.ts": 'import { sql } from "bun";' }],
+  ["an import of bun:sqlite", { ...PNPM, "src/a.ts": 'import { Database } from "bun:sqlite";' }],
+  ["the global", { ...PNPM, "server.js": "Bun.serve({ fetch: () => new Response() });" }],
+  ["the global as a list", { ...PNPM, "a.ts": "const [, , name] = [...Bun.argv.slice(1)];" }],
+  ["a first line for bun", { ...PNPM, "bin/a.ts": "#!/usr/bin/env -S bun run\nmain();" }],
+])("B2 builtin-scan judges a project that uses Bun: %s", (_, files) => {
+  const { code, out } = run("builtin-scan.ts", files, []);
+  expect([code, out.includes("ioredis (package.json dependencies)")]).toEqual([1, true]);
+});
+
+test("B2 a package is judged with its workspace", () => {
+  const root = mkdtempSync(join(HOME, "w-"));
+  const write = (name: string, text: string) => {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), text);
+  };
+  write("pnpm-workspace.yaml", "packages: [packages/*]\n");
+  write("pnpm-lock.yaml", "");
+  write("package.json", "{}");
+  write("packages/a/package.json", json(REPLACED));
+  const script = join(SKILL, "scripts/bun/builtin-scan.ts");
+  const code = () =>
+    spawnSync(process.execPath, [script, "--root", join(root, "packages/a")], { cwd: HOME }).status;
+  expect(code()).toBe(2);
+  write("package.json", json(TYPES));
+  expect(code()).toBe(1);
+});
+
 test.each<[string, readonly string[], number]>([
   ["A=1\r\nB=2\r\n", ["A", "B"], 0],
   ["K: v\n1K=v\nN:v", ["1K", "K"], 0],

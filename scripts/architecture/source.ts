@@ -20,6 +20,24 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The rules that `--skip` names; one that is no rule, or all of them, is an input error. */
+export function skippedRules(
+  names: readonly string[],
+  known: readonly string[],
+): ReadonlySet<string> {
+  const unknown = names.find((name) => !known.includes(name));
+  if (unknown !== undefined)
+    throw new InputError(`--skip ${unknown}: no such rule; the rules are ${known.join(", ")}`);
+  if (known.every((name) => names.includes(name)))
+    throw new InputError("--skip leaves every rule out: nothing would be checked");
+  return new Set(names);
+}
+
+/** A rule that was left out is never silent. */
+export function tellSkipped(script: string, skipped: ReadonlySet<string>): void {
+  if (skipped.size > 0) console.error(`${script}: left out by --skip: ${[...skipped].join(", ")}`);
+}
+
 /** Reads JSON, also with comments and trailing commas. */
 export function readJson(path: string): Record<string, unknown> {
   if (!existsSync(path)) throw new InputError(`${path} does not exist`);

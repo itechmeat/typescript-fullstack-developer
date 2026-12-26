@@ -30,8 +30,9 @@ Copy this list into the working notes for a change of the schema.
 - [ ] 5. Breaking for running code? Plan expand and contract (zero-downtime.md)
 - [ ] 6. bun scripts/database/migration-audit.ts and scripts/database/schema-drift.ts
 - [ ] 7. Tests against a fresh database: the law first, seen failing, then the adapter
-- [ ] 8. bun run typecheck, bun run test, bun scripts/database/db-scan.ts
-- [ ] 9. Report the versions, the migrations, the commands and their results
+- [ ] 8. bun run typecheck, bun run test
+- [ ] 9. SQL by hand, money, transactions or queries in a loop? bun scripts/database/db-scan.ts once
+- [ ] 10. Report the versions, the migrations, the commands and their results
 ```
 
 ## Vocabulary

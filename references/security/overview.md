@@ -5,7 +5,7 @@ address from outside, stores files or secrets, shows text of other people as
 HTML, installs a skill, a plugin or an MCP server, or asks for a security
 review. It says which file owns what and which rules always hold.
 
-Checked on 2026-12-24 against Bun 1.5.0, Hono 5.0.5, Zod 4.6.7, React 19.3.1,
+Checked on 2026-12-24 against Bun 1.5.0, Hono 5.0.6, Zod 4.6.7, React 19.3.1,
 DOMPurify 3.5.2, gitleaks 8.30.1 and Chromium 161.
 
 ## Which file to read

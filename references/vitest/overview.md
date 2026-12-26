@@ -73,7 +73,8 @@ the migration guide of that major.
    config. Find the cause with `--repeats` and the trace. See
    [ci-and-flaky.md](ci-and-flaky.md).
 8. **Components are tested in a real browser.** Browser mode with
-   Playwright and Chromium, not jsdom or happy-dom. See
+   Playwright and Chromium is the default. A project whose developers chose
+   jsdom or happy-dom stays with it. See
    [browser-mode.md](browser-mode.md).
 9. **The config and the tests are type checked.** Vitest 5.1 silently
    ignores several removed options (`environmentMatchGlobs`, `minWorkers`,
@@ -128,7 +129,7 @@ usage with `--help`; exit 2 means an input error):
 
 | Script | Does | Exit codes |
 | --- | --- | --- |
-| `scripts/vitest/vitest-audit.ts` | Checks packages, scripts, config, `.gitignore` and imports against this topic and the options Vitest 5.1 no longer honours | 0 no error, 1 errors (or any finding with `--strict`) |
+| `scripts/vitest/vitest-audit.ts` | Checks packages, scripts, config, `.gitignore` and imports against this topic and the options Vitest 5.1 no longer honours; `--skip <rule>` leaves a rule out. jsdom or happy-dom is a finding only beside the browser mode | 0 no error, 1 errors (or any finding with `--strict`) |
 | `scripts/vitest/test-smells.ts` | Finds test code that passes when it should fail or leaks into the next test: `.only`, `done`, nested `vi.mock`, un-awaited assertions, real sleeps, unrestored timers | 0 no error, 1 errors (or any finding with `--strict`) |
 | `scripts/vitest/report-summary.ts` | Reads a JSON report and lists failed, flaky, broken, slow and skipped tests | 0 clean, 1 failed or flaky |
 

@@ -1,10 +1,10 @@
 # Selectors and state without scripts
 
 Read this when a style depends on a state (open, selected, invalid,
-focused, current, empty), on what an element contains, or on a variant;
+focused, current, empty, stuck while scrolling), on what an element contains, or on a variant;
 when a script is about to add a class to show a state; or when selectors
 fight over specificity. Behaviour was run in Chromium 161 and Firefox 162 on
-2026-12-21; support is from web-features 3.51.0.
+2026-12-21, the sticky header on 2026-12-26; support is from web-features 3.51.0.
 
 ## Contents
 
@@ -15,7 +15,8 @@ fight over specificity. Behaviour was run in Chromium 161 and Firefox 162 on
 - Focus: :focus-visible and :focus-within
 - Forms: :user-valid and :user-invalid
 - Hover only where hover exists
-- Style queries and scroll-state queries
+- Style queries
+- A sticky header that changes
 - Native state selectors
 
 ## State lives in the markup
@@ -135,7 +136,7 @@ html:has(dialog:modal) { overflow: hidden; }
 3. **Hover is never the only way to reach something.** A menu that opens on
    hover also opens on click and on focus.
 
-## Style queries and scroll-state queries
+## Style queries
 
 ```css
 .toolbar { --density: compact; }
@@ -151,10 +152,34 @@ html:has(dialog:modal) { overflow: hidden; }
    the widely available floor a browser without them drops the whole
    block, so keep the default look outside the query and the variation
    inside it.
-3. **Scroll-state queries** (`container-type: scroll-state` with
-   `@container scroll-state(stuck: top)`) style a sticky header once it
-   sticks. On 2026-12-21 they were in Chromium only (Chrome 144 and later):
-   use them only as an enhancement, with the base look working on its own.
+
+## A sticky header that changes
+
+A header at the top of the page gets its line once the page has scrolled:
+
+```css
+@keyframes lift {
+  from { border-color: transparent; box-shadow: none; }
+}
+.header {
+  position: sticky; inset-block-start: 0; background: var(--background);
+  border-block-end: 1px solid var(--border); box-shadow: var(--shadow-sm);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .header { animation: lift linear both; animation-timeline: scroll(); animation-range: 0 3rem; }
+  }
+}
+```
+
+1. **The base look is the one over content**: an opaque bar with its line. It shows
+   without support, with reduced motion and on a page too short to scroll. At
+   the top the line was gone, after scrolling it was there (run in both engines).
+2. **A heading that sticks further down** needs a scroll-state query, which knows when
+   it sticks: `container-type: scroll-state` on the sticky element, and
+   `@container scroll-state(stuck: top) { .heading > .bar { box-shadow: var(--shadow-sm); } }`.
+   It styles what is inside the element, not the element. On 2026-12-26 only in
+   Chromium (Chrome 144 and later): elsewhere the base look stays.
 
 ## Native state selectors
 

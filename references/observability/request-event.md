@@ -2,7 +2,7 @@
 
 Read this when adding the request event to an app, when a handler wants to
 log something, or when a line has the wrong route, id or outcome. Checked on
-Hono 5.0.5 and Bun 1.5.0.
+Hono 5.0.6 and Bun 1.5.0.
 
 ## Contents
 

@@ -39,10 +39,17 @@
  *   hook                 Lefthook rewrites files: stage_fixed (once, with its commands), a formatter in write mode, a linter with --fix
  *   nested-config        a nested Oxlint configuration that does not extend the root one
  *
+ * A tool in use is no leftover. A project with ESLint, Prettier or Biome and no trace of
+ * Oxlint or Oxfmt (a dependency, a configuration file, a script or a Lefthook file, also in
+ * .config, here, in a workspace package or in a folder above up to the repository, or a
+ * configuration file in any folder below) has chosen them:
+ * exit 2 and one sentence. A project without any of these tools gets config-missing.
+ *
  * Exit codes:
  *   0  no finding
  *   1  findings (each is listed as check: file: detail)
- *   2  input error (no package.json, unreadable configuration or hook file, bad argument)
+ *   2  input error (no package.json, unreadable configuration or hook file, bad argument),
+ *      or a project that uses another linter or formatter and neither Oxlint nor Oxfmt
  *
  * What it met and could not read (an Oxfmt configuration in TypeScript, a
  * hook of another tool, a gate step that runs an unknown program) is named
@@ -69,6 +76,8 @@ const ODD_CONFIG_NAMES = [
 const LEFTOVER_FILE =
   /^(?:\.eslintrc(?:\..+)?|\.eslintignore|eslint\.config\.\w+|\.prettierrc(?:\..+)?|\.prettierignore|prettier\.config\.\w+|\.?biome\.jsonc?)$/;
 const LEFTOVER_KEYS = ["eslintConfig", "eslintIgnore", "prettier"];
+/** The tool that a file, a key, a package or a command of it belongs to. */
+const TOOL_NAMES = ["ESLint", "Prettier", "Biome"];
 const LEFTOVER_PACKAGES = ["eslint", "prettier", "@biomejs/biome"];
 const LEFTOVER_TOOLS = new Set(["eslint", "prettier", "biome"]);
 /** Every file Lefthook 2.3.3 reads as its main configuration. */
@@ -160,7 +169,8 @@ lint-format topic and lists every finding.
   --json        print the findings as JSON
   --help        print this text
 
-Exit codes: 0 no finding, 1 findings listed, 2 input error.`;
+Exit codes: 0 no finding, 1 findings listed, 2 input error, or a project that uses
+ESLint, Prettier or Biome and neither Oxlint nor Oxfmt.`;
 
 class InputError extends Error {}
 
@@ -463,13 +473,14 @@ function auditOxlint(root: string, name: string): boolean {
   return options["typeAware"] === true;
 }
 
-function findNested(root: string, dir: string, out: string[]): void {
+/** The configuration files with one of these names in the folders below the root. */
+function findNested(root: string, dir: string, out: string[], names = OXLINT_FILES): void {
   for (const name of readdirSync(dir).toSorted()) {
     if (SKIPPED_FOLDERS.has(name)) continue;
     const path = join(dir, name);
     const stat = statSync(path, { throwIfNoEntry: false });
-    if (stat?.isDirectory() === true) findNested(root, path, out);
-    else if (dir !== root && OXLINT_FILES.includes(name)) out.push(path);
+    if (stat?.isDirectory() === true) findNested(root, path, out, names);
+    else if (dir !== root && names.includes(name)) out.push(path);
   }
 }
 
@@ -823,32 +834,80 @@ function packageFolders(root: string, pkg: Record<string, unknown>): string[] {
   return ["", ...[...found].toSorted()];
 }
 
-/** What is left of ESLint, Prettier and Biome in one package. */
-function auditLeftovers(root: string, folder: string): void {
-  for (const name of readdirSync(join(root, folder)).toSorted()) {
-    if (LEFTOVER_FILE.test(name))
-      report("leftover", join(folder, name), "a configuration of a replaced tool");
-  }
-  const file = join(folder, "package.json");
+/** The commands of a script, also those in quotes, as in concurrently "eslint .". */
+function toolsOf(body: string): string[] {
+  const quoted = [...body.matchAll(/["']([^"']+ [^"']*)["']/g)].map((match) => match[1] ?? "");
+  return [body, ...quoted].flatMap((text) => split(text).map(({ words }) => toolOf(words)));
+}
+
+function readPackage(root: string, file: string): Record<string, unknown> {
   const pkg = readJsonc(join(root, file));
   if (!isObject(pkg)) throw new InputError(`${file} is not a JSON object`);
+  return pkg;
+}
+
+const scriptsOf = (pkg: Record<string, unknown>): [name: string, body: string][] =>
+  Object.entries(isObject(pkg["scripts"]) ? pkg["scripts"] : {}).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string",
+  );
+
+/** What there is of ESLint, Prettier and Biome in one package. */
+function leftoversIn(root: string, folder: string): Finding[] {
+  const found: Finding[] = [];
+  const add = (place: string, detail: string) =>
+    found.push({ check: "leftover", file: place, detail });
+  for (const name of readdirSync(join(root, folder)).toSorted()) {
+    if (LEFTOVER_FILE.test(name)) add(join(folder, name), "a configuration of a replaced tool");
+  }
+  const file = join(folder, "package.json");
+  const pkg = readPackage(root, file);
   const deps = dependencies(pkg);
   for (const name of LEFTOVER_PACKAGES)
-    if (deps[name] !== undefined) report("leftover", file, `${name} is still a dependency`);
+    if (deps[name] !== undefined) add(file, `${name} is still a dependency`);
   for (const key of LEFTOVER_KEYS)
-    if (pkg[key] !== undefined)
-      report("leftover", file, `the key "${key}" configures a replaced tool`);
-  for (const [name, body] of Object.entries(isObject(pkg["scripts"]) ? pkg["scripts"] : {})) {
-    if (typeof body !== "string") continue;
-    // A word with a space is a command in quotes, as in concurrently "eslint .".
-    const texts = [
-      body,
-      ...[...body.matchAll(/["']([^"']+ [^"']*)["']/g)].map((match) => match[1]),
-    ];
-    const tools = texts.flatMap((text) => split(text ?? "").map(({ words }) => toolOf(words)));
-    const old = tools.find((tool) => LEFTOVER_TOOLS.has(tool));
-    if (old !== undefined) report("leftover", file, `script "${name}" still runs ${old}`);
+    if (pkg[key] !== undefined) add(file, `the key "${key}" configures a replaced tool`);
+  for (const [name, body] of scriptsOf(pkg)) {
+    const old = toolsOf(body).find((tool) => LEFTOVER_TOOLS.has(tool));
+    if (old !== undefined) add(file, `script "${name}" still runs ${old}`);
   }
+  return found;
+}
+
+/** Whether a folder shows Oxlint or Oxfmt: a configuration file, a hook, a dependency or a script. */
+function showsOxc(folder: string): boolean {
+  const names = readdirSync(folder);
+  if (names.some((name) => /^\.?(?:oxlint|oxfmt)(?:rc)?(?:\.|$)/.test(name))) return true;
+  const hooks = names.filter((name) => HOOK_FILE.test(name));
+  const isRun = (name: string) =>
+    /^[^#]*\box(?:lint|fmt)\b/m.test(readFileSync(join(folder, name), "utf8"));
+  if (hooks.some((name) => isRun(name))) return true;
+  if (!names.includes("package.json")) return false;
+  const pkg = readPackage(folder, "package.json");
+  const deps = dependencies(pkg);
+  return (
+    ["oxlint", "oxfmt", "oxlint-tsgolint"].some((name) => deps[name] !== undefined) ||
+    scriptsOf(pkg).some(([, body]) => toolsOf(body).some((tool) => /^(?:oxlint|oxfmt)$/.test(tool)))
+  );
+}
+
+/** Refuses a project whose own linter or formatter is another one: nothing there was replaced. */
+function refuseOtherTools(
+  root: string,
+  folders: readonly string[],
+  leftovers: readonly Finding[],
+): void {
+  if (leftovers.length === 0) return;
+  const places = [...folders.map((folder) => join(root, folder)), ...upToRepository(root)];
+  const hooks = places.map((folder) => join(folder, ".config")).filter((path) => existsSync(path));
+  if ([...places, ...hooks].some((folder) => showsOxc(folder))) return;
+  const nested: string[] = [];
+  findNested(root, root, nested, [...OXLINT_FILES, ...OXFMT_FILES]);
+  if (nested.length > 0) return;
+  const text = leftovers.map(({ file, detail }) => `${basename(file)} ${detail}`).join("\n");
+  const tools = TOOL_NAMES.filter((name) => new RegExp(name, "i").test(text));
+  throw new InputError(
+    `this project uses ${tools.join(" and ")} and neither Oxlint nor Oxfmt: the audit judges a setup with these two; to move to them, start with references/lint-format/migration.md`,
+  );
 }
 
 function readHook(path: string): unknown {
@@ -973,11 +1032,14 @@ function main(): number {
   const pkg = readJsonc(pkgPath);
   if (!isObject(pkg)) throw new InputError("package.json is not a JSON object");
 
+  const packages = packageFolders(root, pkg);
+  const leftovers = packages.flatMap((folder) => leftoversIn(root, folder));
+  refuseOtherTools(root, packages, leftovers);
   const { oxlintFile } = auditFiles(root);
   const typeAware = oxlintFile !== null && auditOxlint(root, oxlintFile);
   auditPackage(root, pkg, typeAware);
   auditHooks(root, pkg);
-  for (const folder of packageFolders(root, pkg)) auditLeftovers(root, folder);
+  findings.push(...leftovers);
   auditNested(root, oxlintFile);
 
   if (json) {

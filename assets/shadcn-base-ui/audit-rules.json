@@ -1,5 +1,5 @@
 {
-  "description": "Rules read by scripts/shadcn-base-ui/component-audit.ts; the rules on the structure of the JSX (popups, titles, links through buttons) are in the script. Each pattern is a regular expression matched over the whole file, comments and JSX text blanked; in CSS without regard to case. 'in': 'text' (the default) keeps strings, 'code' blanks them, 'classes' matches each class name of a className. 'perFile': true reports a rule once per file, with the lines. 'files' is the kind of file it applies to: 'code' (.ts .tsx .js .jsx), 'css' (every .css), 'module' (only .module.css). Severity: error = against a rule that always applies in this topic; warning = needs a reason to keep. 'packages' lists dependency names that must not appear in package.json, with the reason.",
+  "description": "Rules read by scripts/shadcn-base-ui/component-audit.ts; the rules on the structure of the JSX (popups, titles, links through buttons) are in the script. Each pattern is a regular expression matched over the whole file, comments and JSX text blanked; in CSS without regard to case. 'in': 'text' (the default) keeps strings, 'code' blanks them, 'classes' matches each class name of a className. 'perFile': true reports a rule once per file, with the lines. 'files' is the kind of file it applies to: 'code' (.ts .tsx .js .jsx), 'css' (every .css), 'module' (only .module.css). Severity: error = against a rule that always applies in this topic; warning = needs a reason to keep. 'packages' lists dependency names that must not appear in package.json, with the reason; 'utility': true reports one of a utility framework as utility-package, any other is banned-package.",
   "checkedAgainst": "@base-ui/react 1.10.0, shadcn CLI 4.24.1, React 19.3.1",
   "rules": [
     {
@@ -141,30 +141,37 @@
   "packages": [
     {
       "name": "tailwindcss",
+      "utility": true,
       "reason": "Utility-class framework; styles are plain CSS and CSS Modules over tokens"
     },
     {
       "name": "@tailwindcss/vite",
+      "utility": true,
       "reason": "Utility-class framework plugin"
     },
     {
       "name": "@tailwindcss/postcss",
+      "utility": true,
       "reason": "Utility-class framework plugin"
     },
     {
       "name": "tw-animate-css",
+      "utility": true,
       "reason": "Animation utilities; Base UI animates through transition attributes and plain CSS"
     },
     {
       "name": "tailwind-merge",
+      "utility": true,
       "reason": "Merges utility classes; withClass joins module classes"
     },
     {
       "name": "tailwind-variants",
+      "utility": true,
       "reason": "Builds utility-class strings for variants; variants are data attributes here"
     },
     {
       "name": "class-variance-authority",
+      "utility": true,
       "reason": "Builds utility-class strings for variants; variants are data attributes here"
     },
     {

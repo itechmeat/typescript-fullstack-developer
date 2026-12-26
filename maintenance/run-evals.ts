@@ -63,18 +63,18 @@ Exit codes: 0 all results are there, 1 some failed or were not started, 2 input 
 
 const ROOT = resolve(import.meta.dir, "..");
 const SKILL = "typescript-fullstack-developer";
-const SIDES = ["with", "without"] as const;
+export const SIDES = ["with", "without"] as const;
 /** Not a part of what a reading agent needs, and it gives the answers away. */
 const LEFT_OUT = new Set([".git", ".github", "evals", "tests", "maintenance"]);
 /** A judge gets at most this much of a difference; the cut is written into it. */
 const MAX_DIFF = 60_000;
 
-type Side = (typeof SIDES)[number];
+export type Side = (typeof SIDES)[number];
 type Json = Record<string, unknown>;
 
-class InputError extends Error {}
+export class InputError extends Error {}
 
-interface Scenario {
+export interface Scenario {
   readonly topic: string;
   readonly id: string;
   readonly query: string;
@@ -111,14 +111,15 @@ interface Verdict {
   readonly missed: Readonly<Record<Side, readonly string[]>>;
 }
 
-const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null;
-const record = (value: unknown): Json => (isRecord(value) ? value : {});
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
-const number = (value: unknown): number => (typeof value === "number" ? value : 0);
-const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
+export const isRecord = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null;
+export const record = (value: unknown): Json => (isRecord(value) ? value : {});
+export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+export const text = (value: unknown): string => (typeof value === "string" ? value : "");
+export const number = (value: unknown): number => (typeof value === "number" ? value : 0);
+export const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 
-function scenarios(only: ReadonlySet<string>): Scenario[] {
+export function scenarios(only: ReadonlySet<string>): Scenario[] {
   const found: Scenario[] = [];
   for (const topic of readdirSync(join(ROOT, "evals")).toSorted()) {
     for (const entry of list(readJson(join(ROOT, "evals", topic, "scenarios.json")))) {
@@ -139,7 +140,7 @@ function scenarios(only: ReadonlySet<string>): Scenario[] {
 }
 
 /** The events of one run. A line that is no JSON is output of the command and not an event. */
-function events(output: string): Json[] {
+export function events(output: string): Json[] {
   return output.split("\n").flatMap((line) => {
     try {
       const value: unknown = JSON.parse(line);
@@ -151,7 +152,7 @@ function events(output: string): Json[] {
 }
 
 /** The largest used share of any usage window that the events name. */
-function usedShare(all: readonly Json[]): number {
+export function usedShare(all: readonly Json[]): number {
   return Math.max(
     0,
     ...all.flatMap((event) => {
@@ -188,7 +189,7 @@ function numbers(all: readonly Json[], seconds: number, side: Side): Numbers {
   };
 }
 
-function git(dir: string, ...args: readonly string[]): string {
+export function git(dir: string, ...args: readonly string[]): string {
   // The agent could have changed the settings of the repository.
   const safe = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
   const who = ["-c", "user.name=eval", "-c", "user.email=eval@example.com"];
@@ -197,7 +198,7 @@ function git(dir: string, ...args: readonly string[]): string {
   return child.stdout.toString();
 }
 
-async function ask(
+export async function ask(
   command: readonly string[],
   dir: string,
   prompt: string,
@@ -225,7 +226,7 @@ async function ask(
 }
 
 /** Works through the items, `jobs` at a time, until `work` asks to stop. Returns how many did not succeed. */
-async function inParallel<Item>(
+export async function inParallel<Item>(
   items: readonly Item[],
   jobs: number,
   work: (item: Item) => Promise<{ ok: boolean; stop: boolean }>,
@@ -247,9 +248,14 @@ async function inParallel<Item>(
   return open;
 }
 
-/** Makes the folder of a run and returns its first commit. */
-function prepare(scenario: Scenario, side: Side, dir: string): string {
-  rmSync(dir, { recursive: true, force: true });
+/** The repository as it was before the run, kept where the agent cannot reach it. */
+const START = "start.git";
+
+/** Makes the folder of a run. */
+function prepare(scenario: Scenario, side: Side, at: string): string {
+  const dir = join(at, "work");
+  const before = join(at, START);
+  for (const old of [dir, before]) rmSync(old, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   cpSync(scenario.files, dir, { recursive: true });
   const ignore = join(dir, ".gitignore");
@@ -258,6 +264,8 @@ function prepare(scenario: Scenario, side: Side, dir: string): string {
   writeFileSync(join(dir, ".git/info/exclude"), ".claude/\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "start");
+  cpSync(join(dir, ".git"), before, { recursive: true });
+  writeFileSync(join(before, "info/exclude"), ".claude/\n.agents/\n");
   if (side === "with") {
     const skill = join(dir, ".claude/skills", SKILL);
     mkdirSync(skill, { recursive: true });
@@ -266,7 +274,14 @@ function prepare(scenario: Scenario, side: Side, dir: string): string {
         cpSync(join(ROOT, name), join(skill, name), { recursive: true });
     }
   }
-  return git(dir, "rev-parse", "HEAD").trim();
+  return dir;
+}
+
+/** What the agent changed. Its own history does not matter: it may have rewritten or removed it. */
+function changesOf(at: string): string {
+  const own = ["--git-dir", join(at, START), "--work-tree", join(at, "work")];
+  git(at, ...own, "add", "-A");
+  return git(at, ...own, "diff", "--cached", "HEAD", "--", ".", ":!bun.lock", ":!*.gen.ts");
 }
 
 async function run(options: Options): Promise<number> {
@@ -275,8 +290,7 @@ async function run(options: Options): Promise<number> {
   );
   return inParallel(todo, options.jobs, async ({ scenario, side, at }) => {
     if (existsSync(join(at, "numbers.json"))) return { ok: true, stop: false };
-    const dir = join(at, "work");
-    const start = prepare(scenario, side, dir);
+    const dir = prepare(scenario, side, at);
     const began = performance.now();
     const { all, answer, raw } = await ask(options.command, dir, scenario.query, options.minutes);
     const seconds = (performance.now() - began) / 1000;
@@ -284,18 +298,19 @@ async function run(options: Options): Promise<number> {
     const used = usedShare(all);
     const stop = used >= options.stopAt;
     if (answer === undefined) {
-      console.log(`FAILED  ${scenario.id} ${side}: no answer, see ${join(at, "events.jsonl")}`);
+      console.log(
+        `FAILED  ${scenario.id} ${side}: no answer (${raw.trim().split("\n").at(-1)?.slice(0, 200) ?? ""}), see ${join(at, "events.jsonl")}`,
+      );
       return { ok: false, stop };
     }
-    git(dir, "add", "-A");
-    const changes = git(dir, "diff", "--cached", start, "--", ".", ":!bun.lock", ":!*.gen.ts");
+    const changes = changesOf(at);
     const result = numbers(all, seconds, side);
     writeFileSync(join(at, "answer.md"), answer);
     writeFileSync(join(at, "changes.diff"), changes);
     // Last, because it marks the run as finished.
     writeFileSync(join(at, "numbers.json"), JSON.stringify(result, null, 2));
     console.log(
-      `ok      ${scenario.id} ${side}: ${result.seconds}s, ${result.toolCalls} calls, ${result.cost.toFixed(2)}, limit used ${Math.round(used * 100)}%`,
+      `ok      ${scenario.id} ${side}: ${result.seconds}s, ${result.toolCalls} calls, ${result.cost > 0 ? `${result.cost.toFixed(2)} USD` : "cost not reported"}${used > 0 ? `, limit used ${Math.round(used * 100)}%` : ""}`,
     );
     return { ok: true, stop };
   });

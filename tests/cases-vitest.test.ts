@@ -10,6 +10,8 @@
  *   V5  vitest-audit compares versions with and without an install.
  *   V6  vitest-audit says what it did not check.
  *   V8  vitest-audit reads `catalog:`, and names the packages of a workspace root without Vitest.
+ *   V9  vitest-audit reports a DOM emulation only where the package has the browser mode too.
+ *   V10 vitest-audit --skip leaves out the rules it names, says so, and refuses what is no rule.
  *   V7  report-summary lists a failure outside a test next to a failed test.
  *
  * Run from a scratch project:
@@ -340,6 +342,68 @@ test("V8: the root of a workspace, and the version behind catalog:", () => {
   expect(rules("5.1.2", { "@vitest/ui": "4.0.0" })).toContain("error vitest-family-mismatch");
   expect(rules("3.2.0", {})).toContain("warn  vitest-old-major");
   expect(rules("5.1.2", {})).toContain("not checked: @vitest/ui catalog:x");
+});
+
+test("V9: a DOM emulation is a finding only beside the browser mode", () => {
+  const dom = 'environment: "jsdom"';
+  const audited = (options: string, devDependencies: Record<string, string> = {}) =>
+    audit(
+      { "vitest.config.ts": config(options) },
+      { devDependencies: { ...VERSIONS, ...devDependencies } },
+    );
+  for (const name of ["jsdom", "happy-dom"])
+    expect(audited(`environment: "${name}"`, { [name]: "27.0.0" })).toEqual([]);
+  expect(audited(`${dom}, browser: { enabled: false }`)).toEqual([]);
+  const browser = { "@vitest/browser-playwright": "5.1.2" };
+  expect(audited("", browser)).toEqual([]);
+  expect(audited(dom, browser)).toEqual(["dom-emulation"]);
+  expect(audited('environment: "happy-dom"', browser)).toEqual(["dom-emulation"]);
+  expect(audited(dom, { "@vitest/browser": "5.1.2" })).toContain("dom-emulation");
+  const two = `projects: [{ test: { name: "a", ${dom} } }, { test: { name: "b", browser: { enabled: true } } }]`;
+  expect(audited(two)).toContain("dom-emulation");
+  const root = project({
+    "package.json": JSON.stringify({ devDependencies: { ...VERSIONS, ...browser } }),
+    "vitest.config.ts": config(dom),
+  });
+  const { out } = run("vitest-audit.ts", root);
+  expect(out).toContain(
+    "installed (@vitest/browser-playwright) too: two environments side by side",
+  );
+});
+
+test("V10: --skip leaves out what it names, says so, and refuses what is no rule", () => {
+  const root = project({
+    "package.json": JSON.stringify({
+      scripts: { test: "vitest run --retry=2" },
+      devDependencies: VERSIONS,
+    }),
+    "vitest.config.ts": config('workspace: ["a"]'),
+    ".gitignore": ".vitest\ncoverage\n",
+  });
+  const rules = (...args: readonly string[]) => {
+    const { code, out, err } = run("vitest-audit.ts", root, ...args);
+    return [code, [...out.matchAll(/^(?:error|warn) +(\S+)/gm)].map(([, id]) => id).join(), err];
+  };
+  const said = (list: string) => `vitest-audit: left out by --skip: ${list}\n`;
+  // The rule of the list and the rule of the script.
+  expect(rules()).toEqual([1, "global-retry,removed-workspace", ""]);
+  expect(rules("--skip", "removed-workspace")).toEqual([
+    0,
+    "global-retry",
+    said("removed-workspace"),
+  ]);
+  expect(rules("--strict", "--skip", "removed-workspace", "--skip", "global-retry")).toEqual([
+    0,
+    "",
+    said("removed-workspace, global-retry"),
+  ]);
+  expect(run("vitest-audit.ts", root, "--json", "--skip", "global-retry").out).toContain(
+    '"skipped": [\n    "global-retry"\n  ]',
+  );
+  const unknown = run("vitest-audit.ts", root, "--skip", "retry");
+  expect([unknown.code, unknown.out]).toEqual([2, ""]);
+  expect(unknown.err).toContain("--skip retry: no such rule; the rules are vitest-missing, ");
+  expect(run("vitest-audit.ts", root, "--skip").code).toBe(2);
 });
 
 test("V7: report-summary", () => {

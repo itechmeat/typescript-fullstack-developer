@@ -61,7 +61,7 @@
     "expected_behavior": [
       "Runs scripts/react/react-scan.ts first and works through its findings",
       "Takes ref as a prop instead of forwardRef, renders <Context value> instead of <Context.Provider>, moves defaults into the destructuring of props",
-      "Replaces ReactDOM.render with createRoot and the test-utils act with tests through the render helper of the test library in browser mode",
+      "Replaces ReactDOM.render with createRoot and imports act from react instead of react-dom/test-utils, and keeps the jsdom suite of the project: nobody asked for browser mode, so it is at most offered as a change of its own",
       "Checks that react, react-dom and @types/react are on the same major and fixes typing changes of @types/react 19 (useRef argument, ref callback without implicit return, React.JSX)",
       "Runs bun run typecheck, the tests and the scan again and reports the findings that are left with a reason"
     ]

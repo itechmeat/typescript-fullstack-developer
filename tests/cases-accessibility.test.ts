@@ -12,6 +12,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import * as fc from "fast-check";
+
 import type * as PageAudit from "../scripts/accessibility/page-audit.ts";
 
 const SKILL = process.env["SKILL_ROOT"] ?? resolve(import.meta.dir, "..");
@@ -19,7 +21,7 @@ const SCRIPT = join(SKILL, "scripts/accessibility/page-audit.ts");
 const AUDIT_ROOT = process.env["AUDIT_ROOT"] ?? "";
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the path is computed, so that a copy with a seeded fault can be tested; the type is the one of the same file.
-const { isSamePlace, judgeWalk } = (await import(SCRIPT)) as typeof PageAudit;
+const { isSamePlace, judgeWalk, redact, redactAll } = (await import(SCRIPT)) as typeof PageAudit;
 
 const CSS = `body { background: #fff; color: #000 } button { min-height: 24px; min-width: 24px }
   .n { outline: none } .hand { cursor: pointer } .off { position: absolute; top: 0; right: -300px; width: 300px }`;
@@ -274,4 +276,36 @@ describe.skipIf(AUDIT_ROOT === "")("in Chromium", () => {
     },
     60_000,
   );
+});
+
+test("no credential, value of a query or fragment stands in what is printed", async () => {
+  const secret = fc.stringMatching(/^SECRET[a-z0-9@:/%'-]{0,12}$/);
+  await fc.assert(
+    fc.property(secret, secret, fc.nat(4), (one, two, kind) => {
+      const user = `${encodeURIComponent(one)}:${encodeURIComponent(two)}`;
+      const address = [
+        `http://${user}@host.test/reset`,
+        `http://host.test/reset?token=${one}&${two}`,
+        `http://host.test/reset?a=1&b=${one}=${two}`,
+        `http://${user}@host.test/reset?${one}#${two}`,
+        `http://host.test/reset#/a?token=${one}&${two}`,
+      ][kind];
+      if (address === undefined) throw new Error("no such kind");
+      const { href } = new URL(address);
+      for (const output of [
+        redact(address),
+        redactAll(`goto: refused at ${href}: "${href}", again`),
+      ]) {
+        expect(output).not.toContain("SECRET");
+        expect(output).toContain("host.test/reset");
+      }
+    }),
+  );
+  for (const [address, printed] of [
+    ["http://host.test/a/b", "http://host.test/a/b"],
+    ["http://host.test/@me/x@2?page=2&all=&q", "http://host.test/@me/x@2?page=...&all=&..."],
+    ["http://host.test/#/orders?a=1", "http://host.test/#/orders?a=..."],
+    ["http://host.test/#token=1", "http://host.test/#..."],
+  ] as const)
+    expect(redact(address)).toBe(printed);
 });

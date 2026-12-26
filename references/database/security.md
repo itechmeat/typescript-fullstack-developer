@@ -33,6 +33,15 @@ authentication are other topics (`hono`, `zod`).
    `query`, `prepare`, `exec` and `execute` with a string built inside the
    call. A variable, `.concat()` or `.join()` passed to them is not seen:
    search for `sql.raw(` and `unsafe(` by hand.
+5. **A statement that takes no parameters** (`CREATE FUNCTION`, `SET`, `COPY`)
+   gets its value through `escapeLiteral()` of `pg`, and only in a plain place. Write the
+   quotes around it and the call in one text: when a constant opens the quotes, neither a
+   reader nor `db-scan.ts` can tell the place, and the scan reports the call.
+   Inside `'...'` the quotes of the call end the text, and in a `$$` body a
+   value with `$$` ends the body: in both a hostile value dropped a table (run
+   with `pg` 8.23.1 on PGlite 0.6.4). A comment of SQL does not hold it either.
+   Build the body as a string, with each value in it through
+   `escapeLiteral()`, and pass the whole body through `escapeLiteral()` again.
 
 ## Identifiers and sort orders
 
@@ -50,7 +59,8 @@ A table or column name cannot be a parameter. When a request chooses one
    from such a list.
 3. `scripts/database/db-scan.ts` reports a name that comes from a variable
    as the warning `string-built-name`, and nothing when the name comes from
-   literals of the same file.
+   literals of the same file. A constant in capitals is trusted, unless the
+   file fills it from a parameter or a call.
 
 ## LIKE patterns
 

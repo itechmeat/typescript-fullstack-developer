@@ -33,7 +33,7 @@
     "query": "Move this Express + Jest project from Node and npm to Bun. Keep it working.",
     "files": ["package.json", "package-lock.json", "jest.config.js", "src/index.ts"],
     "expected_behavior": [
-      "Reads references/bun/node-compat.md and runs scripts/bun/builtin-scan.ts before changing dependencies",
+      "Reads references/bun/node-compat.md and runs scripts/bun/builtin-scan.ts --migrate before changing dependencies",
       "Runs bun install to migrate the lockfile, then deletes package-lock.json and commits bun.lock",
       "Maps jest.config.js settings to bunfig.toml [test] keys, writes coverageThreshold as a fraction and puts the timeout into the test script",
       "Adds a typecheck script that holds bun check, run as bun run typecheck, because ts-node or tsc no longer run in the start path",

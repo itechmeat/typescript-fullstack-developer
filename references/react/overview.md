@@ -6,7 +6,7 @@ other file of the folder a task needs.
 
 Every fact in this folder was checked against React 19.3.1 (the newest
 release on 2026-12-23) with `@types/react` 19.3.4, React Compiler
-(`babel-plugin-react-compiler`) 1.0.0, TanStack Query 5.108.9, Vite
+(`babel-plugin-react-compiler`) 1.0.0, TanStack Query 5.108.10, Vite
 8.4, `@vitejs/plugin-react` 6.4.0, Vitest 5.1.2, Oxlint 1.99.0,
 TypeScript 7.1.2 and Bun 1.5.0. A fact that changed in a 19.x minor says
 so. When the project pins an older React, check a fact before relying on
@@ -31,6 +31,7 @@ it: `bun pm ls react`, then the release post of that minor on react.dev.
 | `useRef`, DOM refs, ref callbacks with cleanup, `useImperativeHandle`, portals, focus | [refs-and-dom.md](refs-and-dom.md) |
 | Event typing, forms, actions, `useActionState`, `useFormStatus`, `useOptimistic` | [events-and-forms.md](events-and-forms.md) |
 | Transitions, `useDeferredValue`, `Suspense`, `use`, `lazy`, error boundaries, root error callbacks, `Activity` | [async-rendering.md](async-rendering.md) |
+| A screen with a count, a badge, a filter or pages; loading, empty, no matches, partial and failed data; a screen that contradicts itself | [screen-states.md](screen-states.md) |
 | Loading and changing server data, query keys, mutations, prefetching | [data-fetching.md](data-fetching.md) |
 | React Compiler setup, what it changes, skips, directives, manual memoization | [compiler.md](compiler.md) |
 | A slow screen: measuring, the profiler, what to fix first | [performance.md](performance.md) |
@@ -120,7 +121,7 @@ cannot be used, and say why.
 
 Templates (copy, then edit the block marked `SUBJECT`). They pass as
 copied in one project with `react`, `react-dom`, `@tanstack/react-query`,
-`zod`, the Vite and Vitest setup of those topics and `vitest-browser-react`:
+`zod`, `fast-check`, the Vite and Vitest setup of those topics and `vitest-browser-react`:
 `bun run typecheck` (the `typecheck` script of the topic `typescript`,
 [../typescript/compiler-config.md](../typescript/compiler-config.md)) and
 `bun run test` (Vitest; component tests need its browser mode, so
@@ -137,6 +138,12 @@ copied in one project with `react`, `react-dom`, `@tanstack/react-query`,
 | `templates/react/private-queries.ts` | `privateKey` puts the user into the key, `forgetPrivate` removes every private answer |
 | `templates/react/subject-queries.ts` | Query key factory, `queryOptions`, a mutation that invalidates |
 | `templates/react/subject-queries.test.ts` | Tests of the data layer on Node against a stubbed `fetch` |
+| `templates/react/screen-state.ts` | One tagged union for a screen that shows data, and one summary with every number and sentence of it |
+| `templates/react/screen-state.test.ts` | Its laws with fast-check on Node, each with the fault it catches |
+| `templates/react/subject-page.ts` | The query of that screen: a page that says what it covers, the filter stored with the answer |
+| `templates/react/SubjectScreen.tsx` | A whole screen: headline, badge, status line and list from one summary, retry, clear, skeleton |
+| `templates/react/subject-screen.module.css` | Its CSS Module |
+| `templates/react/SubjectScreen.browser.test.tsx` | Its tests in a real browser: the parts agree for generated answers, focus, announcements, failed refetch |
 | `templates/react/SubjectList.tsx` | A region with `useSuspenseQuery`, `Suspense`, an error boundary and a deferred search |
 | `templates/react/subject-list.module.css` | Its CSS Module |
 | `templates/react/SubjectList.browser.test.tsx` | Its tests in a real browser: load, search, failure and retry, empty |

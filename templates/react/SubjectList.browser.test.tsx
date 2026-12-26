@@ -113,6 +113,9 @@ test("an empty answer says so, the region is not left blank", async () => {
   );
   const screen = await renderWithProviders(<SubjectSearch userId="u1" />);
 
+  await expect.element(screen.getByRole("status")).toHaveTextContent("No subjects yet.");
+
+  await screen.getByRole("searchbox").fill("zz");
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent("No subjects match this search.");

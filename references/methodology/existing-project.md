@@ -4,6 +4,44 @@ Read this when a project that already has its own tools and habits starts to
 use this skill, or when the skill and the project disagree. The project wins:
 the skill is there to help with the next change, not to replace what works.
 
+## A choice of the developer is not a deviation
+
+The skill names one default per decision so that an agent does not have to choose when nobody
+did. When the developer says otherwise, or the project already works another way, that is the
+choice, and it needs no reason and no exception:
+
+| Default of the skill | Another choice, for example |
+| --- | --- |
+| Bun installs the packages | pnpm, npm or Yarn |
+| Bun runs the code | Node, or the runtime of the place it is deployed to |
+| Browser mode for component tests | jsdom or happy-dom |
+| Plain CSS and CSS Modules | Tailwind CSS or another utility framework |
+| Oxlint checks the code | ESLint or Biome |
+| Oxfmt formats it | Prettier or Biome |
+
+Each row is a choice of its own: a project that installs with pnpm may run on Bun, and one
+with Prettier may lint with Oxlint. The start commands and the deployment say what is used;
+a lockfile says only who installs.
+
+Write in the chosen tool, in the way its own documentation and the project do it. Do not
+praise the default because it is the default, do not move the project to it, and do not add it
+beside the chosen one. When the chosen tool cannot do what the task demands, such as a test of
+the layout in jsdom, name that limit and propose the smallest remedy that fits the choice.
+Rules of the skill that do not depend on the tool still hold: what a test must prove,
+contrast, focus, checked input. An audit that asks for the default is run without that rule,
+or not at all: `db-scan.ts`, `component-audit.ts` and `vitest-audit.ts` take `--skip <rule>`
+and name on stderr what was left out. `builtin-scan.ts`, `component-audit.ts` and
+`lint-setup-audit.ts` exit 2 where the project does not use the tool that they judge. That is
+neither a pass nor a fault.
+
+What the skill states was run with the defaults, and it has no guide for most other choices.
+There are three: `references/bun/pnpm.md`; for Node `references/hono/serving-on-bun.md`
+("On Node") and `references/database/postgres.md` ("With pg on Node").
+Its scripts need Bun; where the project has none, they can run on a machine that has it,
+and nothing of the project has to change for them.
+
+## The steps
+
 1. **Write the differences down once.** Without it every session decides again,
    and each one differently. Paste this into the project's `AGENTS.md` (or the
    file its agents read) and keep only the lines that are true:

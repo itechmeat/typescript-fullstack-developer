@@ -2,7 +2,8 @@
 
 Read this when something should move, fade or change smoothly: an element
 that appears or leaves, a state change, a page change, an effect tied to
-scrolling; or when reduced motion must be respected. Behaviour was run in
+scrolling; or when reduced motion must be respected. When to move, how far
+and in which direction is [motion-design.md](motion-design.md). Behaviour was run in
 Chromium 161 and Firefox 162 on 2026-12-21; support is from web-features
 3.51.0.
 
@@ -53,7 +54,7 @@ motion:
 | --- | --- |
 | `opacity`, `translate`, `scale`, `rotate`, `transform` | `width`, `height`, `top`, `left`, `margin`, `padding` (layout on every frame) |
 | `color`, `background-color`, `border-color`, `outline-color` | `all` (also animates what is added later) |
-| `clip-path`, `filter` on small elements | `box-shadow` with a large blur on many elements (paint on every frame) |
+| `clip-path`, `filter` on small elements | `box-shadow` with a large blur on many elements (paint on every frame; instead: [surfaces.md](surfaces.md)) |
 | A registered custom property that several values read | `backdrop-filter` radius |
 
 1. **Name the properties**: `transition: opacity var(--duration-fast)
@@ -84,6 +85,10 @@ motion:
    combine without overwriting each other, unlike one `transform` list.
 3. **Ease out for things that arrive**, so they settle; a symmetric ease for
    things that move from one place to another.
+4. **A press answers at once**: a tap can be over in 50 ms. In that time a `scale` of
+   0.9 with `--duration-fast` and `--ease-out` reached 0.92; with 200 ms and a
+   linear easing it reached 0.98, which nobody sees (Chromium). Set
+   `transition-duration: 0s` on `:active` where the press must always show.
 
 ## Entering and leaving: @starting-style and allow-discrete
 

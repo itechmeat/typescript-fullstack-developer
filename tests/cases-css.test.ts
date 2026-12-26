@@ -238,6 +238,9 @@ test("markers", () => {
   expect(rules("/* css-audit-ignore raw-colour: brand\n   artwork */")).toEqual(none);
   // Beside code it covers its own line only, so the next violation is not silenced with it.
   expect(rules(".b{color:red} /* css-audit-ignore raw-colour: brand */")).toEqual(["raw-colour"]);
+  const beside = "/* css-audit-ignore raw-colour: brand */";
+  expect(rules(`.b{\ngap:0\n} ${beside}`)).toEqual(["ignore-unused", "raw-colour"]);
+  expect(rules("/* css-audit-ignore */")).toEqual(missing);
   expect(rules('.b::after{content:"css-audit-ignore raw-colour: x y"}')).toEqual(["raw-colour"]);
   const code = cases("$")`export const help = 'css-audit-ignore raw-colour: reason' ~
     // css-audit-ignore style-assignment: the size is⏎// measured⏎el.style.width = w`;

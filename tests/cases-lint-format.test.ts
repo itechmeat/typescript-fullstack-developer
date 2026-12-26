@@ -11,6 +11,8 @@
  *   L4  lint-setup-audit: each fault gives its finding, each look-alike none.
  *   L5  lint-setup-audit: what it cannot parse is an input error, what it does
  *       not read is named.
+ *   L7  lint-setup-audit: another tool is a leftover only beside Oxlint or Oxfmt; without
+ *       a trace of them it is the choice of the project and exit 2.
  *   L6  --base: what is no commit, an option of Git included, is an input error.
  *
  * Run: SKILL_ROOT=<skill> bun test tests/cases-lint-format.test.ts. Needs Git.
@@ -262,6 +264,85 @@ const LINT = {
 const [NESTED, ROOT, HOOK] = ["packages/a/.oxlintrc.json", ".oxlintrc.json", "lefthook.yml"];
 const lint = (rest: object) => ({ ...LINT, ...rest });
 const up = (rest: object) => ({ extends: ["../../.oxlintrc.json"], ...rest });
+
+describe("L7: lint-setup-audit judges a setup with Oxlint or Oxfmt", () => {
+  const manifest = (rest: object): Files => ({ "package.json": JSON.stringify(rest) });
+  const uses = (...names: readonly string[]) =>
+    manifest({ devDependencies: Object.fromEntries(names.map((name) => [name, "1.0.0"])) });
+  const ESLINT = { ...uses("eslint"), "eslint.config.js": "" };
+  test.each<[string, Files, string]>([
+    ["ESLint", ESLINT, "ESLint"],
+    [
+      "ESLint and Prettier",
+      { ...uses("eslint", "prettier"), ".prettierrc": "{}" },
+      "ESLint and Prettier",
+    ],
+    ["Biome", { ...uses("@biomejs/biome"), "biome.json": "{}" }, "Biome"],
+    ["a script alone", manifest({ scripts: { lint: "eslint ." } }), "ESLint"],
+    ["a key alone", manifest({ prettier: {} }), "Prettier"],
+    [
+      "a package of the workspace",
+      {
+        ...manifest(PACKAGES),
+        "packages/a/package.json": '{"devDependencies":{"eslint":"9.0.0"}}',
+      },
+      "ESLint",
+    ],
+    ["a hook that names Oxlint in a comment", { ...ESLINT, [HOOK]: "# no oxlint\n" }, "ESLint"],
+    [
+      "a hook in .config that names Oxlint in a comment",
+      { ...ESLINT, ".config/lefthook.yml": "# no oxlint\n" },
+      "ESLint",
+    ],
+    [
+      "a configuration of an installed package",
+      { ...ESLINT, "node_modules/a/.oxlintrc.json": "{}", "src/oxlint.md": "" },
+      "ESLint",
+    ],
+  ])("another tool and no trace of them is exit 2: %s", (_, files, tools) => {
+    const { code, out, err } = run(project(files), "lint-setup-audit.ts");
+    expect([code, out, err.trim().split("\n").length]).toEqual([2, "", 1]);
+    expect(err).toContain(`this project uses ${tools} and neither Oxlint nor Oxfmt`);
+    expect(err).toContain("references/lint-format/migration.md");
+  });
+  test.each<[string, Files]>([
+    ["a dependency", uses("eslint", "oxfmt")],
+    ["the type-aware part", uses("eslint", "oxlint-tsgolint")],
+    ["a configuration", { ...ESLINT, ".oxlintrc.json": "{}" }],
+    ["a configuration under another name", { ...ESLINT, "oxfmt.config.ts": "" }],
+    ["a configuration in a folder below", { ...ESLINT, "src/ui/.oxlintrc.json": "{}" }],
+    ["a configuration of Oxfmt in a folder below", { ...ESLINT, "src/.oxfmtrc.json": "{}" }],
+    [
+      "a hook in .config",
+      { ...ESLINT, ".config/lefthook.yml": "pre-commit: {jobs: [{run: bunx oxlint}]}\n" },
+    ],
+    ["a script", manifest({ prettier: {}, scripts: { lint: "bunx oxlint" } })],
+    ["a hook", { ...ESLINT, [HOOK]: "pre-commit: {jobs: [{run: bunx oxlint}]}\n" }],
+    [
+      "a package of the workspace",
+      {
+        ...manifest({ ...PACKAGES, prettier: {} }),
+        "packages/a/package.json": '{"devDependencies":{"oxlint":"1.99.0"}}',
+      },
+    ],
+  ])("a trace of them makes the other tool a leftover: %s", (_, files) => {
+    const { code, out } = run(project(files), "lint-setup-audit.ts");
+    expect(code).toBe(1);
+    expect(out).toMatch(/^leftover: /m);
+  });
+  test("a trace in the folder above counts up to the repository", () => {
+    const root = repository({ ...uses("oxlint"), "a/package.json": '{"prettier":{}}' });
+    expect(run(join(root, "a"), "lint-setup-audit.ts").out).toMatch(/^leftover: /m);
+    const alone = project({ ...uses("oxlint"), "a/package.json": '{"prettier":{}}' });
+    git(join(alone, "a"), "init -q");
+    expect(run(join(alone, "a"), "lint-setup-audit.ts").code).toBe(2);
+  });
+  test("no linter at all is a missing configuration", () => {
+    const { code, out } = run(project(manifest({ name: "a" })), "lint-setup-audit.ts");
+    expect(code).toBe(1);
+    expect(out).toMatch(/^config-missing: /m);
+  });
+});
 
 describe("L4: lint-setup-audit", () => {
   test("the templates have no finding", async () => judge(await audit({}), null));

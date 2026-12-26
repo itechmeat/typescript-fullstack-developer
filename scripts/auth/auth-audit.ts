@@ -439,13 +439,15 @@ function markersIn(
     const lineEnd = source.indexOf("\n", to);
     const beside =
       source.slice(lineStart, from) + source.slice(to, lineEnd === -1 ? source.length : lineEnd);
-    const last = lineOf(source, to) + (/^[\s{}]*$/.test(beside) ? 1 : 0);
+    const last = lineOf(source, to) + (/^\s*(?:\{\s*\}\s*)?$/.test(beside) ? 1 : 0);
+    // The word alone is a marker that somebody did not finish, and no sentence about it.
+    const isBare = /^[\s/*]*auth-audit-ignore[\s*/]*$/.test(text);
     const found = text.matchAll(
       /auth-audit-ignore\b[ \t]*([\w-]*)\s*(?::((?:(?!auth-audit-ignore)[^])*))?/g,
     );
     return [...found].flatMap(({ 1: rule = "", 2: reason, index }) => {
       // Prose that names the marker.
-      if (rule === "" && reason === undefined) return [];
+      if (rule === "" && reason === undefined && !isBare) return [];
       const isComplete = rule !== "" && /[\p{L}\p{N}]/u.test(reason ?? "");
       return [{ line: start + lineOf(text, index) - 1, last, rule, isComplete }];
     });

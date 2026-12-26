@@ -3,7 +3,7 @@
  * Lists the dependencies of a project that a Bun built-in replaces, with the
  * built-in to use and the case where the package is still the right choice.
  *
- *   bun builtin-scan.ts [<dir> | --root <dir>] [--imports] [--json]
+ *   bun builtin-scan.ts [<dir> | --root <dir>] [--imports] [--migrate] [--json]
  *
  * It reads package.json of the root and of every workspace it declares, and
  * with --imports also the one above a file that imports such a package; an
@@ -15,6 +15,15 @@
  * node_modules, folders with a dot, and dist, build and coverage next to a
  * package.json.
  *
+ * The built-ins exist only under Bun. A project that npm, pnpm or yarn installs and
+ * in which nothing uses Bun gets no advice: exit 2 and one sentence. A use of Bun is what
+ * audit-project.ts counts (a script, a workflow, an image, the types of Bun), or a
+ * source file that imports `bun` or `bun:*`, starts with a `#!` line for bun, or uses the
+ * global (`Bun.serve()`) in a file without markup. A file that also names `Bun` alone (`typeof Bun`, `globalThis.Bun`,
+ * a variable of that name) asks for Bun or means something else and does not count. The code
+ * inside `${ }` is not read for this. A package is judged with its workspace.
+ * --migrate prints the list all the same, for a project that is about to move to Bun.
+ *
  * A finding is a question, not a verdict: a library that must also run on
  * Node keeps its package. The list it checks against is
  * assets/bun/builtin-replacements.json (references/bun/utilities.md).
@@ -22,7 +31,8 @@
  * Exit codes:
  *   0  no replaceable package found
  *   1  replaceable packages were found (each is listed)
- *   2  input error (no package.json, unreadable file, bad argument, bad asset)
+ *   2  input error (no package.json, unreadable file, bad argument, bad asset, a project
+ *      that another package manager installs and in which nothing uses Bun, without --migrate)
  *
  * Needs: Bun only. It reads files and changes nothing.
  */
@@ -30,16 +40,21 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+import { InputError } from "../architecture/source.ts";
+import { managerWithoutBun } from "./audit-project.ts";
+
 const USAGE = `Usage: bun builtin-scan.ts [<dir>] [options]
 
 Lists dependencies that a Bun built-in replaces.
 
   --root <dir>  the project folder, also as <dir> (default: the current directory)
   --imports     also list source files that import such a package
+  --migrate     also for a project that does not use Bun yet and is about to move to it
   --json        print the findings as JSON
   --help        print this text
 
-Exit codes: 0 none found, 1 found, 2 input error.`;
+Exit codes: 0 none found, 1 found, 2 input error, or a project that does not use
+Bun, without --migrate.`;
 
 const DEPENDENCY_FIELDS = [
   "dependencies",
@@ -61,8 +76,6 @@ const IMPORT_PATTERN = new RegExp(
     .join("|"),
   "g",
 );
-
-class InputError extends Error {}
 
 interface Replacement {
   readonly packages: readonly string[];
@@ -234,6 +247,30 @@ function declaringManifest(root: string, file: string, name: string): string | u
   }
 }
 
+/** Whether a file runs only under Bun: a `#!` line, or the global used without asking for it. */
+function needsBun(text: string): boolean {
+  if (/^#!.*\bbun\b/.test(text)) return true;
+  const code = text
+    .replace(IMPORT_PATTERN, (part) => (/^(?:import|export)\b/.test(part) ? part : " "))
+    .replaceAll("...", " ");
+  const uses = /(?<![.\w$])Bun\.(?!js\b)[A-Za-z]\w*(?=[(<`[]|\.\w)/;
+  return uses.test(code) && !/(?<![\w$])Bun(?![\w$]|\.\w)|\.\s*Bun\b/.test(code);
+}
+
+/** Refuses a project that runs without Bun: a built-in does not exist there. */
+function refuseWithoutBun(root: string): void {
+  const manager = managerWithoutBun(root);
+  if (manager === "") return;
+  const files = sourceFiles(root, "");
+  const imported = [...importsByPackage(root, files).keys()];
+  if (imported.some((name) => name === "bun" || name.startsWith("bun:"))) return;
+  const programs = files.filter((file) => /\.[mc]?[jt]s$/.test(file));
+  if (programs.some((file) => needsBun(readText(join(root, file))))) return;
+  throw new InputError(
+    `nothing in ${root} uses Bun; ${manager} installs it, so no built-in of Bun can replace a package there; --migrate prints the list for a project that is about to move to Bun`,
+  );
+}
+
 interface Scan {
   readonly findings: readonly Finding[];
   /** Source files read for --imports, null without it. */
@@ -311,11 +348,13 @@ function main(): number {
   let json = false;
   const folders: string[] = [];
   let withImports = false;
+  let isMigration = false;
   try {
     for (let index = 0; index < argv.length; index++) {
       const argument = argv[index];
       if (argument === "--json") json = true;
       else if (argument === "--imports") withImports = true;
+      else if (argument === "--migrate") isMigration = true;
       else if (argument === "--root") {
         const value = argv[++index];
         if (value === undefined || value.startsWith("--"))
@@ -325,6 +364,7 @@ function main(): number {
       else throw new InputError(`unknown argument ${argument}`);
     }
     root = onlyFolder(argv, folders) ?? root;
+    if (!isMigration && existsSync(join(root, "package.json"))) refuseWithoutBun(root);
     const { findings, filesRead } = scan(root, withImports);
     if (json) {
       console.log(JSON.stringify({ findings, filesRead }, null, 2));

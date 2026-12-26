@@ -27,7 +27,7 @@
  *   only the public key reaches the client.
  *
  * How to adapt: edit the SUBJECT block; replace the memory store.
- * Checked against web-push 4.0.0, Hono 5.0.5, Zod 4.6.7, Bun 1.5.0.
+ * Checked against web-push 4.0.0, Hono 5.0.6, Zod 4.6.7, Bun 1.5.0.
  */
 
 import { createECDH, createHash } from "node:crypto";

@@ -51,6 +51,10 @@
  * the markup and compute the same style with the focus, the first three are
  * judged, and when all three have a ring the others count as having one.
  *
+ * Credentials, the values of the query and the fragment of an address may be
+ * secrets: "..." stands for them in all that is printed. What stands in the
+ * path, or in a fragment that is a route (`#/a`), is printed.
+ *
  * It loads the given addresses, presses Tab and activates nothing. Give it a
  * development or test server.
  *
@@ -771,6 +775,21 @@ function parts(address: string) {
   return { page: `${origin}${pathname.replace(/\/$/, "")}${route}`, query: searchParams };
 }
 
+const withoutValues = (text: string): string =>
+  text.replaceAll(/([?&][^=&]*=)[^&]+|([?&])[^=&]+(?=&|$)/g, "$1$2...");
+
+/** An address without what may be a secret: credentials, the values of the query, the fragment. */
+export function redact(address: string): string {
+  const [, place = "", query = "", hash = ""] = /^([^?#]*)(\?[^#]*)?(#.*)?$/s.exec(address) ?? [];
+  // A fragment that starts with a slash is the route of an app; any other may be a token.
+  const fragment = /^#!?\//.test(hash) ? withoutValues(hash) : hash && "#...";
+  return `${place.replace(/\/\/[^/]*@/, "//")}${withoutValues(query)}${fragment}`;
+}
+
+/** The same for every address in a message, also in one of the browser. */
+export const redactAll = (text: string): string =>
+  text.replaceAll(/https?:\/\/[^\s"<>]*[^\s"<>:,.;)]/gi, redact);
+
 /**
  * Whether a page is still the one that was asked for. An app may add
  * parameters to the query, a slash at the end and an anchor; a hash that is
@@ -948,7 +967,7 @@ async function run(options: ReturnType<typeof parseArgs>): Promise<number> {
   try {
     const pages = await Promise.all(
       options.urls.map(async (url) => ({
-        url,
+        url: redact(url),
         findings: await auditPage(browser, url, options, axe),
       })),
     );
@@ -983,7 +1002,9 @@ async function main(): Promise<number> {
     return await run(options);
   } catch (error) {
     // Never 1, which says that a page was audited and has a fault.
-    console.error(`page-audit: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `page-audit: ${redactAll(error instanceof Error ? error.message : String(error))}`,
+    );
     console.error(`\n${USAGE}`);
     return 2;
   }

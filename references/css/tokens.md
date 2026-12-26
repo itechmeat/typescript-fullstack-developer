@@ -169,7 +169,8 @@ result. Checked in both engines.
 1. Every colour is a semantic token, a component token, or derived from one
    with `color-mix(in oklch, var(--primary) 12%, transparent)` or a relative
    colour (see [color-and-type.md](color-and-type.md)).
-2. Every radius, shadow, duration and easing is a token.
+2. Every radius, shadow, duration, easing and font family is a token. A module reads
+   `var(--font-sans)` or inherits; an icon font stays with its class.
 3. **No theme selector in a module**: no `.dark .x`, no
    `@media (prefers-color-scheme)`. The tokens already switched.
 4. **No fallback in `var()` for a token the project defines.**

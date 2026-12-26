@@ -20,7 +20,7 @@
  *
  * SUBJECT: the fields of the user.
  * Reading: references/auth/react-client.md
- * Checked against better-auth 1.7.32, @tanstack/react-query 5.108.9, Zod 4.6.7.
+ * Checked against better-auth 1.7.32, @tanstack/react-query 5.108.10, Zod 4.6.7.
  */
 import { hashKey, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";

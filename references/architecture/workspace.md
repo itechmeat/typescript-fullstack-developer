@@ -3,7 +3,7 @@
 Read this after creating a workspace, to know what each file is for and what to
 change first. The reasons for the layout are in
 [repository-layout.md](repository-layout.md). It was installed, checked, tested
-and built with Bun 1.5.0, TypeScript 7.1.2, Zod 4.6.7, Hono 5.0.5, React 19.3.1,
+and built with Bun 1.5.0, TypeScript 7.1.2, Zod 4.6.7, Hono 5.0.6, React 19.3.1,
 Vite 8.4.6 and Vitest 5.1.2.
 
 ## Contents

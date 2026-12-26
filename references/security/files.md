@@ -1,7 +1,7 @@
 # Files and names from outside
 
 Read this when a request names a file, uploads one or sends an archive.
-Checked on Bun 1.5.0 and Hono 5.0.5.
+Checked on Bun 1.5.0 and Hono 5.0.6.
 
 ## Contents
 

@@ -2,7 +2,7 @@
 
 Read this when a front end or another service calls the API through
 `hc`, when a client type is `unknown` or wrong, or when the editor slows
-down on a large API. Facts checked on Hono 5.0.5 with TypeScript 7.1.2.
+down on a large API. Facts checked on Hono 5.0.6 with TypeScript 7.1.2.
 
 ## Contents
 

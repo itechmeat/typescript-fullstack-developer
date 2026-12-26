@@ -2,7 +2,7 @@
 
 Read this when a cookie authenticates requests, when a route changes
 something, or when the front end and the API are on different origins. Facts
-about Better Auth and Hono were run on 1.7.32 and 5.0.5; facts about
+about Better Auth and Hono were run on 1.7.32 and 5.0.6; facts about
 browsers were read in MDN and the OWASP cheat sheet on forged requests.
 
 ## Contents

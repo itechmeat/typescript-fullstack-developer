@@ -40,6 +40,10 @@
       "powers": ["writes", "starts", "loads", "environment"],
       "why": "Loads the Drizzle configuration and starts the project's drizzle-kit on a copy in a temporary folder; the kit gets the environment."
     },
+    "design/page-look.ts": {
+      "powers": ["network", "writes", "loads"],
+      "why": "Opens the pages you name in a browser, with the Playwright of the project, and writes screenshots into the folder of --out."
+    },
     "formal-verification/drift-lock.ts": {
       "powers": ["writes", "starts"],
       "why": "Starts git and, with --confirm, the command of the registry; then writes the new digest into the registry."

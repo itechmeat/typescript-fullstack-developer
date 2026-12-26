@@ -2,7 +2,7 @@
 
 Read this when an API is exposed to browsers or the network: security
 headers, CORS, CSRF, body limits, authentication, JWT, cookies, IP rules.
-Facts checked on Hono 5.0.5. Every default below was observed, not taken
+Facts checked on Hono 5.0.6. Every default below was observed, not taken
 from memory.
 
 ## Contents

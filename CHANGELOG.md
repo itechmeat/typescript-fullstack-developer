@@ -5,6 +5,83 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- A topic `design`: how something should look. It covers the direction of a new page, the
+  defaults that make a page look generated, composition, colour and type, screens people
+  work in, words, sample data and pictures, the visual review, and `DESIGN.md`. Most of it
+  is judgement and says so; the words of the owner and the project's own look win.
+- `scripts/design/page-look.ts`: screenshots of a running page at two widths and in both
+  themes, with counts of font sizes, colours, left edges, corners and shadows. It gives no
+  verdict.
+- `scripts/design/design-md-check.ts`: compares the values of a `DESIGN.md` with the tokens
+  of the CSS, theme by theme. The linter of the format reads the file alone.
+- Templates for a `DESIGN.md`, a design brief and the report of a visual review.
+- `css`: `scripts/css/contrast-check.ts` measures the contrast of the token pairs in every
+  theme it finds, and `--pair` adds yours. `scripts/css/spring-easing.ts` turns a spring
+  into a `linear()` easing with its duration and checks the overshoot.
+- `css`: two references. `motion-design.md` says whether something should move, how long
+  and in which direction, with a list that changes and a marker that travels between tabs.
+  `surfaces.md` has shadows, nested corners, gradient borders, glass, cut shapes, text on
+  pictures and lines between items, each with a finished look where it is not supported.
+- `css`: a wide table whose header stays, menus as wide as their button, tooltips that
+  stay on the screen, a sticky header that changes, centring that does not cut content off.
+- `css`: templates that generate long words, long labels and other texts and check that a
+  layout holds them: `text-stress.ts` with its browser test.
+- `css-audit.ts` has three warnings: `100vw` as a width, a `body` that becomes a scroll
+  container, and a font family outside the tokens.
+- `react`: a guide and templates for a screen that cannot contradict itself. One state and
+  one summary give the headline, the badge, the status line and the list; loading, empty,
+  no matches, partial and failed are cases of their own. Laws check it for generated answers.
+- `db-scan.ts`: a finding is accepted with `db-scan-ignore <rule>: <reason>`. `--skip <rule>`
+  leaves a rule out in `db-scan.ts`, `component-audit.ts` and `vitest-audit.ts`, and stderr
+  names it.
+- The whole evaluation can be repeated from the repository: the cards of all tasks, the works
+  that test a judge, the models with their prices, `maintenance/score-evals.ts` for the judges
+  and the tables, `maintenance/eval-agent.ts` for the sandbox, and the steps in
+  `maintenance/evaluation.md`.
+
+### Changed
+
+- Another tool than the default is a choice of the developer and no longer described as a
+  deviation: Node as the runtime, pnpm, jsdom, Tailwind CSS, ESLint, Prettier. The agent
+  follows it without a reason and does not argue. `references/methodology/existing-project.md`
+  has the rule. Apart from pnpm and short notes on Node there are no guides for those tools.
+- `database`: a passage on `pg` under Node: pool, migrator, errors, shutdown. The overview says
+  when `db-scan.ts` is worth a run and when to leave it out.
+- `builtin-scan.ts`, `component-audit.ts` and `lint-setup-audit.ts` exit 2 for a project that
+  does not use Bun, Base UI, or Oxlint and Oxfmt. `--migrate` asks the first two all the same.
+  `vitest-audit.ts` reports a DOM emulation only beside the browser mode. The packages of
+  utility frameworks have their own rule, `utility-package`.
+- Checked again with pnpm 12.31.0, Hono 5.0.6 and TanStack Query 5.108.10.
+
+### Fixed
+
+- The card, the cluster and the sidebar layout held no long word or long button label: they
+  ran over the edge. A short label also gave a target below 24 px.
+- The list templates of `react` and `routing` said "No subjects match this search" when
+  nobody had searched.
+- `db-scan.ts` no longer reports `sql.raw()` of literals of the file, a value quoted with
+  `escapeLiteral()` in a plain place, or a count or a duration as money. It now reports a
+  quoted value inside quotes, a `$$` body or a comment of SQL, where a hostile value breaks out,
+  and a constant in capitals that the file fills from outside.
+- `db-scan.ts` judges a quoted value by its place in the whole text: quotes that a constant or
+  an escape such as `\x27` opens, every dollar mark that Postgres accepts, a list changed under
+  a second name, and a `DO` block built from strings. A chain of constants no longer slows it.
+- An ignore comment behind a closing brace of the code covered the next line too, and the bare
+  marker alone on its line was passed over: `db-scan.ts`, `component-audit.ts`, `css-audit.ts`
+  and `auth-audit.ts`.
+- `migration-audit.ts` did not read a body whose dollar mark has a letter outside ASCII.
+- `page-audit.ts` printed credentials, the values of a query and the fragment of an address. It
+  now prints "..." for them.
+- The guide for pnpm said that Bun runs the code of every such project. It now separates the
+  package manager from the runtime, and names the error of a frozen install without a
+  lockfile when `packageManager` is pinned.
+- `maintenance/run-evals.ts` stopped when an agent had rewritten or removed the history of its
+  repository, and such a run was made again instead of being counted.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added

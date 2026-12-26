@@ -1,6 +1,6 @@
 {
   "note": "For maintainers of the skill. Not loaded by an agent that uses the skill, and linked from no reference. Each entry is a tool the skill makes statements about, with the version those statements were last checked against. Run `bun maintenance/check-versions.ts` to see which tools have a newer release and which topics to revisit. A place where the skill states another version on purpose (an example, a range, the release that changed a behaviour) is listed under otherVersions of the tool with the reason; an entry that no longer matches anything is reported.",
-  "checked": "2026-12-24",
+  "checked": "2026-12-26",
   "tools": [
     {
       "name": "TypeScript",
@@ -30,7 +30,7 @@
     {
       "name": "pnpm",
       "package": "pnpm",
-      "version": "12.30.1",
+      "version": "12.31.0",
       "names": ["pnpm"],
       "topics": ["bun"],
       "docs": "https://pnpm.io"
@@ -103,7 +103,9 @@
         "auth",
         "observability",
         "architecture",
-        "security"
+        "security",
+        "react",
+        "css"
       ],
       "docs": "https://fast-check.dev"
     },
@@ -201,7 +203,7 @@
     {
       "name": "Hono",
       "package": "hono",
-      "version": "5.0.5",
+      "version": "5.0.6",
       "names": ["Hono"],
       "topics": ["hono", "pwa", "routing", "auth", "observability", "architecture", "security"],
       "docs": "https://hono.dev/docs"
@@ -213,6 +215,14 @@
       "names": ["`@hono/bun`"],
       "topics": ["hono", "routing", "auth", "observability"],
       "docs": "https://hono.dev/docs/getting-started/bun"
+    },
+    {
+      "name": "Hono Node server",
+      "package": "@hono/node-server",
+      "version": "2.2.0",
+      "names": ["`@hono/node-server`"],
+      "topics": ["hono", "database"],
+      "docs": "https://hono.dev/docs/getting-started/nodejs"
     },
     {
       "name": "Hono Zod validator",
@@ -317,6 +327,7 @@
       "version": "1.66.1",
       "names": ["Playwright"],
       "topics": [
+        "design",
         "vitest",
         "shadcn-base-ui",
         "pwa",
@@ -401,7 +412,7 @@
     {
       "name": "TanStack Query",
       "package": "@tanstack/react-query",
-      "version": "5.108.9",
+      "version": "5.108.10",
       "names": ["TanStack Query"],
       "topics": ["react", "routing", "auth", "architecture"],
       "docs": "https://tanstack.com/query/latest"
@@ -624,6 +635,14 @@
       "docs": "https://pglite.dev/docs"
     },
     {
+      "name": "node-postgres",
+      "package": "pg",
+      "version": "8.23.1",
+      "names": ["`pg`", "node-postgres"],
+      "topics": ["database"],
+      "docs": "https://node-postgres.com"
+    },
+    {
       "name": "PGlite socket",
       "package": "@electric-sql/pglite-socket",
       "version": "0.3.5",
@@ -774,6 +793,14 @@
       "names": ["web-vitals"],
       "topics": ["observability"],
       "docs": "https://github.com/GoogleChrome/web-vitals"
+    },
+    {
+      "name": "DESIGN.md format and linter",
+      "package": "@google/design.md",
+      "version": "0.5.0",
+      "names": ["`@google/design.md`"],
+      "topics": ["design"],
+      "docs": "https://github.com/google-labs-code/design.md"
     },
     {
       "name": "Knip",

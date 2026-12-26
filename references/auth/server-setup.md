@@ -2,7 +2,7 @@
 
 Read this when adding Better Auth to an API, changing its plugins, creating
 its tables, or upgrading it. Everything here was run on better-auth 1.7.32,
-Hono 5.0.5, Drizzle ORM 0.45.4, drizzle-kit 0.31.11 and Bun 1.5.0.
+Hono 5.0.6, Drizzle ORM 0.45.4, drizzle-kit 0.31.11 and Bun 1.5.0.
 
 ## Contents
 

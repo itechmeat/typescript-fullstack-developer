@@ -4,7 +4,7 @@ Read this when another service calls your API to report an event: a payment, a
 push to a repository, a message to a bot, a bounced mail. How to send webhooks to
 addresses of your users is in
 [requests-to-given-addresses.md](requests-to-given-addresses.md). Checked on Bun
-1.5.0 with Hono 5.0.5, Zod 4.6.7 and version 1.4.2 of the reference library
+1.5.0 with Hono 5.0.6, Zod 4.6.7 and version 1.4.2 of the reference library
 `standardwebhooks`.
 
 ## Contents

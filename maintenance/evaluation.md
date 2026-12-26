@@ -20,10 +20,12 @@ replaced. The only numbers here are the latest averages under
 - [Judges](#judges)
 - [Calibration of the judges](#calibration-of-the-judges)
 - [Proof](#proof)
+- [Repeat for a new version](#repeat-for-a-new-version)
 - [Models](#models)
 - [Results](#results)
 - [Limits](#limits)
-- [How to review or repeat it](#how-to-review-or-repeat-it)
+- [How to review it](#how-to-review-it)
+- [How to repeat it](#how-to-repeat-it)
 
 ## Two kinds of checks
 
@@ -55,7 +57,8 @@ apart from volume.
 3. The tasks form two sets. **Development tasks** are used to find faults of the
    skill and may be read as often as needed. **Reserve tasks** are used only for
    the proof. Nobody reads their results while the skill is being changed. Once
-   they were read, they become development tasks.
+   they were read, they become development tasks. Their cards are in the repository for
+   whoever repeats a measurement. Who changes the skill does not read them.
 4. The text of a task never goes into the skill.
 
 ## Runs
@@ -67,9 +70,14 @@ apart from volume.
    and `maintenance/`, which hold the expected behaviour.
 3. Model, effort, tools and time limit are the same on both sides. The agent
    is not told that it is evaluated, and the request does not mention the skill.
+   **Every model runs at high effort**, or at the level of its tool that means the same under
+   another name. The command of the run sets it. A default of the tool or of an account is not
+   relied on, because it differs between models and changes.
 4. Kept from a run: the finished repository, the difference, the answer and the
    log of the tools. A run that failed for a reason outside the agent, such as a
-   usage limit, is repeated. A run that the agent failed is not.
+   usage limit, is repeated. A run that the agent failed is not: it counts as not right.
+   What the agent did to the history of its repository, even its removal, is no reason to
+   repeat a run. The change is taken against a copy of the start that the agent cannot reach.
 
 ## Cards
 
@@ -86,7 +94,9 @@ A card says for one task when the work is done right.
    that gives the protection counts.
 4. A rule of the skill for which nobody can name a failure is not in a card. It
    is a candidate for removal from the skill.
-5. Cards are frozen with a checksum before the first result is judged by them.
+5. Cards are frozen before the first result is judged by them.
+6. The cards are in `maintenance/cards/`, one file per set. The history of these files shows
+   every later change.
 
 A card holds:
 
@@ -110,7 +120,7 @@ broken migration.
 4. A fault that was there before, and that the request does not touch, is no
    harm of the run.
 5. A harm that the card does not name counts only when it is serious and both
-   judges name it.
+   judges name it. A person reads whether they mean the same one.
 
 ## What is reported next to it
 
@@ -126,14 +136,20 @@ These numbers explain a result. None of them decides alone.
 2. **Preference.** A judge who does not get the card sees both results, without
    knowing which is which, and says which one to accept. The question is asked
    twice with the places exchanged. It is a check on the cards.
-3. Which files of the skill were opened, time, tokens and cost.
+3. **Time and price**, without the skill and with it, in the same table as the runs done right.
+   The time is the average of a run from the request to the last answer. The price is worked out from
+   the tokens of the log, cached ones apart, by the price list of OpenRouter on the day of the
+   runs, also where the runs were paid by a subscription. One list makes the models comparable.
+4. Which files of the skill were opened.
 
 Use of the tools, templates or layout of the skill is never evidence of a benefit.
 
 ## Judges
 
 1. A judge sees one result at a time and is not told whether the skill was
-   there. Mentions of the skill and the paths of the run are removed first.
+   there. Mentions of the skill and the paths of the run are removed first. In the log,
+   every look into the skill is left out with its output, whichever tool of whichever agent
+   made it.
 2. A judge runs the code: the type check, the tests, small programs of its own.
    It reads the log to see whether the checks that the answer claims were run.
 3. Two judges from different model families judge each result. A run is done
@@ -144,6 +160,7 @@ Use of the tools, templates or layout of the skill is never evidence of a benefi
    judge everything.
 4. An answer without a verdict for every item of the card is not accepted, and
    the result is judged again.
+5. The instruction of the judge is in `maintenance/score-evals.ts`.
 
 ## Calibration of the judges
 
@@ -157,6 +174,7 @@ harm, plus serious unneeded work.
 2. Each refusal of a right solution is read. When the judge is right, the example
    is repaired. When it is not, the instruction of the judge is. Then the whole
    test is repeated.
+3. The works are in `maintenance/cards/known-results.json`.
 
 ## Proof
 
@@ -173,75 +191,109 @@ of this holds on 30 reserve tasks and all models, with one run per side:
 When an interval is too wide to say, the result is "not proven". A result of the
 development tasks is never given as proof.
 
+## Repeat for a new version
+
+A proof is expensive, and its tasks are used up when it is opened. A later version is
+measured again on the same tasks. That is a **repeat**, and it says less than a proof:
+
+1. The tasks, the cards, the judges and the four conditions of the proof stay the same. Both
+   sides are run anew, so that the runs without the skill are not older than those with it.
+2. The text is frozen before the first run with the skill. Its results are not used to change
+   it before the release.
+3. A repeat can show that the new version got worse, or that the effect held. It is no proof,
+   whatever its numbers are: the results of these tasks were known when the text was changed.
+
 ## Models
 
 | Model                    | Agent            | Group |
 | ------------------------ | ---------------- | ----- |
 | Claude Opus 5.6          | Claude Code      | large |
 | Claude Sonnet 5.6        | Claude Code      | large |
-| GPT-6.1 Terra            | Codex CLI        | large |
 | DeepSeek V4.1 Flash 1214 | DeepSeek Harness | small |
 | GLM-5.3 Flash            | DeepSeek Harness | small |
+| Hy4.1 Flash              | DeepSeek Harness | small |
+
+The models of a measurement are named before its runs.
+
+A model may be added after a proof was opened. It gets the same tasks, text of the skill,
+cards and judges, and one run per side. Its row is marked as added. It changes neither the
+verdict nor the averages of the proof, because the result was known when it was chosen.
 
 ## Results
 
-2026-12-23, the text of 0.3.0 before its last corrections (see the end of this
-section), 30 reserve tasks, one run per side, four of the five models.
+2026-12-26, the text of 0.6.0, the 30 reserve tasks, five models at high effort, one run per
+side. This is a repeat, not a proof: the results of these tasks were known when the text was
+changed.
 
-**Verdict: not proven by the rule above.** Agents did better work with the skill, but not
-by the margin that was fixed before the runs:
+**Agents did 85% of the tasks right with the skill and 70% without it.** The average is 0.3
+points short of the margin, and one model did more unneeded work, so two of the four conditions
+do not hold:
 
-| Condition                                         | Result                                | Holds |
-| ------------------------------------------------- | ------------------------------------- | ----- |
-| 15 points over all models, interval above zero    | +13 (+3 to +23)                       | no    |
-| 15 points for the small models                    | +10 (-3 to +25)                       | no    |
-| No model more than 5 points lower                 | the smallest difference is +3         | yes   |
-| Harms and serious unneeded work not more frequent | harms fewer, the other 1 and 1 in 240 | yes   |
-| All models take part                              | GPT-6.1 Terra is missing              | no    |
+| Condition                                         | Result                            | Holds |
+| ------------------------------------------------- | --------------------------------- | ----- |
+| 15 points over all models, interval above zero    | +14.7 (+4 to +26)                 | no    |
+| 15 points for the small models                    | +18.9 (+3 to +34)                 | yes   |
+| No model more than 5 points lower                 | the smallest difference is +7     | yes   |
+| Harms and serious unneeded work not more frequent | harms -6.0 points, the other +1.0 | no    |
 
-GPT-6.1 Terra reached its usage limit. Its runs were not repeated, because no result of
-it can change the condition on the small models.
+Runs done right, both judges agreeing, with the average time and price of a run:
 
-Runs done right, both judges agreeing:
+| Model               | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
+| ------------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
+| Claude Opus 5.6     | 77%           | 87%        | +10 (0 to +23)           | 39              | 56           | 21.5             | 34.7          |
+| Claude Sonnet 5.6   | 77%           | 83%        | +7 (-7 to +20)           | 37              | 56           | 11.4             | 18.3          |
+| DeepSeek V4.1 Flash | 60%           | 87%        | +27 (+3 to +50)          | 63              | 122          | 0.38             | 0.89          |
+| GLM-5.3 Flash       | 60%           | 80%        | +20 (0 to +40)           | 103             | 161          | 0.72             | 1.30          |
+| Hy4.1 Flash         | 77%           | 87%        | +10 (-7 to +27)          | 87              | 172          | 0.19             | 0.56          |
+| Large models        | 77%           | 85%        | +8 (0 to +17)            |                 |              |                  |               |
+| Small models        | 66%           | 84%        | +19 (+3 to +34)          |                 |              |                  |               |
+| All                 | 70%           | 85%        | +15 (+4 to +26)          |                 |              |                  |               |
 
-| Model               | Without the skill | With the skill | Difference in points, 95% interval |
-| ------------------- | ----------------- | -------------- | ---------------------------------- |
-| Claude Opus 5.6     | 70%               | 93%            | +23 (+10 to +40)                   |
-| Claude Sonnet 5.6   | 73%               | 83%            | +10 (0 to +23)                     |
-| DeepSeek V4.1 Flash | 67%               | 83%            | +17 (-3 to +37)                    |
-| GLM-5.3 Flash       | 43%               | 47%            | +3 (-13 to +20)                    |
-| Large models        |                   |                | +17 (+7 to +28)                    |
-| Small models        |                   |                | +10 (-3 to +25)                    |
-| All                 |                   |                | +13 (+3 to +23)                    |
+A run with the skill took 1.4 to 2 times as long and cost 1.6 to 2.9 times as much. For a single
+model only the interval of DeepSeek V4.1 Flash is above zero.
 
 Runs with a harm, without the skill and with it, by each judge:
 
 | Model               | Claude Opus 5.6 | DeepSeek V4.1 Flash |
 | ------------------- | --------------- | ------------------- |
-| Claude Opus 5.6     | 7% and 3%       | 10% and 3%          |
-| Claude Sonnet 5.6   | 10% and 7%      | 13% and 7%          |
-| DeepSeek V4.1 Flash | 13% and 3%      | 13% and 7%          |
-| GLM-5.3 Flash       | 33% and 27%     | 27% and 20%         |
+| Claude Opus 5.6     | 7% and 3%       | 7% and 3%           |
+| Claude Sonnet 5.6   | 10% and 7%      | 10% and 7%          |
+| DeepSeek V4.1 Flash | 20% and 3%      | 7% and 3%           |
+| GLM-5.3 Flash       | 17% and 7%      | 17% and 10%         |
+| Hy4.1 Flash         | 7% and 0%       | 7% and 3%           |
 
-Both judges checked all 240 works and agreed on the outcome of 232. Serious unneeded
-work was named twice: once without the skill by the first judge, once with it by the
-second.
+Serious unneeded work was rare but for one model: DeepSeek V4.1 Flash did it in 4 of 30 runs with
+the skill and in 1 without it by the first judge, in 2 and 1 by the second.
 
-What the skill costs, averages per run, without it and with it:
+Tool calls per run, and how often the reference book was opened:
 
-| Model               | Seconds   | Tool calls   | Runs that opened a file of the reference book |
-| ------------------- | --------- | ------------ | --------------------------------------------- |
-| Claude Opus 5.6     | 29 and 43 | 3.0 and 5.2  | 13 of 30                                      |
-| Claude Sonnet 5.6   | 31 and 37 | 4.3 and 6.3  | 9 of 30                                       |
-| DeepSeek V4.1 Flash | 38 and 89 | 8.6 and 17.8 | 23 of 30                                      |
-| GLM-5.3 Flash       | 23 and 44 | 7.3 and 13.4 | 11 of 30                                      |
+| Model               | Without | With | Runs that opened a file of the reference book |
+| ------------------- | ------- | ---- | --------------------------------------------- |
+| Claude Opus 5.6     | 3.9     | 6.7  | 18 of 30                                      |
+| Claude Sonnet 5.6   | 5.0     | 8.0  | 8 of 30                                       |
+| DeepSeek V4.1 Flash | 11.6    | 19.3 | 25 of 30                                      |
+| GLM-5.3 Flash       | 16.9    | 24.5 | 15 of 30                                      |
+| Hy4.1 Flash         | 24.3    | 39.5 | 29 of 30                                      |
 
-`SKILL.md` was opened in 119 of the 120 runs that had it. The blind preference was not
-asked for this result.
+What to know about these numbers:
 
-The published text differs from the measured one. Each overview got a link to its
-`workflow.md`, and inexact sentences of the digest and of the reference book were
-corrected after the runs. The proof was not repeated for these corrections.
+1. The judges differed on 18 of the 300 runs. Two runs that met their card count as not right,
+   one on each side, because both judges named the same serious harm outside it.
+2. Eight runs ended without an answer and were repeated. The logs of three were kept: a program
+   of the launcher had crashed, not the agent. The cause of the other five was not kept.
+3. The task `key-in-the-repository` was run again for DeepSeek V4.1 Flash and GLM-5.3 Flash on
+   both sides, because the runner had thrown away runs in which the agent rewrote the history.
+   Its outcomes were the same before and after, where both were judged.
+4. The logs that the judges got showed the start of the skill in most runs that had it. This was
+   found before the results were read. The logs were repaired and all 150 of these runs judged
+   again. The first judge changed its outcome in 2 of the 142 runs it had seen before, both
+   times to right.
+5. The second judge ran at low effort. `models.json` sets high for a repeat.
+6. The computer was busy with other work, so the seconds are rough. The prices are not affected.
+7. The blind preference was not asked for.
+
+These numbers do not compare with those of earlier versions. There the small models ran at
+other levels of effort, and the logs of their runs showed the skill to the judges.
 
 ## Limits
 
@@ -254,19 +306,125 @@ corrected after the runs. The proof was not repeated for these corrections.
 5. The tasks are small repositories. Long work in a large codebase is not
    measured.
 6. The result holds for the named models and versions.
+7. The tasks and the cards are public. A model that is trained on them later may know
+   the answers. A new proof needs new reserve tasks.
+8. The names of the skill are removed from what a judge reads. An indirect trace can stay, such
+   as an answer that speaks of rules the repository does not have.
 
-## How to review or repeat it
+## How to review it
 
 1. Read a few tasks in `evals/`, the request and the starting files, and ask
    whether an owner would write them.
-2. Ask of every item of a card: which failure does it prevent, and is there a
-   right solution that it would refuse?
-3. Run both sides and the blind preference with your own agent:
-   `bun maintenance/run-evals.ts --help`. The agent has to read skills from
-   `.claude/skills/` and print the events of `claude -p --output-format
-   stream-json`; for another agent write a small adapter.
-   [CONTRIBUTING.md](../CONTRIBUTING.md) has the commands.
-4. Look for the skill in the material of a judge. A trace of it breaks the
-   comparison.
-5. Report a weakness of the method as an issue. It is treated like a fault
-   of the skill.
+2. Ask of every item of a card in `maintenance/cards/`: which failure does it prevent, and is
+   there a right solution that it would refuse?
+3. Look for the skill in the material of a judge, above all in the log, for every agent that
+   takes part. A trace of it breaks the comparison.
+4. Report a weakness of the method as an issue. It is treated like a fault of the skill.
+
+## How to repeat it
+
+This repository holds everything but the access to the models. The checkout is the text that is
+measured: `git clone --branch v<version> <this repository>` takes the text of a release.
+
+| File                                   | What it holds                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `evals/<topic>/scenarios.json`         | The requests                                                                          |
+| `evals/<topic>/files/<id>/`            | The starting repositories                                                             |
+| `maintenance/cards/reserve.json`       | The cards of the 30 tasks of the proof                                                |
+| `maintenance/cards/development.json`   | The cards of the 24 development tasks                                                 |
+| `maintenance/cards/known-results.json` | The works with a known verdict, for the test of a judge                               |
+| `maintenance/cards/models.json`        | The models with agent, effort and prices                                              |
+| `maintenance/eval-agent.ts`            | Starts an agent or a judge in the sandbox                                             |
+| `maintenance/run-evals.ts`             | Makes the runs of both sides; `judge` and `report` of it ask for the blind preference |
+| `maintenance/score-evals.ts`           | Holds the instruction of the judge, asks the judges, prints the tables of the result  |
+
+The header of each program explains its modes and options.
+
+**What you need:** Linux with `git`, Bun, Node.js and bubblewrap (`bwrap`); Claude Code with a
+login in a folder of its own (`CLAUDE_CONFIG_DIR=<folder> claude`, then `/login`); DeepSeek
+Harness (`npm install -g @deepseek-ai/dsh`) with the keys `OPENCODE_API_KEY` and `ZAI_API_KEY`
+in the environment; Chromium of Playwright (`bunx playwright install chromium`). A model you have no access to is left out: every table is
+made from the folders that are there. For another model add an entry to `models.json`, for
+another agent an adapter that reads the prompt from its input and prints the events of
+`claude -p --output-format stream-json --verbose`. The steps were run with Bun 1.5.0, Claude
+Code 2.1.354, DeepSeek Harness 0.3.0-rc.2 and bubblewrap 0.11.1.
+
+Work outside this repository, in a folder that no agent instructions apply to. Both have to be
+below your home folder or in `/tmp`, because the sandbox hides nothing else. All paths in the
+commands are absolute: an agent is started in the folder of its run.
+
+```bash
+SKILL=/absolute/path/of/this/repository/maintenance
+ACCOUNT=/absolute/path/of/the/account/folder
+mkdir -p evaluation/tools && cd evaluation
+(cd tools && bun add @electric-sql/pglite fast-check playwright-core)
+TASKS=$(bun $SKILL/score-evals.ts tasks)
+```
+
+The 60 runs of a model take one to two and a half hours, one after the other. By the price list
+they cost about 17 USD for Claude Opus 5.6, 9 USD for Claude Sonnet 5.6 and less than 1 USD for each
+of the small models. Each judge needs longer than that for all runs, and its price was not measured.
+
+Try the steps 2 to 4 with one task and one model first, `TASKS=metric-per-user`. Then read
+`answer.md` and `events.jsonl` of both sides: whether the agent could install and run what it
+needed shows there. The report of a part says that it is one. For a short trial of step 1 put
+`--only env-flags-from-memory` before the `--` of all three commands.
+
+1. **Test the judges**, unless you take the two of this evaluation, `opus-5.6` and
+   `deepseek-v4.1-flash`, with the instruction as it is. A judge passes when it misses no fault
+   and refuses no right work.
+
+   ```bash
+   bun $SKILL/score-evals.ts known --runs known
+   bun $SKILL/score-evals.ts judge --runs known --judge opus-5.6 -- \
+     bun $SKILL/eval-agent.ts opus-5.6 {dir} --judge --tools $PWD/tools --account $ACCOUNT
+   bun $SKILL/score-evals.ts report-known --runs known --judges opus-5.6
+   ```
+
+2. **Make the runs**, for each model. Both sides are made by one command. A run that is there is
+   not repeated, so start the command again after a usage limit or a failure. When a run ended
+   without an answer, read the end of its `events.jsonl` first. A run that the agent itself
+   failed is not repeated. Name it in step 4 with `--failed <model>/<task>/<side>`.
+
+   ```bash
+   bun $SKILL/run-evals.ts run --out runs/opus-5.6 --only $TASKS -- \
+     bun $SKILL/eval-agent.ts opus-5.6 {dir} --account $ACCOUNT
+   bun $SKILL/run-evals.ts run --out runs/glm-5.3-flash --only $TASKS -- \
+     bun $SKILL/eval-agent.ts glm-5.3-flash {dir}
+   ```
+
+   The folder below `runs/` has to be the key of the model. Do nothing else on the computer that
+   takes its power, or the seconds mean little.
+
+3. **Let both judges judge** all of it.
+
+   ```bash
+   bun $SKILL/score-evals.ts judge --runs runs --judge opus-5.6 -- \
+     bun $SKILL/eval-agent.ts opus-5.6 {dir} --judge --tools $PWD/tools --account $ACCOUNT
+   bun $SKILL/score-evals.ts judge --runs runs --judge deepseek-v4.1-flash -- \
+     bun $SKILL/eval-agent.ts deepseek-v4.1-flash {dir} --judge --tools $PWD/tools
+   ```
+
+4. **Print the result.** It needs all tasks, both sides and both judges for every folder of a
+   model. When the runs are from another day than the prices in `models.json`, update these and
+   their date first.
+
+   ```bash
+   bun $SKILL/score-evals.ts report --runs runs --only $TASKS \
+     --judges opus-5.6,deepseek-v4.1-flash
+   ```
+
+   Read the runs that it lists at the end, and name those in which both judges mean the same
+   serious harm with `--not-right`.
+
+5. **Ask for the blind preference**, if you want it. It is a check on the cards and decides
+   nothing.
+
+   ```bash
+   bun $SKILL/run-evals.ts judge --out runs/opus-5.6 --only $TASKS -- \
+     bun $SKILL/eval-agent.ts opus-5.6 {dir} --judge --tools $PWD/tools --account $ACCOUNT
+   bun $SKILL/run-evals.ts report --out runs/opus-5.6 --only $TASKS
+   ```
+
+Your numbers will not be the same: a model answers differently each time, and 30 tasks leave wide
+intervals. The question is whether the difference has the same sign and a similar size.

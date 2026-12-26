@@ -88,6 +88,7 @@ const ROWS: readonly Row[] = [
   { script: "bun/builtin-scan.ts", input: "empty folder", args: ["--root", "."] },
   { script: "css/baseline-check.ts", input: "empty folder", args: ["."] },
   { script: "css/css-audit.ts", input: "empty folder", args: ["."] },
+  { script: "css/contrast-check.ts", input: "empty folder", args: ["."] },
   { script: "css/module-types.ts", input: "empty folder", args: ["."] },
   { script: "database/db-scan.ts", input: "empty folder", args: ["--root", "."] },
   {
@@ -269,6 +270,12 @@ const ROWS: readonly Row[] = [
     args: ["."],
     files: { "src/a.ts": "export const a = 1;\n" },
   },
+  {
+    script: "design/design-md-check.ts",
+    input: "file without values",
+    args: ["DESIGN.md", "--css", "tokens.css"],
+    files: { "DESIGN.md": "---\nname: Sample\n---\n", "tokens.css": ":root { --ink: #000; }\n" },
+  },
   { script: "vitest/vitest-audit.ts", input: "empty folder", args: ["--root", "."] },
   { script: "zod/border-scan.ts", input: "empty folder", args: ["."] },
   { script: "zod/contract-diff.ts", input: "no module named", args: ["check"] },
@@ -288,10 +295,14 @@ const NO_FILE_INPUT: Readonly<Record<string, string>> = {
     "a module the audits of vite, vitest, react and shadcn-base-ui import, not a tool",
   "accessibility/page-audit.ts":
     "loads pages over HTTP; one that does not load or stays empty exits 2 (run by hand)",
+  "design/page-look.ts":
+    "loads pages over HTTP; one that does not load or shows no text exits 2 (run by hand)",
   "architecture/scaffold.ts": "creates a workspace from templates; it scans no input",
   "architecture/source.ts": "a module the architecture scripts import, not a tool",
+  "css/css-colour.ts": "a module the scripts about colours import, not a tool",
   "css/css-source.ts": "a module the css scripts import, not a tool",
   "security/capabilities.ts": "a module the security scripts import, not a tool",
+  "css/spring-easing.ts": "prints an easing from numbers; it reads no file",
   "css/fluid-scale.ts": "prints a scale from numbers; it reads no file",
   "bun/env-files.ts": "explains which .env files Bun loads; none is a true answer, not a pass",
 };

@@ -50,6 +50,9 @@ maintenance/moved-text.ts     shows that a split of references lost no line
 maintenance/check-powers.ts   compares assets/security/script-powers.json with the code of the scripts
 maintenance/check-docs.ts     compares README.md, CHANGELOG.md and the other documents with the repository
 maintenance/run-evals.ts      runs scenarios with and without the skill and compares the results
+maintenance/score-evals.ts    judges those runs against the cards and prints the tables of the result
+maintenance/eval-agent.ts     starts an agent or a judge in a sandbox for these two programs
+maintenance/cards/            what each task demands, works with a known verdict, models with prices
 maintenance/evaluation.md     how the effect of the skill is measured: criteria, judges, models, latest result
 maintenance/checksums.ts      prints the checksums of a release and compares a copy with them
 ```
@@ -273,7 +276,8 @@ bun maintenance/run-evals.ts judge --out ../evals-out -- <agent command>
 bun maintenance/run-evals.ts report --out ../evals-out
 ```
 
-1. The agent command brings the sandbox. An agent that can read this repository
+1. The agent command brings the sandbox. `bun maintenance/eval-agent.ts <model> {dir}` is
+   one that does. An agent that can read this repository
    or the skills of the user makes the side without the skill worthless.
 2. The judge does not know which side had the skill, and is asked twice with the
    places exchanged.

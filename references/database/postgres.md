@@ -12,6 +12,7 @@ PgBouncer, `int8`) is the topic `bun`. Locks taken by ALTER TABLE are in
 ## Contents
 
 - Driver and pool
+- With pg on Node
 - DDL is transactional, with exceptions
 - Timeouts
 - Types
@@ -41,6 +42,29 @@ PgBouncer, `int8`) is the topic `bun`. Locks taken by ALTER TABLE are in
    `bun`).
 3. A connection string is a secret: it comes from the parsed environment,
    never from code or a log line ([security.md](security.md)).
+
+## With pg on Node
+
+A server that runs on Node, or a library that demands `pg`, keeps that driver. The Postgres
+schema, the queries and the migrations folder stay the same. Run on Node 26.15.1 with `pg`
+8.23.1, `drizzle-orm` 0.45.4 and `@hono/node-server` 2.2.0 against PGlite behind a socket; a
+pool under load and a server across a network were not run.
+
+```ts
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import * as schema from "./schema.ts";
+
+export const pool = new Pool({ connectionString: config.databaseUrl, max: 10 });
+pool.on("error", (error) => log.error({ error }, "idle connection lost"));
+export const db = drizzle({ client: pool, schema });
+```
+
+1. The migrator is `migrate` of `drizzle-orm/node-postgres/migrator`, called by the deploy step.
+2. The SQLSTATE stands in `error.cause.code`, the name in `error.cause.constraint`
+   ([queries.md](queries.md)). `jsonb()` needs no custom type here: it stored an object.
+3. **Shutdown: first the server, then the pool.** `await pool.end()` comes in the callback of
+   `server.close()`. Open requests and streams: `references/hono/serving-on-bun.md`, "On Node".
 
 ## DDL is transactional, with exceptions
 

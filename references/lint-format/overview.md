@@ -19,6 +19,10 @@ applies, what always holds, and which other file of the folder to read.
 
 ## Rules that always apply
 
+They are written for Oxlint and Oxfmt, the default. A project whose developers chose
+ESLint, Prettier or Biome keeps it: the rules hold there too, with its own tools and commands, and
+[migration.md](migration.md) is only for a move that somebody asked for.
+
 1. **The tools own the text.** Code is formatted by Oxfmt and checked by
    Oxlint, never by hand and never by a second formatter on the same
    files. A diff full of hand-made spacing changes is noise in review.
@@ -76,7 +80,7 @@ and upgrade on purpose (see [setup.md](setup.md)).
 | `templates/lint-format/vscode-settings.json` | Format and safe fixes on save in the editor |
 | `templates/lint-format/agents-section.md` | The lint and format section of a project's agent instructions |
 | `templates/lint-format/lint-gate.test.ts` | A test that proves the lint and format gate fails on seeded faults |
-| `scripts/lint-format/lint-setup-audit.ts` | Lists every place where the setup breaks a rule of this topic. Exit 0 only when there is none |
+| `scripts/lint-format/lint-setup-audit.ts` | Lists every place where the setup breaks a rule of this topic. Exit 0 only when there is none, 2 for a project that uses ESLint, Prettier or Biome and in no folder Oxlint or Oxfmt |
 | `scripts/lint-format/format-changed.ts` | Checks, or with `--write` fixes and formats, only the files of the current change |
 | `scripts/lint-format/rule-adoption.ts` | Measures one rule per folder and prints the override block for an adoption without warnings |
 | `scripts/lint-format/suppression-scan.ts` | Lists inline lint and format directives, in the tree or only those a change adds |

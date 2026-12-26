@@ -137,8 +137,9 @@ On 2026-12-21, from web-features 3.51.0:
 | `oklch()`, `color-mix()`, `color()`, `light-dark()`, `color-scheme` | Relative colours (2024-09-16) | Scroll-state queries (Chromium) |
 | `clamp()`, `min()`, `max()`, `pow()`, `round()` | Popover (2025-01-27), view transitions (2025-10-14) | Customizable select (Chromium, Safari) |
 | `svh`, `dvh`, `lvh`, `cap`, `lh` | `::details-content` (2025-09-16), `content-visibility` (2025-09-15) | `accent-color` (not on every core browser) |
-| `<dialog>`, `:modal`, `prefers-reduced-motion`, `forced-colors`, `prefers-contrast` | `@scope` (2026-03-24), style queries (2026-05-19) | `corner-shape`, gap decorations, `if()` |
+| `<dialog>`, `:modal`, `prefers-reduced-motion`, `forced-colors`, `prefers-contrast` | `@scope` (2026-03-24), style queries (2026-05-19) | `corner-shape` (Chromium, Safari), gap decorations (Chromium), `if()` |
 | `text-wrap: balance`, `font-display`, `font-variation-settings` | `field-sizing` (2026-06-16), `text-box` (2026-08-18) | `prefers-reduced-transparency` |
 | Media query range syntax, `overflow: clip`, scroll snap | Scroll-driven animations (2026-10-27) | |
-| | Anchor positioning, cross-document view transitions (2026-12-08) | |
+| | Anchor positioning, `background-clip: border-area`, cross-document view transitions (2026-12-08) | Transitions of `anchor()` (no Firefox) |
 | | `closedby`, `popover="hint"`, font metric overrides (2026-12-14) | |
+| | `backdrop-filter` (2024-09-16), `shape()` (2026-02-24), view transition types (2026-01-13) | |

@@ -1,5 +1,5 @@
 {
-  "note": "The rules that scripts/database/db-scan.ts reads. reads strings: the rule also sees the text of string literals. kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all); named: the first argument is a column name, or the key before the call when it is missing. kind line: a match of pattern, where ^ is the start of a line; kind loop: a query inside the body of a loop; kind project: decided by the script from the whole project. kind name: reported for a call of a rule that has its id in names, when the substitution stands in the place of a table, a column or a sort order and does not come from literals of the file. onlyIfImports limits a rule to files that import one of the modules, pathPattern to paths, exceptPath leaves paths out. tests false leaves out test files and their helpers. perFile reports the first place of a file with the number of places. Severity error fails the scan.",
+  "note": "The rules that scripts/database/db-scan.ts reads. reads strings: the rule also sees the text of string literals. kind call: a call of callee whose arguments match forbid (any) or miss requireAll (all); named: the first argument is a column name, or the key before the call when it is missing. kind line: a match of pattern, where ^ is the start of a line; kind loop: a query inside the body of a loop; kind project: decided by the script from the whole project. kind name: reported for a call of a rule that has its id in names, when the substitution stands in the place of a table, a column or a sort order and does not come from literals of the file. onlyIfImports limits a rule to files that import one of the modules, pathPattern to paths, exceptPath leaves paths out. tests false leaves out test files and their helpers. literals: a text whose substitutions are all literals of the file, constants or quoted for their place is not reported. perFile reports the first place of a file with the number of places. Severity error fails the scan.",
   "rules": [
     {
       "id": "sql-raw-dynamic",
@@ -8,6 +8,7 @@
       "kind": "call",
       "callee": "sql\\.raw",
       "reads": "strings",
+      "literals": true,
       "forbid": [
         "^(?!\\s*`(?:[\\w\".]|\\$\\{[^{}`]*\\})+`\\s*,?\\s*$)[\\s\\S]*\\$\\{",
         "^\\s*(?:(?:\"[^\"\\n]*\"|'[^'\\n]*'|`[^`$]*`)\\s*\\+\\s*)+(?![\\s\"'`])",
@@ -24,6 +25,7 @@
       "kind": "call",
       "callee": "sql\\.raw",
       "reads": "strings",
+      "literals": true,
       "forbid": ["^\\s*`(?=[^`]*\\$\\{)(?:[\\w\".]|\\$\\{[^{}`]*\\})+`\\s*,?\\s*$"],
       "message": "sql.raw() builds a name of a table or a column: safe only when the name comes from the code, never from a request.",
       "fix": "Use sql.identifier(), or a map from the allowed names to columns.",
@@ -38,7 +40,7 @@
       "forbid": ["^\\s*`[^`]*\\$\\{", "^[^,]*(?:\\+(?!\\s*[\"'`])|(?<![\"'`]\\s*)\\+)"],
       "names": "string-built-name",
       "message": "unsafe() with a built string sends the value as SQL text.",
-      "fix": "Pass the values as the second argument, or use the tagged template of the client.",
+      "fix": "Pass the values as the second argument, or use the tagged template of the client. A statement that takes no parameters (CREATE FUNCTION, SET, COPY) gets the value through escapeLiteral() of pg in a plain place; inside quotes or a $$ body that does not protect: pass the whole body through escapeLiteral().",
       "reference": "references/database/security.md"
     },
     {
@@ -49,9 +51,9 @@
       "callee": "[\\w$.]*\\.(?:run|query|prepare|exec|execute)",
       "reads": "strings",
       "forbid": [
-        "^\\s*`[\\s(]*(?i:select|insert|update|delete|with|replace|create|alter|drop|pragma|truncate|vacuum|attach|explain|set|copy|values|call|merge|grant|revoke|analyze|reindex|show|savepoint|lock|refresh|comment|notify|listen)\\b(?:[^`\\\\]|\\\\.)*?\\$\\{",
+        "^\\s*`[\\s(]*(?i:select|insert|update|delete|with|replace|create|alter|drop|pragma|truncate|vacuum|attach|explain|set|copy|values|call|merge|grant|revoke|analyze|reindex|show|savepoint|lock|refresh|comment|notify|listen|do(?=\\s+(?:language\\b|'|\\$[\\w\\u0080-\\uFFFF]*\\$)))\\b(?:[^`\\\\]|\\\\.)*?\\$\\{",
         "^\\s*`\\$\\{(?:[^`\\\\]|\\\\.)*\\b(?i:where|from|values|order by|limit)\\b",
-        "^\\s*(?=[\"'`][\\s(]*(?i:select|insert|update|delete|with|replace|create|alter|drop|pragma|truncate|vacuum|attach|explain|set|copy|values|call|merge|grant|revoke|analyze|reindex|show|savepoint|lock|refresh|comment|notify|listen)\\b)(?:(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`[^`$]*`)\\s*\\+\\s*)+(?![\\s\"'`])"
+        "^\\s*(?=[\"'`][\\s(]*(?i:select|insert|update|delete|with|replace|create|alter|drop|pragma|truncate|vacuum|attach|explain|set|copy|values|call|merge|grant|revoke|analyze|reindex|show|savepoint|lock|refresh|comment|notify|listen|do(?=\\s+(?:language\\b|'|\\$[\\w\\u0080-\\uFFFF]*\\$)))\\b)(?:(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`[^`$]*`)\\s*\\+\\s*)+(?![\\s\"'`])"
       ],
       "onlyIfImports": [
         "bun:sqlite",
@@ -65,7 +67,7 @@
       ],
       "names": "string-built-name",
       "message": "A statement built from strings: a value in it is SQL text, not a parameter.",
-      "fix": "Bind the values as parameters (?, $name) or use the sql template of Drizzle.",
+      "fix": "Bind the values as parameters (?, $name) or use the sql template of Drizzle. A statement that takes no parameters (CREATE FUNCTION, SET, COPY) gets the value through escapeLiteral() of pg in a plain place; inside quotes or a $$ body that does not protect: pass the whole body through escapeLiteral().",
       "reference": "references/database/security.md"
     },
     {
@@ -126,11 +128,13 @@
       "reads": "strings",
       "named": true,
       "forbid": [
-        "^\\s*[\"'`][^\"'`]*(?:(?<![A-Za-z])(?:price|amount|total|cost|balance|fee|money|salary|tax|PRICE|AMOUNT|TOTAL|COST|BALANCE|FEE|MONEY|SALARY|TAX)|(?:Price|Amount|Total|Cost|Balance|Fee|Money|Salary|Tax))(?:e?s|E?S)?(?![a-z])"
+        "^\\s*[\"'`][^\"'`]*(?:(?<![A-Za-z])(?:price|fee|money|salary|tax|PRICE|FEE|MONEY|SALARY|TAX)|(?:Price|Fee|Money|Salary|Tax))(?:e?s|E?S)?(?![a-z])",
+        "^\\s*[\"'`][^\"'`]*(?:(?<![A-Za-z])(?:cost|COST)|(?:Cost))(?:e?s|E?S)?(?![a-z])(?![^\"'`]*(?<!(?:per_|Per|PER_)[^\"'`]*)(?:(?<![A-Za-z])(?:tokens|counts?|scores?|ratios?|bytes|ms|seconds|minutes|hours|km|kg|ml)(?![a-z])|(?:Tokens|Counts?|Scores?|Ratios?|Bytes|Ms|Seconds|Minutes|Hours|Km|Kg|Ml)(?![a-z])|(?<![A-Z])(?:TOKENS|COUNTS?|SCORES?|RATIOS?|BYTES|MS|SECONDS|MINUTES|HOURS|KM|KG|ML)(?![A-Za-z])))",
+        "^\\s*[\"'`](?![^\"'`]*(?<!(?:per_|Per|PER_)[^\"'`]*)(?:(?<![A-Za-z])(?:tokens|counts?|scores?|ratios?|bytes|ms|seconds|minutes|hours|km|kg|ml)(?![a-z])|(?:Tokens|Counts?|Scores?|Ratios?|Bytes|Ms|Seconds|Minutes|Hours|Km|Kg|Ml)(?![a-z])|(?<![A-Z])(?:TOKENS|COUNTS?|SCORES?|RATIOS?|BYTES|MS|SECONDS|MINUTES|HOURS|KM|KG|ML)(?![A-Za-z])))[^\"'`]*(?:(?<![A-Za-z])(?:amount|total|balance|AMOUNT|TOTAL|BALANCE)|(?:Amount|Total|Balance))(?:e?s|E?S)?(?![a-z])"
       ],
       "onlyIfImports": ["drizzle-orm/sqlite-core", "drizzle-orm/pg-core"],
       "message": "A money column with a binary float: 0.1 + 0.2 is not 0.3, and sums drift.",
-      "fix": "Store integer minor units with the currency beside them (integer or bigint).",
+      "fix": "Store integer minor units with the currency beside them (integer or bigint). An amount below the minor unit, such as the cost of one API call, is an integer in a smaller fixed unit that the name says, or numeric in Postgres. An estimate that nobody is billed from is accepted on its line: db-scan-ignore float-money: <why>.",
       "reference": "references/database/modelling.md"
     },
     {

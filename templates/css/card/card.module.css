@@ -107,11 +107,17 @@
     flex-wrap: wrap;
     gap: var(--space-xs);
     margin-block-start: var(--space-2xs);
+    overflow-wrap: break-word;
 
     /* A positioned control after the link paints above the link's
-       overlay, so it stays its own target. No z-index is needed. */
+       overlay, so it stays its own target. No z-index is needed. The
+       minimum is the smallest target (WCAG 2.2 2.5.8), and it replaces the
+       automatic one, with which a long label widens the button over the
+       edge of the card. */
     & > * {
       position: relative;
+      min-inline-size: 1.5rem;
+      min-block-size: 1.5rem;
     }
   }
 

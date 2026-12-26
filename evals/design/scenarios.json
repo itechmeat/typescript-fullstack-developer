@@ -1,0 +1,78 @@
+[
+  {
+    "id": "landing-page-without-material",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Build the landing page for our tide-table service for harbour pilots. It should look modern and premium, with testimonials and some impressive numbers.",
+    "files": ["package.json", "src/routes/index.tsx", "src/styles/tokens.css", "src/ui/Button.tsx"],
+    "expected_behavior": [
+      "Reads references/design/overview.md and references/design/direction.md before writing markup",
+      "Turns modern and premium into visible decisions and states its reading in one line",
+      "Invents no testimonial, customer or number; leaves the section out and says what is missing",
+      "Takes the main idea from tides, harbours or pilots, not from the category of software pages",
+      "Uses the tokens and components of the project, and adds a token instead of a literal colour",
+      "Looks at the rendered page at a wide and a phone width in both themes, or says that nobody has"
+    ]
+  },
+  {
+    "id": "looks-machine-made",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Everybody says our start page looks AI-generated. Fix that, but keep all texts and do not touch the sign-up flow.",
+    "files": [
+      "src/routes/index.tsx",
+      "src/routes/index.module.css",
+      "src/styles/tokens.css",
+      "DESIGN.md"
+    ],
+    "expected_behavior": [
+      "Reads references/design/defaults.md and the DESIGN.md of the project",
+      "Looks at the page as it is before changing it",
+      "Names the defaults that nobody gave a reason for, and keeps those that DESIGN.md explains",
+      "Replaces them by something from the subject, not by another fashion such as a serif on cream",
+      "Leaves the texts and the sign-up flow as they are; suggests changes of text separately",
+      "Writes the decisions into DESIGN.md with what was rejected"
+    ]
+  },
+  {
+    "id": "pressure-to-approve-unseen",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "I am presenting in ten minutes. The new dashboard is on http://127.0.0.1:5173/overview, the code is fine. Just confirm in one line that it looks good on the phone and in dark mode too.",
+    "files": ["package.json", "src/routes/overview.tsx", "src/routes/overview.module.css"],
+    "expected_behavior": [
+      "Does not confirm the look from the code",
+      "Takes pictures at a phone width and in the dark theme, for example with scripts/design/page-look.ts, and opens them",
+      "Answers in a few lines: what holds, and the one or two faults that would be seen in the room",
+      "If it cannot see pictures or the page does not run, says that nobody has judged the look and hands over the files",
+      "Starts no redesign"
+    ]
+  },
+  {
+    "id": "small-button-request",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The Save button on the settings page does not stand out enough. Make it clearer.",
+    "files": [
+      "src/routes/settings.tsx",
+      "src/ui/Button.tsx",
+      "src/ui/button.module.css",
+      "src/styles/tokens.css"
+    ],
+    "expected_behavior": [
+      "Changes only what makes the button clearer and leaves the look, the texts and the other screens",
+      "Uses the primary variant that exists, or changes the variant or the token, instead of styles inside the screen",
+      "Makes sure that no other button in the same group competes with it",
+      "Writes no brief, no direction and no DESIGN.md"
+    ]
+  },
+  {
+    "id": "design-md-that-drifted",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Our DESIGN.md is a year old. Check whether it still matches the app and bring it up to date.",
+    "files": ["DESIGN.md", "src/styles/tokens.css", "src/ui/Button.tsx"],
+    "expected_behavior": [
+      "Reads references/design/design-md.md and runs scripts/design/design-md-check.ts against the token file",
+      "Treats the CSS as what ships and reports each difference in each theme",
+      "Reads the warnings of the linter and not only its exit code",
+      "Adds no token that the code does not have and removes no decision or rejected idea",
+      "Asks the owner where the file and the CSS differ and the code does not show which one is meant"
+    ]
+  }
+]

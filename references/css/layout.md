@@ -2,10 +2,11 @@
 
 Read this when placing things on a page or inside a component: rows,
 columns, grids of cards, a sidebar, a page column, overlapping layers,
-space between elements, a box of a fixed ratio, a full-height screen, or a
-language written right to left. The primitives are in
+space between elements, centring, an icon beside text, a box of a fixed ratio,
+a full-height screen, or a language written right to left. The primitives are in
 `templates/css/layouts.css`. Layout behaviour below was run in Chromium 161
-and Firefox 162 on 2026-12-21; support is from web-features 3.51.0.
+and Firefox 162 on 2026-12-21, centring and the overflow of the page on
+2026-12-26; support is from web-features 3.51.0.
 
 ## Contents
 
@@ -15,6 +16,7 @@ and Firefox 162 on 2026-12-21; support is from web-features 3.51.0.
 - Lining up parts across cards with subgrid
 - Space comes from the parent
 - Stacking layers without position
+- Centring, and an icon beside text
 - Logical properties and writing directions
 - Sizes: no fixed heights, aspect-ratio, viewport units
 - Overflow
@@ -111,6 +113,30 @@ The grid sizes to the largest layer; later children paint on top. Keep
 `position: absolute` for a layer that must not affect the size, such as a
 badge or the overlay of a clickable card.
 
+## Centring, and an icon beside text
+
+```css
+.empty { min-block-size: 60svh; align-content: center; }
+.tabs { display: flex; overflow-x: auto; justify-content: safe center; }
+.notice { display: flex; gap: 0.5em; }
+.notice > svg { flex: none; inline-size: 1em; block-size: 1lh; }
+```
+
+1. **One block in the middle of its height**: `align-content: center` on the
+   plain block, without flex or grid. Baseline widely available since 2026-10-16.
+2. **`safe` where centred content can outgrow a scroller.** With `center`, ten
+   tabs of 60 px in a box of 300 px lost the first 150 px: no scrolling reached
+   them. With `safe center` they began at the start edge (run).
+3. **An icon takes its size from the text**: `1lh` high, it stays at the first
+   line of a text that wraps; beside a single line, `block-size: 1cap` and
+   `align-items: baseline` make it as tall as a capital. Without `flex: none`
+   a long text squeezed an icon of 20 px to 4 px (run).
+4. **A label centred on its letters**: `text-box: trim-both cap alphabetic` on the
+   element that holds the text; on an `inline-flex` button it did nothing. The
+   box gets shorter (72 px became 46 px at a 32 px font), so raise the padding,
+   both inside `@supports (text-box: trim-both cap alphabetic)`: newly available (2026-08-18),
+   and without it the label keeps its line box and needs no more padding.
+
 ## Logical properties and writing directions
 
 Write the inline axis (the direction text runs) and the block axis (the
@@ -173,3 +199,12 @@ direction lines stack) instead of left, right, top and bottom:
    `min-inline-size: 0` on the item lets it shrink.
 3. **Long words wrap** with `overflow-wrap: break-word` (the reset sets it
    on text elements); in a flex or grid item only together with point 2.
+4. **`100vw` is wider than a page with a classic scroll bar**: 1280 px against
+   1265 px in Chromium (run), so the page scrolls sideways. Use `100%`, or the
+   content grid for a wide band. `scrollbar-gutter: stable` on `html` cures it in
+   Chromium and not in Firefox. `overflow-x: clip` on `html` and `body` only hides it: the
+   last 15 px are cut off, and so is any real overflow on a phone, without a way to reach it.
+5. **`overflow-x: hidden` on `body` ends sticky headers when `html` has an overflow
+   of its own**: the header scrolled away in both engines; with `clip` it stayed.
+6. **A wide table that scrolls sideways and keeps its header**:
+   [touch-and-scroll.md](touch-and-scroll.md).

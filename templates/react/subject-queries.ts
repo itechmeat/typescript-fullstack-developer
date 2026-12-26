@@ -20,7 +20,7 @@
  *    the lists again too: the server may have saved before the answer was lost.
  *
  * SUBJECT: the resource (schema, URLs, keys). Reading: references/react/data-fetching.md
- * Checked against @tanstack/react-query 5.108.9 and Zod 4.6.7.
+ * Checked against @tanstack/react-query 5.108.10 and Zod 4.6.7.
  */
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";

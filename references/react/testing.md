@@ -5,7 +5,7 @@ reducers or the data layer. How to install, configure and run Vitest, its
 browser mode and its mocks is the topic `vitest`; this file says what to
 test in a React app and how to write those tests. Checked with Vitest
 5.1.2 in browser mode (Playwright 1.66.1, Chromium), `vitest-browser-react`
-2.3.0, React 19.3.1 and TanStack Query 5.108.9 on the templates of this
+2.3.0, React 19.3.1 and TanStack Query 5.108.10 on the templates of this
 topic.
 
 ## Contents
@@ -27,7 +27,7 @@ topic.
 | A custom hook | Through a small component that uses it, by what it shows | `browser` |
 | A whole flow across routes | End-to-end tests against the built app | Outside this topic |
 
-Browser mode, not jsdom: components are tested with real layout, focus,
+Browser mode by default: components are tested with real layout, focus,
 CSS Modules and the accessibility tree. The project layout and config
 are in the topic `vitest`. Run with `bun run test`, never `bun test`,
 which starts Bun's runner instead.

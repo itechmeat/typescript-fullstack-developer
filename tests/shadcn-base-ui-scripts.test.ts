@@ -56,7 +56,7 @@ function audit(name: string, text: string): { code: number; findings: Finding[] 
   const root = join(scratch, `p${counter}`);
   mkdirSync(join(root, "src"), { recursive: true });
   writeFileSync(join(root, "src", name), text);
-  const run = spawnSync(process.execPath, [AUDIT, "--root", root, "--json"], {
+  const run = spawnSync(process.execPath, [AUDIT, "--root", root, "--json", "--migrate"], {
     cwd: root,
     encoding: "utf8",
   });

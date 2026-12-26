@@ -7,7 +7,7 @@ An agent skill for full-stack development in TypeScript that asks for evidence
 before code: types first, then laws that hold for every input, and formal
 verification where a mistake is expensive. It gives a coding agent rules with
 their reasons, templates that pass their own checks and scripts that find what a
-review misses, for 21 sides of the work: from the compiler options to
+review misses, for 22 sides of the work: from the compiler options to
 authentication, migrations and offline use.
 
 It follows the [Agent Skills format](https://agentskills.io/specification),
@@ -27,7 +27,7 @@ writes twenty tests that repeat the code. This skill works against that:
 - **Current versions.** Each topic was checked against a named release of
   its tool. The list is in [`maintenance/tools.json`](maintenance/tools.json).
 - **Small context.** `SKILL.md` is one page: a working order and the traps that
-  agents fall into. It settles most tasks. The 21 topics behind it are a reference
+  agents fall into. It settles most tasks. The 22 topics behind it are a reference
   book that the agent opens only when the page is not enough.
 
 ## Install
@@ -83,10 +83,11 @@ references/methodology/existing-project.md and propose the lines for our AGENTS.
 | `hono` | HTTP APIs: routes, middleware, errors, streaming, the typed client |
 | `vite` | Front-end tooling: dev server, build, plugins, environment variables |
 | `vitest` | Unit and browser tests, mocks, coverage, the size of a suite |
-| `react` | User interfaces: components, state, forms, server data, loading speed, view transitions, dates and numbers for people |
+| `react` | User interfaces: components, state, forms, server data, the states of a screen, loading speed, view transitions, dates and numbers for people |
 | `shadcn-base-ui` | Components the shadcn way on Base UI with plain CSS |
 | `pwa` | Progressive web apps: manifest, service worker, offline, push, device capabilities |
-| `css` | Modern CSS: layers, tokens, intrinsic layout, state without scripts, motion, touch, CSS Modules |
+| `css` | Modern CSS: layers, tokens, intrinsic layout, state without scripts, motion, surfaces, contrast, touch, CSS Modules |
+| `design` | How something should look: direction, layout, colour, type, screens for work, texts and pictures, the visual review, `DESIGN.md` |
 | `accessibility` | WCAG 2.2 AA: patterns that keep the focus, axe in tests, the audit of a running page |
 | `database` | Relational data: schema, queries, migrations, backups, SQLite and Postgres |
 | `routing` | Routes of a client-rendered React application, typed search params, guards |
@@ -100,8 +101,9 @@ depends on a version names the version it was checked against.
 
 The defaults are Bun, Hono, Zod, Drizzle, Better Auth, Vite, Vitest, React,
 TanStack Router, Base UI with plain CSS, Oxlint and Oxfmt. A project that installs with
-pnpm keeps it, and Bun runs its code. The rules of your
-project win over the rules of the skill when they disagree.
+pnpm or runs its code on Node keeps that. Each default is for the case where nobody has
+chosen: another choice of yours, such as Tailwind CSS, jsdom or Prettier, is followed and
+not argued with. The skill has no guides for those, and its scripts need Bun to run.
 
 ## State
 
@@ -111,11 +113,12 @@ This is an early version.
 scanners also by running them over open projects of other people: a scanner that calls
 correct code a fault is broken too.
 
-**Whether it helps.** On the text of 0.3.0 agents did 77% of the tasks right with the
-skill and 63% without it, on 30 tasks and four models. That is less than the margin
-fixed before the runs, so the effect counts as not proven, and runs with the skill take
-longer. [How the skill is evaluated](maintenance/evaluation.md) has the method, the
-criteria, the models and the numbers.
+**Whether it helps.** On the text of 0.6.0 agents did 85% of the tasks right with the
+skill and 70% without it, on 30 tasks and five models. That is 0.3 points less than the
+margin fixed before the runs, and these tasks had been used before, so the effect counts
+as not proven. The small models gained the most. Runs with the skill took 1.4 to 2 times as
+long and cost 1.6 to 2.9 times as much. [How the skill is evaluated](maintenance/evaluation.md)
+has the method, the criteria, the numbers and the steps to repeat it.
 
 **What was not checked.** Browser checks ran in Chromium, and some of the topic `css` in
 Firefox too. Safari, phones, screen readers, real push services and external login
@@ -123,7 +126,9 @@ providers were not part of the checks.
 
 **What is not covered.** Server-rendered React frameworks: the topics `react` and
 `routing` are about applications that render in the browser. Acting as an OAuth provider
-for others, and a guide for sign-in through an outside identity provider.
+for others, and a guide for sign-in through an outside identity provider. Tools other than the
+defaults, such as Tailwind CSS, have no guide of their own (pnpm has one, Node has short
+notes), and neither has React Native.
 
 ## Project
 

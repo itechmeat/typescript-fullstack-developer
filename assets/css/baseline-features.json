@@ -1214,7 +1214,10 @@
         { "property": "rule" },
         { "property": "row-rule" },
         { "property": "rule-break" },
-        { "property": "rule-inset" }
+        { "property": "rule-inset" },
+        { "property": "rule-visibility-items" },
+        { "property": "column-rule-break" },
+        { "property": "row-rule-break" }
       ],
       "enhancement": true,
       "status": {
@@ -1223,6 +1226,28 @@
         "low": null,
         "high": null,
         "support": { "chrome": "149", "chrome_android": "149", "edge": "149" }
+      }
+    },
+    {
+      "id": "background-clip-border-area",
+      "detect": [
+        { "property": "background", "value": "\\bborder-area\\b" },
+        { "property": "background-clip", "value": "\\bborder-area\\b" }
+      ],
+      "status": {
+        "name": "background-clip: border-area",
+        "baseline": "low",
+        "low": "2026-12-08",
+        "high": null,
+        "support": {
+          "chrome": "150",
+          "chrome_android": "150",
+          "edge": "150",
+          "firefox": "162",
+          "firefox_android": "162",
+          "safari": "18.2",
+          "safari_ios": "18.2"
+        }
       }
     },
     {
@@ -1260,6 +1285,25 @@
           "firefox_android": "118",
           "safari": "15.4",
           "safari_ios": "15.4"
+        }
+      }
+    },
+    {
+      "id": "linear-easing",
+      "detect": [{ "value": "(?<![\\w-])linear\\(" }],
+      "status": {
+        "name": "linear() easing",
+        "baseline": "high",
+        "low": "2023-12-11",
+        "high": "2026-06-11",
+        "support": {
+          "chrome": "113",
+          "chrome_android": "113",
+          "edge": "113",
+          "firefox": "112",
+          "firefox_android": "112",
+          "safari": "17.2",
+          "safari_ios": "17.2"
         }
       }
     },
@@ -1340,6 +1384,22 @@
           "firefox_android": "89",
           "safari": "16",
           "safari_ios": "16"
+        }
+      }
+    },
+    {
+      "id": "prefers-reduced-transparency",
+      "detect": [{ "at": "^@media\\b.*prefers-reduced-transparency" }],
+      "enhancement": true,
+      "status": {
+        "name": "prefers-reduced-transparency media query",
+        "baseline": false,
+        "low": null,
+        "high": null,
+        "support": {
+          "chrome": "119",
+          "chrome_android": "119",
+          "edge": "119"
         }
       }
     },

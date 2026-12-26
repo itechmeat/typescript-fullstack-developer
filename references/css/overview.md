@@ -26,14 +26,16 @@ that day were Chrome and Edge 159, Firefox 162 and Safari 27.3.
 | --- | --- |
 | Layers, the reset, where styles live, CSS Modules, `@scope`, nesting, naming | [architecture.md](architecture.md) |
 | Tokens, theming and dark mode, `light-dark()`, registered properties | [tokens.md](tokens.md) |
-| Grid, flex, `gap`, subgrid, logical properties, right-to-left, viewport units | [layout.md](layout.md) |
+| Grid, flex, `gap`, subgrid, centring, an icon beside text, logical properties, right-to-left, viewport units | [layout.md](layout.md) |
 | Container queries and units, fluid type and space, the media queries that remain | [responsive.md](responsive.md) |
-| `:has()`, `:is()`, `:where()`, focus and form states, style queries, data and ARIA hooks | [selectors-and-state.md](selectors-and-state.md) |
+| `:has()`, `:is()`, `:where()`, focus and form states, style queries, a sticky header that changes, data and ARIA hooks | [selectors-and-state.md](selectors-and-state.md) |
 | `oklch()`, relative colours, `color-mix()`, wide gamut, contrast, fonts, `text-wrap` | [color-and-type.md](color-and-type.md) |
 | Transitions, `@starting-style`, view transitions, scroll-driven animations, reduced motion | [motion.md](motion.md) |
-| `<dialog>`, popover, invokers, `<details>`, select, form controls, anchor positioning | [native-elements.md](native-elements.md) |
+| Whether something should move, how long and in which direction; a list that changes, a marker that travels to the active tab | [motion-design.md](motion-design.md) |
+| Corners, gradient borders, glass, shadows, cut shapes, text on a picture, lines between items | [surfaces.md](surfaces.md) |
+| `<dialog>`, popover, invokers, `<details>`, select, form controls, anchor positioning: menus and tooltips | [native-elements.md](native-elements.md) |
 | Baseline, `@supports`, fallbacks, checking support | [progressive-enhancement.md](progressive-enhancement.md) |
-| Overlays that scroll, gestures, fields and edges on a phone | [touch-and-scroll.md](touch-and-scroll.md) |
+| Overlays that scroll, a wide table whose header stays, gestures, fields and edges on a phone | [touch-and-scroll.md](touch-and-scroll.md) |
 | Containment, `content-visibility`, layout cost, critical and unused CSS, print | [performance.md](performance.md) |
 | Focus, contrast, target size, motion, zoom and reflow, forced colours | [accessibility.md](accessibility.md) |
 | Vite target and lowering, Oxfmt, the audit, typed CSS Modules, reviewing a stylesheet | [tooling.md](tooling.md) |
@@ -100,8 +102,9 @@ that day were Chrome and Edge 159, Firefox 162 and Safari 27.3.
 
 1. **Plain CSS and CSS Modules over custom properties.** Global stylesheets
    hold the layer order, the reset, the tokens and the layout primitives.
-   Each component has one CSS Module next to it. No utility-class framework,
-   no CSS-in-JS runtime, no pre-processor.
+   Each component has one CSS Module next to it. This is the default: no utility-class
+   framework, CSS-in-JS runtime or pre-processor is added to it. A project whose
+   developers chose one is written in that one.
 2. **The platform first.** A selector, a container query or a native
    element replaces a script, a breakpoint ladder or a wrapper element.
    A script only sets state (an attribute, a custom property); CSS draws it.
@@ -139,6 +142,8 @@ reads every stylesheet of the folder above it.
 | `templates/css/accordion/accordion.module.d.css.ts` | Its class names for TypeScript |
 | `templates/css/accordion/Accordion.browser.test.tsx` | Exclusive opening, keyboard, a non-exclusive group |
 | `templates/css/styles.browser.test.tsx` | Layer order, theme by `color-scheme` and by the device, reduced motion, fluid scale, focus ring, hidden helpers, intrinsic layouts |
+| `templates/css/text-stress.ts` | Generators of texts that break layouts, and `findLayoutFaults(element)`: sideways scroll, cut text, overlaps, small or covered controls |
+| `templates/css/text-stress.browser.test.tsx` | The card and the layout primitives hold for every text and width; broken layouts that the check must report |
 | `templates/css/css-contract.test.ts` | On Node, over every stylesheet of `src/`: the order statement, declared layers, defined tokens, layered modules |
 | `templates/css/react-css.d.ts` | Types for custom properties in `style` and for the invoker attributes |
 
@@ -146,11 +151,14 @@ Scripts (run with Bun, read the output, not the source):
 
 | Script | What it does |
 | --- | --- |
-| `scripts/css/css-audit.ts` | Layers, tokens, focus, reduced motion, logical properties, breakpoint ladders, `!important`, fixed heights, unknown properties, CSS-in-JS and styles set by scripts. Exit 1 on errors |
+| `scripts/css/css-audit.ts` | Layers, tokens, focus, reduced motion, logical properties, breakpoint ladders, `!important`, fixed heights, `100vw` as a width, a `body` that becomes a scroll container, font families outside the tokens, unknown properties, CSS-in-JS and styles set by scripts. Exit 1 on errors |
 | `scripts/css/baseline-check.ts` | The features a project uses with their Baseline status; unguarded uses below the floor. Exit 1 on those |
 | `scripts/css/fluid-scale.ts` | Prints a fluid type and space scale and checks each type step against the zoom limit. Exit 1 when a step breaks it |
+| `scripts/css/spring-easing.ts` | Turns a spring (a preset, or stiffness and damping) into `--ease-<name>` with `linear()` and `--duration-<name>` for the token file, and checks the overshoot against the size of what moves. Exit 1 when it is too much |
 | `scripts/css/module-types.ts` | Writes or checks `*.module.d.css.ts` with the exact class names of each CSS Module. Exit 1 when one is missing or stale |
 | `scripts/css/css-source.ts` | The reader of CSS and scripts that the other scripts share; a module, not a tool |
+| `scripts/css/contrast-check.ts` | The contrast of the token pairs in every theme it finds: text 4.5, input edge and focus ring 3. `--pair text:surface:min` adds yours. Exit 1 when a pair is below, 2 when a pair or a theme could not be checked |
+| `scripts/css/css-colour.ts` | Colours, contrast and the themes of a stylesheet, shared by the scripts that judge a palette; a module, not a tool |
 
 Assets:
 

@@ -10,6 +10,12 @@
  *   S4  db-scan: every file gets the findings of its row and no other.
  *   S7  db-scan: a name in a statement is another finding than a value, and none when it
  *       comes from literals of the file; a loop over tables is no N+1.
+ *   S9  db-scan: text from literals of the file and from constants is no finding, whatever
+ *       way it takes; a constant that the file fills from outside is one.
+ *   S10 db-scan: a quoting function protects a plain place, not quotes and not a $$ body.
+ *   S11 db-scan: a marker with a reason accepts the finding of its line and nothing else.
+ *   S12 db-scan: --skip leaves out what it names, says so, and refuses what is no rule.
+ *   S13 db-scan: a float is money by the name of its column, not a count or a duration.
  *   S8  migration-audit: a table that the migration emptied takes a NOT NULL column.
  *   S5  db-scan: package scripts, unread places, unreadable input.
  *   S6  schema-drift: the answer of the kit decides, not a print of the schema, and the
@@ -123,6 +129,7 @@ destructive-statement | /*\n-- destructive: an old note\n*/\nDROP TABLE t;
 destructive-statement | DO 'BEGIN DROP TABLE t; END';
 destructive-statement | DO LANGUAGE plpgsql E'BEGIN DELETE FROM t; END';
 destructive-statement | /* a /* b */ c */ DROP TABLE t;
+destructive-statement | DO $é$ BEGIN DROP TABLE t; END $é$;
 - | INSERT INTO t(a) VALUES (E'a\'; DROP TABLE x');
 - | DO $$ BEGIN ALTER TABLE t ADD FOREIGN KEY (a) REFERENCES u(id) ON DELETE cascade; EXCEPTION WHEN duplicate_object THEN null; END $$;
 constraint-without-not-valid | ALTER TABLE t ADD CONSTRAINT c CHECK (a>0) NOT VALID, ADD CONSTRAINT d CHECK (b>1);
@@ -271,6 +278,9 @@ const SOURCES = table(String.raw`
 async-sqlite-transaction | db.transaction(\n  async (tx) => { await g(tx); },\n  { behavior: "x" },\n);
 string-built-statement | db.query<Row, []>(${"`SELECT * FROM t WHERE a = ${c}`"}).all();
 string-built-statement | db.query("SELECT a, b FROM t WHERE a = " + c).all();
+string-built-statement | db.query(${"`DO $b$ BEGIN PERFORM f('${c}'); END $b$`"});
+string-built-statement | db.query(${"`DO LANGUAGE plpgsql $$ BEGIN PERFORM f('${c}'); END $$`"});
+- | db.query(${"`do ${c}`"});
 unsafe-dynamic | sql.unsafe<Row[]>(${"`select ${c}`"});
 sql-raw-dynamic | sql.raw(b + " a");
 sql-raw-dynamic | sql.raw(${"`'${kind}'`"}); sql.raw("a = " + b);
@@ -416,6 +426,363 @@ test("S7 a loop over tables is no N+1, a loop over rows is", () => {
     "\nfor (const id of ids) await db.execute(sql`DELETE FROM users WHERE id = ${id}`);",
   ])
     expect([code, lines(code)]).toEqual([code, [2]]);
+});
+
+const RAW = "sql-raw-dynamic";
+const RAW_NAME = "sql-raw-identifier";
+const PG = [
+  'import { sql } from "drizzle-orm";',
+  'import pg from "pg";',
+  'import { MODE, modes } from "./modes.ts";',
+  "const client = new pg.Client();",
+  'const READ_ONLY = "READ ONLY";',
+  'const readOnly = "READ ONLY";',
+  'const LEVELS = { a: "serializable", b: "repeatable read" } as const;',
+  'const NAMES = ["a", "b"] as const;',
+].join("\n");
+const raw = (text: string) => `sql.raw(\`${text}\`);`;
+const ORIGINS: readonly (readonly [rules: string, code: string])[] = [
+  // Constants and literals of the file.
+  ["-", raw("BEGIN ${READ_ONLY}")],
+  ["-", 'sql.raw("BEGIN " + READ_ONLY);'],
+  ["-", raw("BEGIN ${readOnly}")],
+  ["-", 'sql.raw("BEGIN " + readOnly);'],
+  ["-", raw("BEGIN ${MODE}")],
+  ["-", `const f = (l: keyof typeof LEVELS) => ${raw("BEGIN ${LEVELS[l]}")}`],
+  ["-", `const f = (l: "a", o: boolean) => ${raw('BEGIN ${LEVELS[l]}${o ? ` ${readOnly}` : ""}')}`],
+  ["-", `const f = (o: { l: "a" }) => ${raw("BEGIN ${LEVELS[o.l]}")}`],
+  ["-", 'for (const name of ["a", "b"]) f(sql.raw(`"${name}"`));'],
+  ["-", "NAMES.map((name) => sql.raw(`'${name}'`));"],
+  ["-", 'const f = (by: string) => { const c = by === "b" ? "b" : "a"; sql.raw(`"${c}"`); };'],
+  ["-", `const mode = (l: "a") => LEVELS[l];\nconst f = (l: "a") => ${raw("BEGIN ${mode(l)}")}`],
+  ["-", `function mode(l: "a") { return LEVELS[l]; }\n${raw('BEGIN ${mode("a")}')}`],
+  ["-", `const all = [...NAMES, "c"].join(", ");\n${raw("BEGIN ${all}")}`],
+  ["-", `const f = (l: "a") => { const mode = LEVELS[l] ?? "x"; ${raw("BEGIN ${mode}")} };`],
+  [
+    "-",
+    `function mode(l: string[]) { const it = l.find((a) => a); return LEVELS[it]; }\n${raw("BEGIN ${mode(input)}")}`,
+  ],
+  // A constant that is filled with what the project holds.
+  ["-", `const LIMIT = Number(process.argv[2]);\n${raw("BEGIN ${LIMIT}")}`],
+  ["-", `const TEXT = readFileSync(join(import.meta.dir, "a.sql"), "utf8");\n${raw("a ${TEXT}")}`],
+  [
+    "-",
+    `const ALL = Object.values(modes).filter((it) => is(it, X)).map(({ a: b, c }) => \`"\${b}"."\${c}"\`).join();\n${raw("TRUNCATE ${ALL} CASCADE")}`,
+  ],
+  // The same forms with something from outside in them.
+  [RAW, `const f = (l: "a", tail: string) => ${raw("BEGIN ${LEVELS[l]} ${tail}")}`],
+  [RAW, `const f = (tail: string) => sql.raw("BEGIN " + READ_ONLY + tail);`],
+  [RAW, raw("BEGIN ${modes.a}")],
+  [RAW, `const OPEN: any = { a: "x" };\nOPEN.b = input;\n${raw("BEGIN ${OPEN[l]}")}`],
+  [RAW, `const mode = (m: string) => m;\n${raw("BEGIN ${mode(input)}")}`],
+  [RAW, `const mode = (l: "a") => LEVELS[l];\nconst f = (mode: any) => ${raw("BEGIN ${mode(1)}")}`],
+  [
+    RAW,
+    `function a() { function mode() { return "x"; } }\nfunction mode(m: string) { return m; }\n${raw("BEGIN ${mode(input)}")}`,
+  ],
+  [
+    RAW,
+    `function mode(m: string) { [1].map(() => { return "x"; }); return m; }\n${raw("BEGIN ${mode(input)}")}`,
+  ],
+  [RAW, `const f = (m: string) => { const mode = m ? m : "x"; ${raw("BEGIN ${mode}")} };`],
+  [RAW, `const f = (m: string) => { const mode = m ? "x" : m; ${raw("BEGIN ${mode}")} };`],
+  [RAW, `const f = (m?: string) => { const mode = m ?? "x"; ${raw("BEGIN ${mode}")} };`],
+  [RAW, `const f = (m: string) => { const mode = LEVELS[1] ?? m; ${raw("BEGIN ${mode}")} };`],
+  [RAW, `const f = (m: string) => { const mode = \`a \${m}\`; ${raw("BEGIN ${mode}")} };`],
+  [RAW, `const f = (m: string) => { const all = [...NAMES, m].join(); ${raw("BEGIN ${all}")} };`],
+  [RAW_NAME, 'const f = (by: string) => { const c = by === "b" ? by : "a"; sql.raw(`"${c}"`); };'],
+  // Every argument of a call is judged, not only the branches of a choice in the last one.
+  ["-", raw('SELECT ${"".concat("a", o ? " ASC" : " DESC")}')],
+  ["-", raw('SELECT ${NAMES.concat(["c"], o ? "d" : "e").join(o ? ", " : ",")}')],
+  [RAW, raw('SELECT ${"".concat(input, o ? " ASC" : " DESC")}')],
+  [RAW, raw('SELECT ${NAMES.concat(input, o ? "d" : "e").join()}')],
+  // A second name for an object changes it, a second name for a text does not.
+  ["-", `const one = ["a"];\nconst two = one;\nf(two[0]);\n${raw("SELECT ${one[0]}")}`],
+  ["-", `let two = readOnly;\ntwo = input;\n${raw("BEGIN ${readOnly}")}`],
+  ["-", `const one = ["a"];\nif (two === one) two[0] = input;\n${raw("SELECT ${one[0]}")}`],
+  [RAW, `const one = ["a"];\nconst two = one;\ntwo[0] = input;\n${raw("SELECT ${one[0]}")}`],
+  [RAW, `const one = ["a"];\nconst two: string[] = one;\ntwo.push(v);\n${raw("a ${one[0]}")}`],
+  [
+    RAW,
+    `const one = ["a"];\nconst two = one;\nconst three = two;\nObject.assign(three, v);\n${raw("a ${one[0]}")}`,
+  ],
+  [RAW, `const one: any = { a: ["a"] };\none.a.push(input);\n${raw("SELECT ${one.a}")}`],
+  // The spelling of a constant promises nothing when the file fills it from outside.
+  [RAW, `const f = (req: any) => { const MODE = req.query.mode; ${raw("BEGIN ${MODE}")} };`],
+  [RAW, `const f = (MODE: string) => ${raw("BEGIN ${MODE}")}`],
+  [RAW, `const f = ({ MODE }: any) => ${raw("BEGIN ${MODE}")}`],
+  [RAW, `const OWN = await ask();\n${raw("BEGIN ${OWN}")}`],
+  [RAW, `const OWN = await ask();\nconst NEXT = \`a \${OWN}\`;\n${raw("BEGIN ${NEXT}")}`],
+  [RAW, `let OWN = "a";\nconst f = (m: string) => { OWN = m; ${raw("BEGIN ${OWN}")} };`],
+  [RAW, `const f = (m: string[]) => { const OWN = m.join(); ${raw("BEGIN ${OWN}")} };`],
+  [RAW, `const f = (m: string[]) => { const OWN = m.filter(Boolean).join(); ${raw("a ${OWN}")} };`],
+  [RAW, `const OWN = NAMES.map((name) => ask(name)).join();\n${raw("BEGIN ${OWN}")}`],
+];
+
+/** Runs every row as a file of its own, under the same head. */
+function expectRows(head: string, list: readonly (readonly [rules: string, code: string])[]): void {
+  const file = (i: number) => `src/f${i}.ts`;
+  const files = list.map(([, code], i) => [file(i), `${head}\n${code}`] as const);
+  const rows = list.map(([rules, code]) => ({ rules, code }));
+  expectTable(rows, file, scan(folder(Object.fromEntries(files))));
+}
+
+test("S9 text is judged by where it comes from", () => expectRows(PG, ORIGINS));
+
+test("S7 a word of a type or a default is no parameter, a parameter of that name is", () => {
+  const by = "client.query(`SELECT id FROM t ORDER BY ${LEVELS[sort]}`);";
+  expectRows(PG, [
+    ["-", `const f = (sort: keyof typeof LEVELS) => ${by}`],
+    ["-", `const f = (sort = LEVELS.a) => ${by}`],
+    [NAME, `const f = (LEVELS: Record<string, string>, sort: string) => ${by}`],
+    [NAME, `const f = (sort: string, LEVELS = { a: sort }) => ${by}`],
+  ]);
+});
+
+const quoted = (text: string) => `const f = (v: string) => client.query(\`${text}\`);`;
+const HEAD = "CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS";
+const LONG = `$${"b".repeat(90)}$`;
+const RUN_BY_POSTGRES = [
+  `${HEAD} #`,
+  "CREATE OR REPLACE PROCEDURE p() AS # LANGUAGE sql",
+  "DO #",
+  "DO LANGUAGE plpgsql #",
+  "SELECT cron.schedule('a', '* * * * *', #)",
+  "SELECT * FROM dblink('b', #) AS t (a int)",
+];
+const QUOTED: readonly (readonly [rules: string, code: string])[] = [
+  // A plain place: the function sets the quotes itself.
+  ["-", quoted("ALTER ROLE app PASSWORD ${client.escapeLiteral(v)}")],
+  ["-", quoted("ALTER ROLE app PASSWORD ${escapeLiteral(v)}")],
+  ["-", quoted("SET search_path = ${pg.escapeLiteral(v)}")],
+  ["-", quoted("COPY (SELECT a FROM t WHERE a = ${pg.escapeLiteral(v)}) TO STDOUT")],
+  ["-", quoted("DROP TABLE ${pg.escapeIdentifier(v.trim())}")],
+  ["-", "const f = (v: string) => sql.unsafe(`COPY t TO ${pg.escapeLiteral(v)}`);"],
+  ["-", "const f = (v: string) => sql.raw(`SET x = ${pg.escapeLiteral(v)}`);"],
+  [
+    "-",
+    "const f = (v: string) => { const q = pg.escapeLiteral(v); client.query(`SET x = ${q}`); };",
+  ],
+  ["-", quoted("SELECT a -- it's a note\nFROM t WHERE a = ${pg.escapeLiteral(v)}")],
+  ["-", quoted("SELECT 'a', $$b$$, ${pg.escapeLiteral(v)}")],
+  // The whole body in one call, and a literal of the file inside a body.
+  ["-", quoted(`${HEAD} \${pg.escapeLiteral(v)}`)],
+  [
+    "-",
+    `const c = "orders";\nclient.query(\`${HEAD} $$ BEGIN PERFORM pg_notify(\${pg.escapeLiteral(c)}, ''); END $$\`);`,
+  ],
+  // Inside quotes the quotes of the call end the text.
+  [VALUE, quoted("SELECT a FROM t WHERE a = '${pg.escapeLiteral(v)}'")],
+  [VALUE, quoted("SELECT a FROM t WHERE a = '${pg.escapeIdentifier(v)}'")],
+  [RAW, "const f = (v: string) => sql.raw(`SET x = '${pg.escapeLiteral(v)}'`);"],
+  // A value may hold the end of the body.
+  [VALUE, quoted(`${HEAD} $$ BEGIN PERFORM pg_notify(\${pg.escapeLiteral(v)}, ''); END $$`)],
+  [VALUE, quoted(`${HEAD} $b$ BEGIN PERFORM a(\${pg.escapeLiteral(v)}); END $b$`)],
+  [VALUE, quoted(`${HEAD} $$ BEGIN IF a = \${pg.escapeLiteral(v)} THEN END IF; END $$`)],
+  [
+    VALUE,
+    `const f = (v: string) => { const q = pg.escapeLiteral(v); client.query(\`${HEAD} $$ BEGIN PERFORM a(\${q}); END $$\`); };`,
+  ],
+  [VALUE, quoted(`${HEAD} $$ BEGIN PERFORM a(\${pg.escapeLiteral(v, o ? "a" : "b")}); END $$`)],
+  // A comment has no quotes: a line break or the end mark in the value leaves it.
+  [VALUE, quoted("SELECT a FROM t -- ${pg.escapeLiteral(v)}")],
+  [VALUE, quoted("SELECT a FROM t /* ${pg.escapeLiteral(v)} */")],
+  [VALUE, quoted("SELECT a /* b /* c */ ${pg.escapeIdentifier(v)} */ FROM t")],
+  [VALUE, quoted("SELECT a -- it's\\n, '${pg.escapeLiteral(v)}'")],
+  ["-", quoted("SELECT a FROM t -- it's\\nWHERE a = ${pg.escapeLiteral(v)}")],
+  ["-", quoted("/* don't /* won't */ */ SELECT ${pg.escapeLiteral(v)}")],
+  ["-", quoted("SELECT 'a--b', '/*', ${pg.escapeLiteral(v)}")],
+  ["-", quoted("SELECT a FROM t -- ${pg.escapeLiteral('note')}")],
+  // In E'...' a backslash keeps the quote inside, in '...' it does not.
+  [VALUE, quoted("SELECT E'it\\\\'s ${pg.escapeLiteral(v)}'")],
+  [VALUE, quoted("SELECT e'it''s \\\\' ${pg.escapeLiteral(v)}'")],
+  ["-", quoted("SELECT E'a\\\\\\\\', ${pg.escapeLiteral(v)}")],
+  ["-", quoted("SELECT 'a\\\\', ${pg.escapeLiteral(v)}")],
+  ["-", quoted("SELECT 'it''s', ${pg.escapeLiteral(v)}")],
+  // A mark in a comment of a body still ends the body.
+  ["-", quoted(`${HEAD} $$ BEGIN -- it's\nEND $$; SELECT \${pg.escapeLiteral(v)}`)],
+  ["-", quoted(`${HEAD} $$ BEGIN END; -- done $$; SELECT \${pg.escapeLiteral(v)}`)],
+  // The text that JavaScript makes of the source is judged: an escape may be a quote.
+  [VALUE, quoted("SELECT \\x27${pg.escapeLiteral(v)}\\x27")],
+  [VALUE, quoted("SELECT \\u0027${pg.escapeLiteral(v)}\\u0027")],
+  [VALUE, quoted("SELECT \\u{27}${pg.escapeLiteral(v)}\\u{027}")],
+  [VALUE, "const f = (v: any) => client.query('SELECT \\47' + pg.escapeLiteral(v) + '\\47');"],
+  [RAW, `const f = (v: any) => ${raw("SELECT a -\\\n- ${pg.escapeLiteral(v)}")}`],
+  ["-", quoted("SELECT \\x41, \\u{41}, \\X27, ${pg.escapeLiteral(v)}")],
+  ["-", quoted("SELECT \\x27a\\u0027, ${pg.escapeLiteral(v)}")],
+  // The mark of a body: any letter, any length. A dollar inside a name begins none.
+  [VALUE, quoted(`${HEAD} $é$ BEGIN PERFORM a(\${pg.escapeLiteral(v)}); END $é$`)],
+  [VALUE, quoted(`${HEAD} ${LONG} BEGIN PERFORM a(\${pg.escapeLiteral(v)}); END ${LONG}`)],
+  ["-", quoted(`${HEAD} $é$ BEGIN END $é$; SELECT \${pg.escapeLiteral(v)}`)],
+  ["-", quoted("SELECT é$b$, ${pg.escapeLiteral(v)}")],
+  // A literal before the call may open the quotes: the place cannot be told then.
+  [RAW, `const a = "SELECT '";\nconst f = (v: any) => ${raw("${a}${pg.escapeLiteral(v)}'")}`],
+  [
+    RAW,
+    `const a = "SELECT '", z = "'";\nconst f = (v: any) => ${raw("${a} ${pg.escapeLiteral(v)}${z}")}`,
+  ],
+  [
+    RAW,
+    `const a = { b: o ? "a -- " : "a " };\nconst f = (v: any) => ${raw("${a.b} ${pg.escapeLiteral(v)}")}`,
+  ],
+  [
+    RAW,
+    `function a() { return "a $$ "; }\nconst f = (v: any) => ${raw("${a()} ${pg.escapeLiteral(v)}")}`,
+  ],
+  [VALUE, quoted("SELECT ${MODE}${pg.escapeLiteral(v)}'")],
+  ["-", `const a = "SELECT ";\nconst f = (v: any) => ${raw("${a} ${pg.escapeLiteral(v)}")}`],
+  [
+    "-",
+    `const a = NAMES.map((it) => \`"\${it}"\`).join(", ");\nconst f = (v: any) => ${raw("a ${a}, 'it''s', ${pg.escapeLiteral(v)}")}`,
+  ],
+  ["-", `const a = "'";\n${raw("SELECT ${a}b${a}, ${pg.escapeLiteral('note')}")}`],
+  // The argument is a statement where Postgres runs it, and data anywhere else.
+  ...RUN_BY_POSTGRES.flatMap((text): [rules: string, code: string][] => {
+    const body = (inner: string) =>
+      raw(
+        text.replace("#", () => `\${pg.escapeLiteral(\`DELETE FROM t WHERE a = \${${inner}}\`)}`),
+      );
+    return [
+      [RAW, body("v")],
+      ["-", body("pg.escapeLiteral(v)")],
+    ];
+  }),
+  ["-", quoted("SELECT ${pg.escapeLiteral(`SELECT ${v}`)} AS label")],
+  ["-", quoted("SELECT a AS b, ${pg.escapeLiteral(`please select ${v};`)}")],
+  ["-", quoted(`${HEAD} $$ BEGIN END $$; SELECT \${pg.escapeLiteral(\`Update \${v};\`)}`)],
+  // Behind a substitution the place is not known: what reads as a statement is judged as one.
+  [RAW, `const f = (v: any) => ${raw("${MODE} ${pg.escapeLiteral(`BEGIN SELECT ${v}; END`)}")}`],
+  ["-", `const f = (v: any) => ${raw("${MODE} ${pg.escapeLiteral(`a ${v}`)}")}`],
+  // Only what is inside the call is quoted, and it protects one level.
+  [VALUE, quoted("SELECT ${pg.escapeLiteral(v)} WHERE a = ${v}")],
+  [VALUE, quoted("SELECT a FROM t WHERE a = ${pg.escapeLiteral(v) + v}")],
+  [VALUE, quoted(`${HEAD} \${pg.escapeLiteral(\`BEGIN UPDATE t SET a = \${v}; END\`)}`)],
+];
+test("S10 a quoting function is judged by its place", () => expectRows(PG, QUOTED));
+
+test("S11 a marker with a reason accepts the finding of its line and nothing else", () => {
+  const lines = (code: string) => {
+    const { out, code: exit } = scan(folder({ "a.ts": code }));
+    const parsed: unknown = JSON.parse(out);
+    const findings = isRecord(parsed) ? parsed["findings"] : undefined;
+    if (!Array.isArray(findings)) throw new Error(out);
+    const found = findings.filter(isRecord).map((it) => [it["line"], it["rule"]].join(" "));
+    return [String(exit), ...found.toSorted()];
+  };
+  const bad = "sql.raw(b + c);";
+  const marker = (rule = RAW, reason = ": from a checked list") =>
+    `db-scan-ignore ${rule}${reason}`;
+  const none = "1 ignore-without-reason";
+  const unused = "1 ignore-unused";
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    [`${bad} // ${marker()}`, []],
+    [`// ${marker()}\n${bad}`, []],
+    [`/* ${marker()} */\n${bad}`, []],
+    [`// ${marker()}\n\n${bad}`, [`3 ${RAW}`, unused]],
+    [`${bad} // ${marker()}\n${bad}`, [`2 ${RAW}`]],
+    [`sql.raw("a"); // ${marker()}`, [unused]],
+    [`${bad} // ${marker("float-money")}`, [`1 ${RAW}`, unused]],
+    [`${bad} // ${marker("no-such-rule")}`, [`1 ${RAW}`, unused]],
+    [`${bad} // ${marker(RAW, "")}`, [`1 ${RAW}`, none]],
+    [`${bad} // ${marker(RAW, ":")}`, [`1 ${RAW}`, none]],
+    [`/* ${marker(RAW, ":")} */\n${bad}`, [`2 ${RAW}`, none]],
+    [`${bad} // ${marker("", ": why")}`, [`1 ${RAW}`, none]],
+    // Prose that names the marker.
+    [`${bad} // ${marker("", "")}`, [`1 ${RAW}`]],
+    [`// Write ${marker("", "")}\n${bad}`, [`2 ${RAW}`]],
+    // The bare word alone on its line is a marker that is not finished.
+    [`// ${marker("", "")}\n${bad}`, [`2 ${RAW}`, none]],
+    [`/*\n * ${marker("", "")}\n */\n${bad}`, [`4 ${RAW}`, "2 ignore-without-reason"]],
+    // Beside a brace of the code a marker has its own line only; a pair around it is JSX.
+    [`if (b) {\n} // ${marker()}\n${bad}`, [`3 ${RAW}`, "2 ignore-unused"]],
+    [`if (b)\n{ // ${marker()}\n${bad} }`, [`3 ${RAW}`, "2 ignore-unused"]],
+    [`{/* ${marker()} */}\n${bad}`, []],
+    [`${bad} const s = "// ${marker()}";`, [`1 ${RAW}`]],
+  ];
+  for (const [code, found] of cases)
+    expect([code, lines(code)]).toEqual([
+      code,
+      [found.length === 0 ? "0" : "1", ...found.toSorted()],
+    ]);
+  // A rule that reports once per file: each place has its marker.
+  const times = (...ends: readonly string[]) =>
+    [IMPORTS[1], ...ends.map((end) => `p.timestamp("a"); ${end}`)].join("\n");
+  const zone = "timestamp-without-time-zone";
+  const accepted = `// ${marker(zone)}`;
+  expect(lines(times(accepted, ""))).toEqual(["0", `3 ${zone}`]);
+  expect(lines(times("", accepted))).toEqual(["0", `2 ${zone}`]);
+  expect(lines(times(accepted, accepted))).toEqual(["0"]);
+});
+
+test("S12 --skip leaves out what it names, says so, and refuses what is no rule", () => {
+  const dir = folder({
+    "a.ts": `${PG}\nsql.raw(b + c);\nconst f = (t: string) => client.query(\`DROP TABLE \${t}\`);`,
+    "package.json": '{"scripts":{"up":"drizzle-kit push"}}',
+  });
+  const rules = (...args: readonly string[]) => {
+    const { out, err, code } = scan(dir, ...args);
+    return [[...rulesByFile({ out }).values()].toSorted().join(" + "), err, code];
+  };
+  const push = "kit-push-in-scripts";
+  expect(rules()).toEqual([`${push} + ${RAW}, ${NAME}`, "", 1]);
+  const said = (list: string) => `db-scan: left out by --skip: ${list}\n`;
+  expect(rules("--skip", RAW)).toEqual([`${push} + ${NAME}`, said(RAW), 0]);
+  // The rule for a name is its own, also when the rule for the value is left out.
+  expect(rules("--skip", VALUE)).toEqual([`${push} + ${RAW}, ${NAME}`, said(VALUE), 1]);
+  expect(rules("--skip", push, "--skip", NAME)).toEqual([RAW, said(`${push}, ${NAME}`), 1]);
+  const parsed: unknown = JSON.parse(scan(dir, "--skip", RAW).out);
+  expect(isRecord(parsed) ? parsed["skipped"] : undefined).toEqual([RAW]);
+  const list: unknown = JSON.parse(
+    fs.readFileSync(join(SKILL, "assets/database/scan-rules.json"), "utf8"),
+  );
+  const known =
+    isRecord(list) && Array.isArray(list["rules"]) ? list["rules"].filter(isRecord) : [];
+  const every = known.flatMap((rule) => ["--skip", String(rule["id"])]);
+  for (const [args, message] of [
+    [
+      ["--skip", "no-such-rule"],
+      "--skip no-such-rule: no such rule; the rules are sql-raw-dynamic",
+    ],
+    [["--skip"], "--skip"],
+    [every, "--skip leaves every rule out: nothing would be checked"],
+  ] as const) {
+    const { code, err, out } = scan(dir, ...args);
+    expect([code, out]).toEqual([2, ""]);
+    expect(err).toContain(message);
+  }
+  // A rule that is left out costs nothing, and a chain of constants is read once.
+  const chain = (first: string, name: string, ...args: readonly string[]) => {
+    const links = Array.from(
+      { length: 40 },
+      (_, i) => `const ${name}${i + 1} = o ? ${name}${i} : ${name}${i};`,
+    );
+    const code = [PG, `const ${name}0 = ${first};`, ...links, raw(`BEGIN \${${name}40}`)];
+    const script = join(SKILL, "scripts/database/db-scan.ts");
+    const root = folder({ "a.ts": code.join("\n") });
+    const argv = [script, "--root", root, ...args];
+    return spawnSync("bun", argv, { cwd: scratch, timeout: 20_000 }).status;
+  };
+  expect(chain('"x"', "a", "--skip", RAW)).toBe(0);
+  expect(chain('"x"', "a")).toBe(0);
+  expect(chain("ask()", "A")).toBe(1);
+  expect(chain("modes.a", "A")).toBe(0);
+  // The marker of a rule that is left out records nothing false.
+  const marked = folder({ "a.ts": `sql.raw(b + c); // db-scan-ignore ${RAW}: a checked list` });
+  expect(scan(marked, "--skip", RAW).code).toBe(0);
+});
+
+test("S13 a float is money by the name of its column", () => {
+  const column = (name: string) => `p.doublePrecision("${name}");`;
+  const money =
+    "price unit_price total amount grandTotal api_cost_usd estimatedCost cost_per_token costPerMillionTokens tokens_cost price_ms fee_rate amount_per_km";
+  const other =
+    "total_tokens totalTokens latency_total_ms total_score balance_ratio amount_ml totalSeconds total_distance_km cost_ratio TOTAL_TOKENS coffee subtotals_count";
+  expectRows(IMPORTS[1] ?? "", [
+    ...money.split(" ").map((name) => ["float-money", column(name)] as const),
+    ...other.split(" ").map((name) => ["-", column(name)] as const),
+  ]);
+  const { out } = scan(folder({ "a.ts": `${IMPORTS[1]}\n${column("api_cost_usd")}` }));
+  expect(out).toContain("below the minor unit");
 });
 
 test.each(["sqlite", "postgresql"])(

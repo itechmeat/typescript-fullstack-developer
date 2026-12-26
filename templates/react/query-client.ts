@@ -14,7 +14,7 @@
  * at once) and a fresh cache per test (no state leaks between tests).
  *
  * SUBJECT: the numbers. Reading: references/react/data-fetching.md
- * Checked against @tanstack/react-query 5.108.9.
+ * Checked against @tanstack/react-query 5.108.10.
  */
 
 import { QueryClient } from "@tanstack/react-query";

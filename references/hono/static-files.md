@@ -1,7 +1,7 @@
 # Static files with Hono on Bun
 
 Read this when a Hono app serves files or a front end. Facts checked on Hono
-5.0.5, `@hono/bun` 1.0.3 and Bun 1.5.0.
+5.0.6, `@hono/bun` 1.0.3 and Bun 1.5.0.
 
 ## Static files
 
@@ -33,7 +33,7 @@ app.use(
    auth)` does not match it. Linux was not affected in our check because
    its file system is case-sensitive; the rule holds for every platform
    the code may run on.
-5. Options, read in the type definitions of Hono 5.0.5: `root`, `path`,
+5. Options, read in the type definitions of Hono 5.0.6: `root`, `path`,
    `rewriteRequestPath`, `mimes`, `onFound` (set cache headers there),
    `onNotFound`, `precompressed` (per the documentation it serves a
    `.br`, `.zst` or `.gz` file next to the original by `Accept-Encoding`).

@@ -3,12 +3,15 @@
 Read this when the project has a `pnpm-lock.yaml`, or names pnpm in
 `packageManager` or `devEngines.packageManager`. Bun is the default of this
 skill for installs; pnpm is the case where the project has already chosen it.
-Bun stays the runtime there, and every package keeps its test runner and its type
-check: only the installs and the calls of scripts change. Do not move the project to Bun as a
-side effect of another task; the move is described in
-[node-compat.md](node-compat.md).
+The package manager and the runtime are two choices. This file is written for a
+project where pnpm installs and Bun runs the code. Where the code runs on Node, that is
+as good a choice: the parts on installs, settings, workspaces and CI hold, and
+the project's own commands start the code and the tests instead of `bun <file>` and `bun test`. Every
+package keeps its test runner and its type check: only the installs and the calls of scripts
+change. Do not move the project to Bun as a side effect of another task; the move is
+described in [node-compat.md](node-compat.md).
 
-Facts were run on pnpm 12.30.1 with Bun 1.5.0 on 2026-12-24. The workspace of
+Facts were run on pnpm 12.31.0 with Bun 1.5.0 on 2026-12-26. The workspace of
 `templates/architecture/workspace`, moved to pnpm as below, passed its type check,
 linter, structure checks, tests and build, with `minimumReleaseAge: 0`, because some of
 its versions were only hours old that day.
@@ -30,7 +33,7 @@ its versions were only hours old that day.
    and leaves `pnpm-lock.yaml` as it was: from then on two lockfiles disagree.
    `bun ci` changes no file and still builds another `node_modules` than pnpm.
    Commands that only read (`bun audit`, `bun why`, `bun outdated`) are harmless.
-2. **Running stays with Bun.** `bun <file>`, `bun test`, `bun check`,
+2. **Running stays as it was.** Where Bun runs the code, `bun <file>`, `bun test`, `bun check`,
    `bun run <script>` and the scripts of this skill work on the layout of pnpm.
    A package of the workspace also finds what the root declares, without declaring it:
    the layout does not prove that a manifest is complete.
@@ -92,7 +95,7 @@ allowBuilds:
    `packages` and `catalog` of this file. Keep one of the two.
 4. A misspelt setting is a warning. It becomes an error
    (`ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`) when `packageManager` pins the version,
-   which is one more reason for `"packageManager": "pnpm@12.30.1"`. pnpm downloads and
+   which is one more reason for `"packageManager": "pnpm@12.31.0"`. pnpm downloads and
    runs the pinned version by itself; `pnpm self-update` moves the pin (read, not run).
 5. Of `bunfig.toml` only `[install]` loses its meaning, except `auto = "disable"`, which
    also guards `bun <file>`. `[test]` and the rest stay.
@@ -151,7 +154,7 @@ The reasons are in [supply-chain.md](supply-chain.md). What differs:
    `templates/bun/Dockerfile`:
 
    ```dockerfile
-   COPY --from=ghcr.io/pnpm/pnpm:12.30.1 /opt/pnpm /opt/pnpm
+   COPY --from=ghcr.io/pnpm/pnpm:12.31.0 /opt/pnpm /opt/pnpm
    RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
    COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
    RUN pnpm install --frozen-lockfile
@@ -165,7 +168,7 @@ The reasons are in [supply-chain.md](supply-chain.md). What differs:
 | --- | --- | --- |
 | A `bun.lock` and a `workspaces` field appeared | Somebody ran `bun install` or `bun add` | Take back both, then `pnpm install` |
 | `ERR_PNPM_OUTDATED_LOCKFILE` | `package.json` changed without the lockfile | `pnpm install` locally, commit `pnpm-lock.yaml` |
-| `ERR_PNPM_NO_LOCKFILE` | A frozen install without a lockfile | Commit it, copy it into the image |
+| `ERR_PNPM_NO_LOCKFILE`; with a pinned `packageManager` "Cannot update packageManagerDependencies" | A frozen install without a lockfile | Commit it, copy it into the image |
 | `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` | `pnpm-workspace.yaml` is missing in the image | Copy it before the install |
 | `ERR_PNPM_IGNORED_BUILDS` | A build script that nobody judged | "Release age and build scripts", rule 4 |
 | `within the minimumReleaseAge cutoff` | A version too young | Wait, take an older one, or exclude it on purpose |

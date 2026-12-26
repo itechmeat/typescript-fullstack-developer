@@ -2,7 +2,7 @@
 
 Read this when a handler needs a value from a middleware, when writing a
 middleware, when choosing the order of middleware, or when a middleware
-does not run. Facts checked on Hono 5.0.5 with TypeScript 7.1.2.
+does not run. Facts checked on Hono 5.0.6 with TypeScript 7.1.2.
 
 ## Contents
 
@@ -96,7 +96,7 @@ export const requireUser = (options: AuthOptions) =>
    route added before `app.use(mw)` does not get `mw`). Register global
    middleware first.
 3. **`app.use("/api/*", mw)` also runs for `/api` itself**
-   (run on late 4.x releases and 5.0.5).
+   (run on late 4.x releases and 5.0.6).
 4. `use()` of a route module covers its mount prefix, not only its own routes:
    see [app-structure.md](app-structure.md).
 5. `except(path, mw)` from `hono/combine` skips a middleware for a path

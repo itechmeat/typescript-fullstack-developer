@@ -7,12 +7,18 @@
  * Vitest 5 removed. Options that Vitest 5.1 no longer honours are read from
  * assets/vitest/audit-rules.json.
  *
- *   bun vitest-audit.ts [<dir> | --root <dir>] [--rules <file>] [--json] [--strict]
+ *   bun vitest-audit.ts [<dir> | --root <dir>] [--rules <file>] [--skip <rule>]... [--json] [--strict]
  *
  * Each finding names a rule, its severity, the file and what is wrong.
  * Errors cause a known failure: a run that does not start, an option that
  * is silently ignored, a script that runs another runner, a snapshot
- * rewritten in CI. Warnings are defaults this topic recommends.
+ * rewritten in CI. Warnings are defaults this topic recommends. --skip leaves a rule
+ * out, for a project that chose otherwise; it may be given several times, an unknown rule
+ * is an input error, and stderr and `skipped` in the JSON name what was left out.
+ *
+ * jsdom or happy-dom as the environment is a choice and no finding. It is one
+ * (`dom-emulation`) where the package also has the browser mode, installed or
+ * configured: two environments then stand side by side for the same job.
  *
  * The config is read as text, not executed: the vitest.config or
  * vite.config of the folder and each file a script names with --config.
@@ -36,7 +42,7 @@
  *   0  no error (warnings may be printed); with --strict, no finding at all
  *   1  at least one error; with --strict, at least one finding
  *   2  input error (no package.json, a file that cannot be read or parsed, bad argument,
- *      a workspace root whose packages have Vitest and it does not)
+ *      an unknown rule, a workspace root whose packages have Vitest and it does not)
  *
  * Needs: Bun only. It reads files and changes nothing.
  */
@@ -44,6 +50,7 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
+import { skippedRules, tellSkipped } from "../architecture/source.ts";
 import { packagesWith, workspaceAround, workspaceAt, wrongFolder } from "../vite/workspace.ts";
 import {
   entriesOf,
@@ -63,6 +70,7 @@ Checks a project that tests with Vitest against the rules of references/vitest/.
 
   --root <dir>    the project folder, also as <dir> (default: the current directory)
   --rules <file>  the rule list (default: assets/vitest/audit-rules.json of this skill)
+  --skip <rule>   leave a rule out, repeatable; stderr names what was left out
   --json          print the findings as JSON
   --strict        exit 1 on warnings too
   --help          print this text
@@ -103,6 +111,47 @@ interface Rules {
   readonly importRules: readonly ImportRule[];
 }
 
+/** The rules that the script decides itself; the others are in the rule list. */
+const OWN_RULES = [
+  "vitest-missing",
+  "vitest-old-major",
+  "vitest-family-mismatch",
+  "vite-not-listed",
+  "vite-too-old",
+  "test-script-missing",
+  "test-script-not-vitest",
+  "test-script-unknown",
+  "test-script-watch",
+  "bun-test-in-script",
+  "update-in-script",
+  "vitest-on-bun",
+  "global-retry",
+  "bun-test-guard-missing",
+  "config-missing",
+  "globals-on",
+  "allow-only-on",
+  "update-in-config",
+  "pass-with-no-tests",
+  "clear-mocks-off",
+  "isolate-off",
+  "require-assertions-off",
+  "tz-in-threads",
+  "tz-not-fixed",
+  "coverage-no-include",
+  "browser-headed",
+  "typecheck-flag-ignored",
+  "removed-workspace-file",
+  "coverage-provider-missing",
+  "browser-provider-missing",
+  "dom-emulation",
+  "gitignore-vitest",
+  "gitignore-coverage",
+  "restore-mocks-off",
+  "unstub-envs-off",
+  "unstub-globals-off",
+] as const;
+type OwnRule = (typeof OWN_RULES)[number];
+
 const CONFIG_NAMES = ["vitest.config", "vite.config"].flatMap((base) =>
   ["ts", "mts", "cts", "js", "mjs", "cjs"].map((ext) => `${base}.${ext}`),
 );
@@ -129,6 +178,7 @@ function onlyFolder(argv: readonly string[], folders: readonly string[]): string
 
 function parseArgs(argv: readonly string[]) {
   const folders: string[] = [];
+  const skip: string[] = [];
   const options = { root: ".", rules: "", json: false, strict: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -140,6 +190,7 @@ function parseArgs(argv: readonly string[]) {
     };
     if (arg === "--root") options.root = value();
     else if (arg === "--rules") options.rules = value();
+    else if (arg === "--skip") skip.push(value());
     else if (arg === "--json") options.json = true;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--help" || arg === "-h") options.help = true;
@@ -147,7 +198,7 @@ function parseArgs(argv: readonly string[]) {
     else throw new InputError(`unknown argument: ${arg}`);
   }
   options.root = onlyFolder(argv, folders) ?? options.root;
-  return options;
+  return { ...options, skip };
 }
 
 function readJson(path: string): unknown {
@@ -371,9 +422,11 @@ interface Audit {
 function audit(root: string, rules: Rules): Audit {
   const findings: Finding[] = [];
   const unchecked: string[] = [];
-  const add = (rule: string, severity: Severity, file: string, message: string): void => {
+  const addListed = (rule: string, severity: Severity, file: string, message: string): void => {
     findings.push({ rule, severity, file, message });
   };
+  // The type keeps OWN_RULES whole: a rule that is not in it does not compile.
+  const add: (rule: OwnRule, ...rest: [Severity, string, string]) => void = addListed;
   if (!existsSync(join(root, "package.json"))) throw new InputError(`no package.json in ${root}`);
   const pkg = readPackage(root);
   const above = workspaceRoot(root);
@@ -627,13 +680,14 @@ function audit(root: string, rules: Rules): Audit {
   let coverageUsed = commands.some((command) => /--coverage\b/.test(command));
   let coverageFolderMoved = false;
   const providers = new Set<string>();
+  const emulations: { readonly file: string; readonly name: string }[] = [];
   let browserUsed = vitestCommands.some((command) => /--browser\b/.test(command));
 
   for (const { file, text, options } of configs) {
     const values = (path: string): string[] =>
       (options.get(path) ?? []).map(({ value }) => value.replace(/^(["'`])(.*)\1$/, "$2"));
     const is = (path: string, value: string): boolean => values(path).includes(value);
-    const warn = (rule: string, message: string): void => add(rule, "warn", file, message);
+    const warn = (rule: OwnRule, message: string): void => add(rule, "warn", file, message);
     if (options.size === 0)
       unchecked.push(
         `${file}: no \`test: { ... }\` is written out; options built elsewhere are not seen`,
@@ -651,7 +705,7 @@ function audit(root: string, rules: Rules): Audit {
         rule.value === undefined ? options.has(rule.option) : is(rule.option, rule.value);
       if (!present || (major < rule.since && rule.severity === "warn")) continue;
       const later = major < rule.since ? `fails after the upgrade to Vitest ${rule.since}: ` : "";
-      add(
+      addListed(
         rule.id,
         later === "" ? rule.severity : "warn",
         file,
@@ -694,11 +748,8 @@ function audit(root: string, rules: Rules): Audit {
         "isolate-off",
         "isolate: false shares module state between files; keep it only with a shuffled run that passes (vitest doctor checks it)",
       );
-    if (is("environment", "jsdom") || is("environment", "happy-dom"))
-      warn(
-        "dom-emulation",
-        "a DOM emulation is configured; component tests run in browser mode by default (references/vitest/browser-mode.md)",
-      );
+    for (const name of ["jsdom", "happy-dom"])
+      if (is("environment", name)) emulations.push({ file, name });
     if (
       options.size > 0 &&
       !is("expect.requireAssertions", "true") &&
@@ -811,6 +862,15 @@ function audit(root: string, rules: Rules): Audit {
       "browser mode is configured but no provider package is installed; add @vitest/browser-playwright",
     );
   }
+  const browserPackage = ["@vitest/browser", ...BROWSER_PACKAGES].find(has);
+  if (browserUsed || browserPackage !== undefined)
+    for (const { file, name } of emulations)
+      add(
+        "dom-emulation",
+        "warn",
+        file,
+        `${name} is the environment here, and the browser mode is ${browserUsed ? "configured" : `installed (${browserPackage})`} too: two environments side by side for the same job; run the component tests in one of them and remove the other (references/vitest/browser-mode.md)`,
+      );
   if (inPackages.length > 0)
     unchecked.push(
       `the packages of the workspace: run with --root for each one (${inPackages.join(", ")})`,
@@ -853,7 +913,7 @@ function audit(root: string, rules: Rules): Audit {
     for (const rule of rules.importRules) {
       if (!imported.has(rule.module) || (major < rule.since && rule.severity === "warn")) continue;
       const later = major < rule.since ? `; fails after the upgrade to Vitest ${rule.since}` : "";
-      add(
+      addListed(
         rule.id,
         later === "" ? rule.severity : "warn",
         relative(root, path),
@@ -881,14 +941,26 @@ function main(): number {
       ? join(dirname(dirname(import.meta.dir)), "assets", "vitest", "audit-rules.json")
       : resolve(options.rules);
   const rules = loadRules(rulesPath);
-  const { findings, unchecked } = audit(root, rules);
+  const listed = [...rules.configRules, ...rules.importRules].map((rule) => rule.id);
+  const skipped = skippedRules(options.skip, [...new Set([...OWN_RULES, ...listed])]);
+  const { findings: all, unchecked } = audit(root, rules);
+  const findings = all.filter((finding) => !skipped.has(finding.rule));
+  tellSkipped("vitest-audit", skipped);
   const errors = findings.filter((finding) => finding.severity === "error").length;
   const warnings = findings.length - errors;
 
   if (options.json) {
     console.log(
       JSON.stringify(
-        { root, checkedAgainst: rules.checkedAgainst, errors, warnings, findings, unchecked },
+        {
+          root,
+          checkedAgainst: rules.checkedAgainst,
+          errors,
+          warnings,
+          skipped: [...skipped],
+          findings,
+          unchecked,
+        },
         null,
         2,
       ),

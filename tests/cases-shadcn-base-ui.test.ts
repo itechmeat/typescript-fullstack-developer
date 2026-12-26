@@ -16,6 +16,8 @@
  *   U7  Files are judged by the package.json of the package that owns them, and
  *       --root names another one.
  *   U8  A link in a button is a fact only where the button was read.
+ *   U9  A library that does not use Base UI is not judged, unless --migrate asks for it.
+ *   U10 --skip leaves out the rules it names, says so, and refuses what is no rule.
  *
  * Run from a scratch project that has fast-check installed:
  *   cp -r <skill>/tests . && SKILL_ROOT=<skill> bun test tests/cases-shadcn-base-ui.test.ts
@@ -23,7 +25,7 @@
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import * as fc from "fast-check";
@@ -211,8 +213,36 @@ test("U2: the end of a block comment is not a reason", () => {
     "src/c.tsx": "/* component-audit-ignore as-child: another library */\nconst a = <B asChild />;",
   });
   const both = ["ignore-without-reason", "as-child"];
-  const found = byFile(run("component-audit.ts", root).out);
+  const found = byFile(run("component-audit.ts", root, "--migrate").out);
   expect(Object.fromEntries(found)).toEqual({ "a.tsx": both, "b.tsx": both });
+});
+
+test("U2: a marker reaches the next line only when no code stands beside it", () => {
+  const reason = "component-audit-ignore as-child: another library";
+  const bad = "const a = <B asChild />;";
+  const files = {
+    "a.tsx": `if (b) {\n  f();\n} // ${reason}\n${bad}`,
+    "b.tsx": `const f = () =>\n{ // ${reason}\n${bad} }`,
+    "c.tsx": `const a = <p>\n{/* ${reason} */}\n<B asChild /></p>;`,
+    "d.tsx": `/* a note\n${reason} */\n${bad}`,
+    "e.tsx": `const a = <p>\n{/* a note\n${reason} */}\n<B asChild /></p>;`,
+    // The bare word is a marker that is not finished; a sentence about it is none.
+    "f.tsx": `// component-audit-ignore\n${bad}`,
+    "g.tsx": `const a = <p>\n{/* component-audit-ignore */}\n<B asChild /></p>;`,
+    "h.tsx": `// Write component-audit-ignore\nf();`,
+  };
+  const root = project(
+    Object.fromEntries(Object.entries(files).map(([name, text]) => [`src/${name}`, text])),
+  );
+  const missed = ["ignore-unused", "as-child"];
+  const bare = ["ignore-without-reason", "as-child"];
+  const found = byFile(run("component-audit.ts", root, "--migrate").out);
+  expect(Object.fromEntries(found)).toEqual({
+    "a.tsx": missed,
+    "b.tsx": missed,
+    "f.tsx": bare,
+    "g.tsx": bare,
+  });
 });
 
 test("U3: comments, strings and JSX text never change the code that is read", async () => {
@@ -242,10 +272,14 @@ test("U4: banned packages under an alias, and a root without package.json", () =
       '{"dependencies":{"tailwind-variants":"4","prims":"npm:@radix-ui/react-slot@1","ok":"npm:zod@4"}}',
     "src/a.ts": "export const a = 1;",
   });
-  const banned = run("component-audit.ts", root);
-  const names = [...banned.out.matchAll(/banned-package: ([\w-]+)/g)].map(([, name]) => name);
-  expect(names.join()).toBe("tailwind-variants,prims");
-  const bare = run("component-audit.ts", join(root, "src"), join(root, "src"), "--json");
+  const banned = run("component-audit.ts", root, "--migrate");
+  const names = [...banned.out.matchAll(/((?:banned|utility)-package: [\w-]+)/g)];
+  expect(names.map(([, name]) => name)).toEqual([
+    "utility-package: tailwind-variants",
+    "banned-package: prims",
+  ]);
+  const src = join(root, "src");
+  const bare = run("component-audit.ts", src, src, "--json", "--migrate");
   expect(bare.err).toContain("packages not checked");
   expect(bare.out).toContain('"packagesChecked": false');
 });
@@ -262,11 +296,11 @@ test("U7: a path from the workspace root is judged by its own package", () => {
   });
   const audit = (...args: string[]) => {
     const file = join(SCRIPTS, "component-audit.ts");
-    const { stdout, stderr } = spawnSync(process.execPath, [file, ...args], {
+    const { stdout, stderr } = spawnSync(process.execPath, [file, ...args, "--migrate"], {
       cwd: root,
       encoding: "utf8",
     });
-    const found = [...stdout.matchAll(/^(\S+):1: error banned-package: (\S+):/gm)];
+    const found = [...stdout.matchAll(/^(\S+):1: error (?:banned|utility)-package: (\S+):/gm)];
     return [found.map(([, path, name]) => `${path} ${name}`).join(), stderr];
   };
   expect(audit("packages/ui/src")).toEqual(["packages/ui/package.json radix-ui", ""]);
@@ -299,6 +333,93 @@ test("U8: a link in a button is a fact only where the button was read", () => {
     "unread warning A link rendered through",
   ]);
   expect(out).toContain("Look at the rendered element first");
+});
+
+const FRAMEWORK = [
+  "utility-classes",
+  "utility-class-helper",
+  "utility-package",
+  "animation-utility",
+  "cli-cn",
+  "css-framework-at-rule",
+];
+const skip = (rules: readonly string[]) => rules.flatMap((rule) => ["--skip", rule]);
+/** The rules of a run, each once. */
+const rulesOf = (out: string) =>
+  [...new Set([...out.matchAll(/^\S+:\d+: (?:error|warning) ([\w-]+):/gm)].map(([, it]) => it))]
+    .toSorted((a = "", b = "") => a.localeCompare(b))
+    .join();
+
+test("U9: a library without Base UI is judged only with --migrate", () => {
+  const files = { "package.json": "{}", "src/a.tsx": "const a = <B asChild />;" };
+  const sentence = "no @base-ui/react in the package.json or the code";
+  const bare = run("component-audit.ts", project(files));
+  expect([bare.code, bare.out]).toEqual([2, ""]);
+  expect(bare.err).toContain(sentence);
+  expect(bare.err).toContain("--migrate");
+  expect(run("component-audit.ts", project({ ...files, "src/a.tsx": "f();" })).code).toBe(2);
+  const moving = run("component-audit.ts", project(files), "--migrate");
+  expect([moving.code, rulesOf(moving.out)]).toEqual([1, "as-child"]);
+  expect(moving.err).toContain(sentence);
+  const manifest = (name: string, range: string) => ({
+    "package.json": JSON.stringify({ dependencies: { [name]: range } }),
+  });
+  const other = manifest("ui", "npm:@other/base-ui@1.10.0");
+  expect(run("component-audit.ts", project({ ...files, ...other })).code).toBe(2);
+  for (const more of [
+    manifest("@base-ui/react", "1"),
+    manifest("ui", "npm:@base-ui/react@1.10.0"),
+    { "src/b.tsx": POPOVER },
+  ]) {
+    const used = run("component-audit.ts", project({ ...files, ...more }));
+    expect([used.code, rulesOf(used.out), used.err]).toEqual([1, "as-child", ""]);
+  }
+});
+
+test("U10: --skip leaves out what it names, says so, and refuses what is no rule", () => {
+  const root = project({
+    "package.json":
+      '{"dependencies":{"@base-ui/react":"1","tailwindcss":"4","tailwind-merge":"3","radix-ui":"1"}}',
+    "components.json": "{}",
+    "src/a.tsx":
+      'import { cva } from "class-variance-authority";\nconst a = <i className="flex p-2 text-sm" />;\nconst b = <B asChild />;',
+    "src/a.css": '@import "tailwindcss";\n@theme { --a: b; }\n',
+  });
+  const all = run("component-audit.ts", root);
+  for (const rule of ["as-child", "banned-package", "utility-package", "utility-classes"])
+    expect(rulesOf(all.out)).toContain(rule);
+  expect(rulesOf(all.out)).toContain("css-framework-at-rule");
+  const kept = run("component-audit.ts", root, ...skip(FRAMEWORK));
+  expect([kept.code, rulesOf(kept.out)]).toEqual([1, "as-child,banned-package,cli-config"]);
+  expect(kept.out).toContain("banned-package: radix-ui");
+  expect(kept.err).toBe(`component-audit: left out by --skip: ${FRAMEWORK.join(", ")}\n`);
+  const rest = [...FRAMEWORK, "as-child", "banned-package", "cli-config"];
+  expect(run("component-audit.ts", root, ...skip(rest)).code).toBe(0);
+  expect(run("component-audit.ts", root, "--json", "--skip", "as-child").out).toContain(
+    '"skipped": [\n    "as-child"\n  ]',
+  );
+  const unknown = run("component-audit.ts", root, "--skip", "utility");
+  expect([unknown.code, unknown.out]).toEqual([2, ""]);
+  expect(unknown.err).toContain("--skip utility: no such rule; the rules are ");
+  expect(run("component-audit.ts", root, "--skip").code).toBe(2);
+  // Every rule of the header of the usage is one, and the marker of a skipped rule is not unused.
+  const { out } = run("component-audit.ts", root, "--help");
+  for (const rule of FRAMEWORK) expect(out).toContain(`--skip ${rule}`);
+  const marked = project({
+    "src/a.tsx": `${POPOVER}const a = <B asChild />; // component-audit-ignore as-child: another library`,
+  });
+  expect(run("component-audit.ts", marked, "--skip", "as-child").code).toBe(0);
+});
+
+test("U10: every rule that the script decides itself can be left out", () => {
+  const text = readFileSync(join(SCRIPTS, "component-audit.ts"), "utf8");
+  const own = [...text.matchAll(/\brule: (?:[^",\n]*\? )?"([\w-]+)"(?: : "([\w-]+)")?/g)]
+    .flatMap(([, ...ids]) => ids)
+    .filter((id) => id !== undefined && !id.startsWith("ignore-"));
+  expect(own).toContain("utility-package");
+  const root = project({ "src/a.tsx": `${POPOVER}f();` });
+  for (const id of own)
+    expect([id, run("component-audit.ts", root, "--skip", id).code]).toEqual([id, 0]);
 });
 
 /** What style-hooks-check reports, the stylesheet, and the code or tokens next to it. */

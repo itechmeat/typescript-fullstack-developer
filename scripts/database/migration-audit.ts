@@ -341,7 +341,7 @@ interface Statement {
   readonly chunk: number;
 }
 
-const DOLLAR_QUOTE = /^\$(?:[a-z_]\w*)?\$/i;
+const DOLLAR_QUOTE = /^\$(?:[a-z_\u0080-\uFFFF][\w\u0080-\uFFFF]*)?\$/i;
 const QUOTED_NAME = /"[^"]*"|`[^`]*`/g;
 
 /** The code with every quoted name as a plain word: a name is no keyword and holds no comma. */

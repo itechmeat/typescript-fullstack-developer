@@ -17,7 +17,7 @@
  *
  * SUBJECT: the region. Reading: references/react/data-fetching.md,
  * references/react/async-rendering.md, references/react/accessibility.md
- * Checked against React 19.3.1 and @tanstack/react-query 5.108.9.
+ * Checked against React 19.3.1 and @tanstack/react-query 5.108.10.
  */
 
 import { useQueryErrorResetBoundary, useSuspenseQuery } from "@tanstack/react-query";
@@ -41,7 +41,9 @@ export function SubjectList({ userId, filter }: SubjectListProps) {
   if (subjects.length === 0)
     return (
       <p>
-        <output>No subjects match this search.</output>
+        <output>
+          {filter.trim() === "" ? "No subjects yet." : "No subjects match this search."}
+        </output>
       </p>
     );
   return (

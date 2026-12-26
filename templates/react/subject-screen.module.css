@@ -1,0 +1,25 @@
+/*
+ * Template: styles of SubjectScreen.tsx, a CSS Module over the tokens of the
+ * topic css (templates/css/tokens.css and fluid.css).
+ * Reading: references/css/architecture.md
+ */
+
+/* The order of the layers, repeated in every module: whichever stylesheet
+   the browser reads first fixes it. */
+@layer reset, tokens, base, components, utilities;
+
+@layer components {
+  .badge {
+    padding-inline: var(--space-2xs);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A row of the skeleton holds a no-break space, so its height is the
+     height of a real row with one line, whatever the font size. */
+  .skeleton {
+    border-radius: var(--radius-sm);
+    background-color: var(--muted);
+  }
+}

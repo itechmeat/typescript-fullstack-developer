@@ -63,7 +63,8 @@ and graphics needed to use them. Details and checking: see
    that passes in light can fail in dark.
 2. **Text over images needs a scrim** (a gradient or a surface behind the
    text) and is checked against the part of the image closest to it: the
-   lightest for light text, the darkest for dark text.
+   lightest for light text, the darkest for dark text. The numbers and the CSS:
+   [surfaces.md](surfaces.md), "Text on a picture".
 3. **State is never colour alone**: an error has text, a selected tab has
    a bar or weight, a link in text is underlined.
 
@@ -111,7 +112,7 @@ scroll-driven motion needs its own query. See [motion.md](motion.md).
 4. **Check the page at 320 px wide**: intrinsic layouts reflow there by
    themselves; a fixed `min-width` or a wide table does not. Tables and
    maps may scroll on their own, inside a wrapper with `overflow-x: auto`,
-   `tabindex="0"` and a name.
+   `tabindex="0"` and a name ([touch-and-scroll.md](touch-and-scroll.md)).
 5. **Test text spacing** with a style a test injects:
 
    ```css

@@ -7,7 +7,7 @@
  * component styles over tokens, and the package list.
  *
  *   bun component-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none]
- *                          [--rules <file>] [--json]
+ *                          [--rules <file>] [--skip <rule>]... [--migrate] [--json]
  *
  * paths      files or folders. Default: src/ under the root. Folders named
  *            node_modules, dist, build, coverage, out and folders that
@@ -19,14 +19,21 @@
  * --fail-on  the lowest severity that makes the exit code 1. Default: error.
  * --rules    the rule list. Default: assets/shadcn-base-ui/audit-rules.json
  *            of this skill.
+ * --skip     a rule to leave out, repeatable, for a project that chose otherwise; an
+ *            unknown rule is an input error. stderr and `skipped` in the JSON name
+ *            what was left out. A project on Base UI with a utility framework skips
+ *            utility-classes, utility-class-helper, utility-package, animation-utility,
+ *            cli-cn and css-framework-at-rule.
+ * --migrate  judge a library without Base UI all the same: one that is about to move.
  * --json     print one JSON object instead of lines.
  *
  * A finding is accepted on purpose with a comment on the line itself or,
  * alone, on the line above: `component-audit-ignore <rule-id>: <reason>`. The reason
- * is required; a marker without one is itself an error
- * (`ignore-without-reason`) and silences nothing. A marker that silences no
- * finding on its line or the next is an error too (`ignore-unused`): the
- * exception it records no longer applies.
+ * is required; a marker without one, or the bare word alone on its line, is itself an error
+ * (`ignore-without-reason`) and silences nothing. After a brace of the code a comment is
+ * not alone; the pair around a comment in JSX is no code. A marker that silences no
+ * finding on its line or the next is an error too (`ignore-unused`), unless --skip leaves
+ * its rule out: the exception it records no longer applies.
  *
  * The audit matches regular expressions after blanking comments and JSX text,
  * and it reads the JSX of one file. It does not run the type checker or render
@@ -41,8 +48,11 @@
  * a warning that asks you to look at the rendered element. One built with
  * useRender keeps the role of the link. A rule about utility classes is
  * reported once per file, with its lines. Where neither
- * the package.json nor the code names @base-ui/react, stderr says so: the
- * rules do not judge a library built on something else.
+ * the package.json nor the code names @base-ui/react, the audit judges nothing and
+ * exits 2: the rules are not for a library built on something else. An alias in the
+ * package.json (`npm:@base-ui/react@<range>`) counts, but imports under its name are not
+ * followed: such a component is one whose definition was not read. With --migrate
+ * it prints the findings, and stderr still says so.
  * Without a package.json in the root, or above the files, the packages are not
  * checked, which it says on stderr and as `packagesChecked` in the JSON.
  *
@@ -50,7 +60,8 @@
  *   0  no finding at or above the --fail-on severity
  *   1  at least one finding at or above it (each is listed)
  *   2  input error (missing path, no .ts, .tsx, .js, .jsx, .mts, .mjs or
- *      .css file under the paths, unreadable rule file, bad argument)
+ *      .css file under the paths, unreadable rule file, bad argument, unknown rule),
+ *      or no use of Base UI and no --migrate
  *
  * Needs only Bun. It reads files and changes nothing.
  */
@@ -58,10 +69,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-import { InputError, isRecord } from "../architecture/source.ts";
+import { InputError, isRecord, skippedRules, tellSkipped } from "../architecture/source.ts";
 import { ownerOf } from "../vite/workspace.ts";
 
-const USAGE = `Usage: bun component-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none] [--rules <file>] [--json]
+const USAGE = `Usage: bun component-audit.ts [paths...] [--root <dir>] [--fail-on error|warning|none] [--rules <file>] [--skip <rule>]... [--migrate] [--json]
 
 Checks components built on Base UI with CSS Modules against the rules of
 the topic shadcn-base-ui: no Radix, no utility classes, no CLI leftovers,
@@ -71,8 +82,15 @@ Examples:
   bun component-audit.ts                       audit src/ of the current project
   bun component-audit.ts src/components --json one folder, JSON output
   bun component-audit.ts --fail-on warning     fail on warnings too
+  bun component-audit.ts --migrate             a library that is about to move to Base UI
+  bun component-audit.ts --skip utility-classes --skip utility-class-helper \\
+    --skip utility-package --skip animation-utility --skip cli-cn \\
+    --skip css-framework-at-rule               Base UI with a utility framework
 
-Exit codes: 0 nothing at or above --fail-on, 1 findings, 2 input error.`;
+--skip leaves a rule out; stderr names what was left out.
+
+Exit codes: 0 nothing at or above --fail-on, 1 findings, 2 input error, or a
+library without Base UI, without --migrate.`;
 
 // --- Reading a file. style-hooks-check.ts and upgrade-check.ts import this part.
 //
@@ -408,9 +426,25 @@ interface Rule {
   readonly reference: string;
 }
 
+/** The rules that the script decides itself; the others are in the rule file. */
+const OWN_RULES = [
+  "button-render-link",
+  "popup-without-portal",
+  "popup-without-positioner",
+  "dialog-without-title",
+  "cli-config",
+  "banned-package",
+  "utility-package",
+];
+
 interface RuleFile {
   readonly rules: readonly Rule[];
-  readonly packages: readonly { readonly name: string; readonly reason: string }[];
+  readonly packages: readonly {
+    readonly name: string;
+    readonly reason: string;
+    /** The package belongs to a utility framework: the rule is utility-package. */
+    readonly utility?: boolean | undefined;
+  }[];
   readonly packagePrefixes: readonly { readonly prefix: string; readonly reason: string }[];
 }
 
@@ -449,6 +483,8 @@ function parseArgs(argv: readonly string[]) {
   let failOn: Severity | "none" = "error";
   let rules = join(dirname(import.meta.dir), "..", "assets", "shadcn-base-ui", "audit-rules.json");
   let json = false;
+  let migrate = false;
+  const skip: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? "";
     const value = () => {
@@ -462,6 +498,8 @@ function parseArgs(argv: readonly string[]) {
       process.exit(0);
     } else if (arg === "--root") root = resolve(value());
     else if (arg === "--rules") rules = resolve(value());
+    else if (arg === "--skip") skip.push(value());
+    else if (arg === "--migrate") migrate = true;
     else if (arg === "--json") json = true;
     else if (arg === "--fail-on") {
       const level = value();
@@ -472,7 +510,7 @@ function parseArgs(argv: readonly string[]) {
     else paths.push(resolve(arg));
   }
   if (paths.length === 0) paths.push(join(root ?? process.cwd(), "src"));
-  return { paths, root, failOn, rules, json };
+  return { paths, root, failOn, rules, skip, migrate, json };
 }
 
 function isRule(value: unknown): value is Rule {
@@ -500,7 +538,10 @@ function isRuleFile(value: unknown): value is RuleFile {
     Array.isArray(packages) &&
     packages.every(
       (entry) =>
-        isRecord(entry) && typeof entry["name"] === "string" && typeof entry["reason"] === "string",
+        isRecord(entry) &&
+        typeof entry["name"] === "string" &&
+        typeof entry["reason"] === "string" &&
+        (entry["utility"] === undefined || typeof entry["utility"] === "boolean"),
     ) &&
     Array.isArray(packagePrefixes) &&
     packagePrefixes.every(
@@ -826,7 +867,7 @@ function checkPackage(root: string, ruleFile: RuleFile): Finding[] {
     const reason = banned?.reason ?? prefixed?.reason;
     if (reason !== undefined) {
       findings.push({
-        rule: "banned-package",
+        rule: banned?.utility === true ? "utility-package" : "banned-package",
         severity: "error",
         file: shown,
         line: 1,
@@ -840,6 +881,8 @@ function checkPackage(root: string, ruleFile: RuleFile): Finding[] {
 }
 
 const IGNORE = /component-audit-ignore\s+([\w-]+)(?::\s*(?!\*\/)(\S.*))?/;
+/** The word alone on a line: a marker that somebody did not finish, and no sentence about it. */
+const BARE_IGNORE = /^\s*\{?\s*(?:\/[/*])?[\s*]*component-audit-ignore:?[\s*/]*\}?\s*$/;
 
 interface Marker {
   readonly line: number;
@@ -853,7 +896,7 @@ interface Marker {
 function ignoreMarkers(raw: string, shown: string, findings: Finding[]): Marker[] {
   const markers: Marker[] = [];
   raw.split("\n").forEach((line, index) => {
-    const marker = IGNORE.exec(line);
+    const marker = IGNORE.exec(line) ?? BARE_IGNORE.exec(line);
     if (marker === null) return;
     // In a block comment the end of the comment is not the reason.
     if ((marker[2] ?? "").replace(/\*\/\}?\s*$/, "").trim() === "") {
@@ -862,7 +905,7 @@ function ignoreMarkers(raw: string, shown: string, findings: Finding[]): Marker[
         severity: "error",
         file: shown,
         line: index + 1,
-        message: `component-audit-ignore ${marker[1]} has no reason`,
+        message: `component-audit-ignore ${marker[1] ?? "names no rule and"} has no reason`,
         fix: "Write the reason after a colon, or remove the marker and fix the code",
         reference: "references/shadcn-base-ui/overview.md",
       });
@@ -870,8 +913,11 @@ function ignoreMarkers(raw: string, shown: string, findings: Finding[]): Marker[
     }
     const rule = marker[1];
     if (rule === undefined) return;
+    // Braces belong to the comment only as a pair around it, as in JSX.
     const alone =
-      line.replace(/\/\/.*|\/\*.*?(\*\/|$)|^(?:(?!\/\*).)*\*\/|[{}]/g, "").trim() === "";
+      line
+        .replace(/^\s*\{\s*\/\*.*\*\/\s*\}|^(?:(?!\/\*).)*\*\/\s*\}?|\/\/.*|\/\*.*?(\*\/|$)/g, "")
+        .trim() === "";
     markers.push({ line: index + 1, last: index + (alone ? 2 : 1), rule, used: false });
   });
   return markers;
@@ -905,6 +951,10 @@ function oncePerFile(findings: readonly Finding[], { rules }: RuleFile): Finding
 function main(argv: readonly string[]): number {
   const options = parseArgs(argv);
   const ruleFile = loadRules(options.rules);
+  const skipped = skippedRules(options.skip, [
+    ...ruleFile.rules.map((rule) => rule.id),
+    ...OWN_RULES,
+  ]);
   const compiled = ruleFile.rules.map((rule) => {
     try {
       return { rule, regex: new RegExp(rule.pattern, rule.files === "code" ? "g" : "gi") };
@@ -926,7 +976,10 @@ function main(argv: readonly string[]): number {
     options.root === undefined
       ? [...new Set(owners)].filter((folder) => folder !== undefined)
       : [options.root];
-  const findings: Finding[] = roots.flatMap((root) => checkPackage(root, ruleFile));
+  const isKept = ({ rule }: Finding): boolean => !skipped.has(rule);
+  const findings: Finding[] = roots
+    .flatMap((root) => checkPackage(root, ruleFile))
+    .filter((finding) => isKept(finding));
   const manifests = roots.map((root) => join(root, "package.json")).filter(existsSync);
   const packagesChecked =
     manifests.length > 0 && (options.root !== undefined || !owners.includes(undefined));
@@ -950,12 +1003,16 @@ function main(argv: readonly string[]): number {
     return { file, css, raw, source };
   });
   const usesBaseUi =
-    manifests.some((manifest) => readFileSync(manifest, "utf8").includes('"@base-ui')) ||
+    manifests.some((manifest) => /"(?:npm:)?@base-ui/.test(readFileSync(manifest, "utf8"))) ||
     sources.some(({ source }) => /["']@base-ui(-components)?\/react/.test(source.text));
-  if (!usesBaseUi)
-    console.error(
-      "component-audit: no @base-ui/react in the package.json or the code: these rules are for a library on Base UI",
-    );
+  if (!usesBaseUi) {
+    const why =
+      "no @base-ui/react in the package.json or the code: these rules are for a library on Base UI";
+    if (!options.migrate)
+      throw new InputError(`${why}; --migrate judges one that is about to move to it`);
+    console.error(`component-audit: ${why}`);
+  }
+  tellSkipped("component-audit", skipped);
   // `export { MenuTrigger as DropdownMenuTrigger }`: the same component under a second name.
   const { buttons, plain, passes, asChild } = definitions;
   const seconds = sources.flatMap(({ source }) => [
@@ -1008,8 +1065,9 @@ function main(argv: readonly string[]): number {
       }
     }
     if (!css) fileFindings.push(...structuralFindings(shown, raw, source, definitions));
-    findings.push(...oncePerFile(accept(fileFindings, markers), ruleFile));
-    for (const marker of markers.filter((m) => !m.used)) {
+    const kept = fileFindings.filter((finding) => isKept(finding));
+    findings.push(...oncePerFile(accept(kept, markers), ruleFile));
+    for (const marker of markers.filter((m) => !m.used && !skipped.has(m.rule))) {
       findings.push({
         rule: "ignore-unused",
         severity: "error",
@@ -1027,7 +1085,13 @@ function main(argv: readonly string[]): number {
   if (options.json) {
     console.log(
       JSON.stringify(
-        { files: files.length, packagesChecked, findings, failing: failing.length },
+        {
+          files: files.length,
+          packagesChecked,
+          skipped: [...skipped],
+          findings,
+          failing: failing.length,
+        },
         null,
         2,
       ),

@@ -46,7 +46,9 @@ TypeScript 7.1.2 and Bun 1.5.0, on 2026-12-21. A fact that changed in a
    is used, not rebuilt from `div`s and handlers. A hand-made dialog
    misses the focus trap, the return of focus, Escape, scroll lock or the
    name; the Base UI one has all of them. See [overlays.md](overlays.md).
-2. **No utility-class framework, in any form.** No framework package, no
+2. **Plain CSS, no utility-class framework,** unless the developers of the project chose
+   one: then this rule does not apply, and the audit runs with `--skip` for the rules on
+   utility classes that its `--help` names; the other rules still hold. By default no framework package, no
    class-merging or variant helper, no utility strings in `className`, no
    framework at-rules in CSS. Styles live in the component's CSS Module.
    `scripts/shadcn-base-ui/component-audit.ts` reports the common traces.
@@ -146,7 +148,7 @@ Scripts (run with Bun, read the output, not the source):
 
 | Script | What it does |
 | --- | --- |
-| `scripts/shadcn-base-ui/component-audit.ts` | Radix, utility classes, CLI leftovers, popups without portal or positioner, dialogs without title, links through buttons, literal colours, banned packages. Exit 1 on errors |
+| `scripts/shadcn-base-ui/component-audit.ts` | Radix, utility classes, CLI leftovers, popups without portal or positioner, dialogs without title, links through buttons, literal colours, banned packages. Exit 1 on errors, 2 for a library without Base UI (`--migrate` judges one that is about to move). `--skip <rule>` leaves a rule out: a project on Base UI with a utility framework skips the rules that `--help` lists |
 | `scripts/shadcn-base-ui/style-hooks-check.ts` | Every `[data-*]` and `var(--*)` in CSS checked against the hooks of the installed Base UI and the project's own. `--dump` prints the hook list. Exit 1 on errors |
 | `scripts/shadcn-base-ui/upgrade-check.ts` | Installed against newest Base UI, and the release-note lines for the components the project imports. Exit 1 when behind |
 

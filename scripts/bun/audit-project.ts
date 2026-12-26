@@ -58,6 +58,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
+import { InputError } from "../architecture/source.ts";
+import { workspaceAround } from "../vite/workspace.ts";
+
 const USAGE = `Usage: bun audit-project.ts [<dir>] [options]
 
 Checks a Bun project against the rules of references/bun/.
@@ -80,8 +83,6 @@ interface Finding {
 }
 
 type Scripts = Readonly<Record<string, string>>;
-
-class InputError extends Error {}
 
 const REF = "references/bun/";
 /** The subcommands of Bun that write node_modules. */
@@ -1328,16 +1329,31 @@ function readBunfig(audit: Audit, file: string): Record<string, unknown> {
   return isRecord(config) ? config : {};
 }
 
-function auditProject(root: string): Audit {
+/** Who installs a project, and its packages. */
+function readProject(root: string) {
   if (!existsSync(join(root, "package.json"))) throw new InputError(`no package.json in ${root}`);
   const top = readPackage(root, "");
   const { manifest } = top;
-  const run = new Audit(root);
   const manager = otherManager(root, manifest);
+  const ofPnpm = manager === "pnpm" ? readPnpmSettings(root) : {};
+  const settings = manager === "pnpm" ? { ...ofPnpm, workspaces: ofPnpm["packages"] } : manifest;
+  return { manifest, manager, settings, packages: readPackages(root, top, settings) };
+}
+
+/**
+ * The package manager that installs a project in which nothing uses Bun, "" for any other.
+ * A package is judged with the workspace that lists it. builtin-scan.ts asks this too.
+ */
+export function managerWithoutBun(root: string): string {
+  const home = workspaceAround(root)?.root ?? root;
+  const { manager, packages } = readProject(home);
+  return manager === "" || usesBun(new Audit(home), packages) ? "" : manager;
+}
+
+function auditProject(root: string): Audit {
+  const { manifest, manager, settings, packages } = readProject(root);
+  const run = new Audit(root);
   const isPnpm = manager === "pnpm";
-  const ofPnpm = isPnpm ? readPnpmSettings(root) : {};
-  const settings = isPnpm ? { ...ofPnpm, workspaces: ofPnpm["packages"] } : manifest;
-  const packages = readPackages(root, top, settings);
   if (manager !== "" && !usesBun(run, packages))
     throw new InputError(`nothing in ${root} uses Bun; ${manager} installs it`);
   // A project may run on Bun and leave the install to the manager that it names.
@@ -1419,4 +1435,4 @@ function main(): number {
   }
 }
 
-process.exit(main());
+if (import.meta.main) process.exit(main());

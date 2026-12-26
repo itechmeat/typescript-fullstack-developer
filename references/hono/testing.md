@@ -2,7 +2,7 @@
 
 Read this when writing or fixing tests of routes, middleware or error
 handling, or when checking an app from the command line. Facts checked on
-Hono 5.0.5, Bun 1.5.0 and `@hono/cli` 1.0.1. The test runner itself is the
+Hono 5.0.6, Bun 1.5.0 and `@hono/cli` 1.0.1. The test runner itself is the
 topic `bun`; what to test and how much is the topic `methodology`.
 
 ## Contents

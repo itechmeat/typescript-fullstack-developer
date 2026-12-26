@@ -129,6 +129,10 @@ is not implemented. Changing a CHECK is an ordinary migration.
    fixed scale. Not the Postgres `money` type: its output depends on
    `lc_monetary`, and a restore into a database with another setting
    misreads it (PostgreSQL 19 documentation).
+5. An amount below the minor unit, such as the cost of one API call, is an
+   integer in a smaller fixed unit that the name says (`cost_micro_usd`), or
+   `numeric` on Postgres. An estimate that nobody is billed from may stay a
+   float, with `db-scan-ignore float-money: <why>` on its line.
 
 ## Time
 

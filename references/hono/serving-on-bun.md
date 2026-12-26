@@ -2,7 +2,7 @@
 
 Read this when starting the server, reading configuration, giving requests
 a time budget, stopping the server, reading the client
-address, or moving an app between runtimes. Facts checked on Hono 5.0.5,
+address, or moving an app between runtimes. Facts checked on Hono 5.0.6,
 `@hono/bun` 1.0.3 and Bun 1.5.0. `Bun.serve` itself is the topic `bun`;
 this file covers how a Hono app meets it.
 
@@ -154,6 +154,13 @@ deadline, before the database is closed (`main.ts` of the topic
 `observability`). Keep the grace period below the time
 the process manager waits before it kills (often 10 to 30 s).
 
+### On Node
+
+`server.close(callback)` of `@hono/node-server` waits for an open request, and an open event
+stream holds it up without end (run on Node 26.15.1 with version 2.2.0). The same three steps:
+end the streams on the signal, `server.close(callback)`, and `server.closeAllConnections()` at
+the deadline. The database is closed in the callback.
+
 ## Client address
 
 `getConnInfo(c)` from `@hono/bun` returns `{ remote: { address,
@@ -164,8 +171,11 @@ to set it ([security.md](security.md)).
 
 ## Differences between runtimes that bite
 
-Only Bun was run. The rest is read from the documentation of Hono 5 and is
-named here so that code meant to move does not depend on Bun by accident.
+Bun was run, and on Node `c.env`, a request and the shutdown (`@hono/node-server` 2.2.0); the
+rest is read from the documentation of Hono 5. An app on Node is a good choice too: routes,
+middleware, validation and errors in this topic do not depend on the runtime. `server.ts`,
+static files, WebSockets and the client address differ. For the shutdown there see
+"On Node" above; for the database `references/database/postgres.md`, "With pg on Node".
 
 | Subject | Bun | Elsewhere (documentation) |
 | --- | --- | --- |

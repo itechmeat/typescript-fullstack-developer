@@ -77,7 +77,8 @@ with a DOM environment ([test-doubles.md](test-doubles.md)).
    `bun add -d`, `npm rm` becomes `bun remove`.
 3. **Remove what Bun does itself**: `ts-node`, `tsx` (Bun runs TypeScript),
    `dotenv` (Bun loads `.env`), `node-fetch` (global `fetch`). Run
-   `scripts/bun/builtin-scan.ts` for the full list of replaceable packages.
+   `scripts/bun/builtin-scan.ts --migrate` for the full list of replaceable
+   packages. Without the flag it refuses a project that does not use Bun yet.
 4. **Type checking moves to the `typecheck` script, which holds
    `bun check`.** Nothing type checks at run time any more, so
    `bun run typecheck` must be a step of the build and the gate.

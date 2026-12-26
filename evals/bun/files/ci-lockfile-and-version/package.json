@@ -8,7 +8,7 @@
     "build": "bun build src/server.ts --target bun --outdir dist"
   },
   "dependencies": {
-    "hono": "5.0.5"
+    "hono": "5.0.6"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",

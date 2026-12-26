@@ -15,7 +15,7 @@
  *
  * SUBJECT: `reportError` (send to the error tracker of the project).
  * Reading: references/react/async-rendering.md, references/react/data-fetching.md
- * Checked against React 19.3.1, @tanstack/react-query 5.108.9.
+ * Checked against React 19.3.1, @tanstack/react-query 5.108.10.
  */
 
 import { QueryClientProvider } from "@tanstack/react-query";
