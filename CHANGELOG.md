@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.1] - 2026-12-29
 
+### Added
+
+- The evaluation has a third agent, Codex, with the model GPT-6.1 Terra. It works with an ordinary ChatGPT login. The agent
+  gets only the key of that login, never the refresh token.
+
 ### Fixed
 
 - `methodology`: the type checker of Stryker works with TypeScript 7 since 10.3.0. The advice to leave

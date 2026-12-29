@@ -53,6 +53,7 @@ maintenance/run-evals.ts      runs scenarios with and without the skill, or with
 maintenance/score-evals.ts    judges those runs against the cards and prints the tables of the result
 maintenance/eval-agent.ts     starts an agent or a judge in a sandbox for these two programs
 maintenance/claude-login.ts   gets the login of Claude Code for the agent in that sandbox
+maintenance/codex-login.ts    gets the login of Codex for it, without the refresh token
 maintenance/sandbox.ts        the sandbox for agents, judges and finished works, on Linux and on macOS
 maintenance/check-work.ts     decides by a program what in a finished work needs no judge
 maintenance/checks/           these programs, with right and faulty works that test them

@@ -429,7 +429,13 @@ function codex({ model, judge, print }: Options): Agent {
       const folder = join(home, ".codex");
       mkdirSync(folder);
       writeFileSync(join(folder, "auth.json"), auth, { mode: 0o600 });
-      return process.platform === "darwin" ? { CODEX_CA_CERTIFICATE: CERTIFICATES } : {};
+      return process.platform === "darwin"
+        ? {
+            CODEX_CA_CERTIFICATE: CERTIFICATES,
+            // Codex works with zsh there, which writes each here-document to /tmp without it.
+            TMPPREFIX: join(home, "tmp/zsh"),
+          }
+        : {};
     },
     command: [
       file,

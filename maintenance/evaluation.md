@@ -325,6 +325,7 @@ than the defaults of the skill.
 | Claude Haiku 5.5         | Claude Code      | small |
 | DeepSeek V4.1 Flash 1017 | DeepSeek Harness | small |
 | GLM-5.3 Flash            | DeepSeek Harness | small |
+| GPT-6.1 Terra            | Codex            | large |
 
 The models of a measurement are named before its runs.
 
@@ -479,6 +480,7 @@ measured: `git clone --branch v<version> <this repository>` takes the text of a 
 | `maintenance/cards/models.json`        | The models with agent, effort and prices                                              |
 | `maintenance/eval-agent.ts`            | Starts an agent or a judge in the sandbox                                             |
 | `maintenance/claude-login.ts`          | Gets the login of Claude Code from an account folder, on macOS from the Keychain      |
+| `maintenance/codex-login.ts`           | Gets the login of Codex and makes the one for the agent, without the refresh token    |
 | `maintenance/sandbox.ts`               | The sandbox for agents, judges and checks, on Linux and on macOS                      |
 | `maintenance/run-evals.ts`             | Makes the runs of both sides; `judge` and `report` of it ask for the blind preference |
 | `maintenance/check-work.ts`            | Decides the items that need no judge, with the programs in `maintenance/checks/`      |
@@ -495,6 +497,7 @@ namespaces. On macOS `sandbox-exec` is a part of the system. The tasks with a Qu
 | ---------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code      | As its documentation says         | A login in a folder of its own: `CLAUDE_CONFIG_DIR=<folder> claude`, then `/login`. Or `CLAUDE_CODE_OAUTH_TOKEN` in the environment, made by `claude setup-token` |
 | DeepSeek Harness | `npm install -g @deepseek-ai/dsh` | The keys `OPENCODE_API_KEY` and `ZAI_API_KEY` in the environment, or a gateway of your own                                                                        |
+| Codex            | As its documentation says         | An ordinary login with ChatGPT: `codex login`                                                                                                                     |
 
 An ordinary login in the account folder is enough on both systems. Claude Code keeps it in a file of that folder on
 Linux and in the Keychain on macOS. The sandbox closes both. `maintenance/claude-login.ts` reads the login outside, and the
@@ -503,7 +506,19 @@ renewal is tried first: Claude Code is started once outside the sandbox and asks
 does not renew the key, one that lasts 5 more minutes is still used. A run that outlives it has no answer and is repeated.
 With `CLAUDE_CODE_OAUTH_TOKEN` no account folder is needed: leave `--account` out of the commands below.
 
-**The agent can read the key it works with**, and its network is open. That of a login ends by itself. The token of
+Codex keeps its login in `auth.json` in `$CODEX_HOME` or `~/.codex`. `maintenance/codex-login.ts` only reads it. The
+agent gets a new home whose `auth.json` holds the access token alone, which lasts some days. The refresh token stays outside.
+Nothing is renewed: when the key ends in less than 2 hours, the start is refused. Start `codex` once then, it
+renews its own login. A login that Codex keeps in the Keychain and not in the file is not found. An API key in `OPENAI_API_KEY` is not used.
+
+Codex runs with its own sandbox off, because it is inside ours and macOS does not nest two of them. Its apps and
+plugins are off, or the agent could reach the services that are connected to the account of the user. Its
+helpers are off as well, as those of DeepSeek Harness are. A judge is not told of any skill. The price is worked
+out from the tokens by the list in `models.json`. An `error` event of Codex makes the run a failure. Codex also sends one when a
+connection was lost and came back, so such a run is repeated although it has an answer.
+
+**The agent can read the key it works with**, and its network is open. That of a login ends by itself, that of Codex
+only after some days. `eval-agent.ts` takes the key of Codex out of all that it prints. The token of
 `claude setup-token` and the keys of DeepSeek Harness stay valid long after the run. Make keys for the evaluation, limit
 what they can spend, and withdraw them afterwards.
 
@@ -523,6 +538,7 @@ Code 2.1.354, DeepSeek Harness 0.3.0-rc.2 and bubblewrap 0.11.1. The programs th
 work were run with their known works on both systems, on macOS 27.3.1. The measurement under Results was made on macOS with
 Bun 1.5.0, Claude Code 2.1.358 and DeepSeek Harness 0.2.2-rc.5. These were read after the runs. Claude Code updates
 itself, so some runs may have had an earlier version, but none before 2.1.354.
+Codex 0.177.1 was tried on macOS with one task. On Linux it was not run.
 
 Work outside this repository, in a folder that no agent instructions apply to. Both have to be in a
 place that the sandbox hides: your home folder or the folder for temporary files, on Linux also `/home`, `/tmp` and
@@ -570,6 +586,8 @@ needed shows there. The report of a part says that it is one. For a short trial 
      bun $SKILL/eval-agent.ts opus-5.6 {dir} --account $ACCOUNT
    bun $SKILL/run-evals.ts run --out runs/glm-5.3-flash --only $TASKS -- \
      bun $SKILL/eval-agent.ts glm-5.3-flash {dir}
+   bun $SKILL/run-evals.ts run --out runs/gpt-6.1-terra --only $TASKS -- \
+     bun $SKILL/eval-agent.ts gpt-6.1-terra {dir}
    ```
 
    The folder below `runs/` has to be the key of the model. Do nothing else on the computer that

@@ -15,8 +15,15 @@
  *       script of the work cannot lead what is written there to a file of the user.
  *   A6  When the work cannot be put back, the error names the folder where it lies.
  *   A7  A judge has no skills and sees its tools, and nothing is installed in what it judges.
+ *   A8  Codex finds the skills and a login in its new home that holds the key alone. The refresh token of
+ *       the user is nowhere inside. The key is in no output, also not in that of the agent. An
+ *       expired login is an input error, and --print needs none. A judge is not told of skills. The shell
+ *       that Codex uses can read a here-document.
+ *   A9  The events of Codex keep each step once and in order, its commands with their output, the
+ *       answer and the tokens. One that failed, was cut off or has no answer ends with one result
+ *       that is an error.
  *
- * A3 to A6 run the program in the sandbox of the present system, with small programs in the place
+ * A3 to A8 run the program in the sandbox of the present system, with small programs in the place
  * of the agents, so nothing is asked and nothing is paid. Without a usable sandbox they are skipped
  * by name, and with SANDBOX_REQUIRED=1 they fail.
  */
@@ -49,9 +56,11 @@ import type * as ScoreEvals from "../maintenance/score-evals.ts";
 const ROOT = process.env["SKILL_ROOT"] ?? resolve(import.meta.dir, "..");
 const AGENT = join(ROOT, "maintenance/eval-agent.ts");
 /* oxlint-disable typescript/no-unsafe-type-assertion -- the paths are variables, so that a copy can be tested */
-const { harnessPatch, installOf } = (await import(AGENT)) as typeof EvalAgent;
+const { codexTranslated, harnessPatch, installOf } = (await import(AGENT)) as typeof EvalAgent;
 const { inSandbox } = (await import(join(ROOT, "maintenance/sandbox.ts"))) as typeof Sandbox;
-const { list, record } = (await import(join(ROOT, "maintenance/run-evals.ts"))) as typeof RunEvals;
+const { list, record, text } = (await import(
+  join(ROOT, "maintenance/run-evals.ts")
+)) as typeof RunEvals;
 const { models } = (await import(join(ROOT, "maintenance/score-evals.ts"))) as typeof ScoreEvals;
 /* oxlint-enable typescript/no-unsafe-type-assertion */
 
@@ -374,6 +383,243 @@ real("A7 a judge gets its tools, no skills and no install", async () => {
     tools: ["one"],
     work: ["a.txt", "package.json"],
   });
+});
+
+const part64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+/** A folder with a login of Codex, made up here. */
+function codexHome(minutes: number): { CODEX_HOME: string; key: string } {
+  const CODEX_HOME = temporary();
+  const key = `${part64({})}.${part64({ exp: Math.floor(Date.now() / 1000) + minutes * 60 })}.c2ln`;
+  const tokens = {
+    access_token: key,
+    refresh_token: "refresh-secret",
+    id_token: "id-secret",
+    account_id: "one",
+  };
+  writeFileSync(join(CODEX_HOME, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", tokens }));
+  return { CODEX_HOME, key };
+}
+const CODEX = `
+  const { existsSync, readdirSync, readFileSync } = require("node:fs");
+  const { HOME, CODEX_HOME, OPENAI_API_KEY } = process.env;
+  const file = readFileSync(HOME + "/.codex/auth.json", "utf8");
+  const { tokens } = JSON.parse(file);
+  console.error("on stderr " + tokens.access_token);
+  const text = JSON.stringify({
+    prompt: await Bun.stdin.text(),
+    home: readdirSync(HOME + "/.codex"),
+    refresh: tokens.refresh_token,
+    secret: /secret/.test(file + JSON.stringify(process.env)),
+    theirs: await Bun.file(readFileSync("where.txt", "utf8")).text().catch((error) => error.code),
+    env: [CODEX_HOME, OPENAI_API_KEY].filter(Boolean),
+    skills: existsSync(".agents/skills") ? readdirSync(".agents/skills") : [],
+    told: !process.argv.includes("skills.include_instructions=false"),
+    shell: Bun.spawnSync([existsSync("/bin/zsh") ? "/bin/zsh" : "sh", "-c", "cat <<E\\nhere\\nE"]).stdout.toString(),
+    key: tokens.access_token,
+  });
+  const say = (event) => console.log(JSON.stringify(event));
+  say({ type: "item.completed", item: { id: "item_0", type: "agent_message", text } });
+  say({ type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } });`;
+
+real("A8 Codex gets the key alone, and the key is in no output", async () => {
+  const { CODEX_HOME, key } = codexHome(600);
+  // Linux says that there is no such file, macOS that it is not permitted.
+  const closed: unknown = expect.stringMatching(/^(?:ENOENT|EPERM)$/);
+  const env = { CODEX_HOME, OPENAI_API_KEY: "api-secret" };
+  const before = readFileSync(join(CODEX_HOME, "auth.json"), "utf8");
+  const work = workWith("a.txt");
+  mkdirSync(join(work, ".claude/skills/one"), { recursive: true });
+  mkdirSync(join(work, ".git/info"), { recursive: true });
+  writeFileSync(join(work, "where.txt"), join(CODEX_HOME, "auth.json"));
+  const { out, err, code } = await ended(start("codex", CODEX, ["gpt-6.1-terra", work], env));
+  expect(code).toBe(0);
+  expect(out + err).not.toContain(key);
+  expect(err).toContain("on stderr [key]");
+  const last = record(JSON.parse(out.trim().split("\n").at(-1) ?? ""));
+  expect(JSON.parse(text(last["result"]))).toEqual({
+    prompt: "the prompt",
+    home: ["auth.json"],
+    refresh: "",
+    secret: false,
+    theirs: closed,
+    env: [],
+    skills: ["one"],
+    told: true,
+    shell: "here\n",
+    key: "[key]",
+  });
+  expect(readFileSync(join(CODEX_HOME, "auth.json"), "utf8")).toBe(before);
+
+  const tools = temporary();
+  mkdirSync(join(tools, "node_modules"));
+  const judge = ["gpt-6.1-terra", work, "--judge", "--tools", tools];
+  const judged = await ended(start("codex", CODEX, judge, env));
+  const verdict = record(JSON.parse(judged.out.trim().split("\n").at(-1) ?? ""));
+  expect(JSON.parse(text(verdict["result"]))).toMatchObject({ told: false, refresh: "" });
+});
+
+real("A8 an expired login is an input error, and a failed turn a failure", async () => {
+  const work = workWith("a.txt");
+  const args = ["gpt-6.1-terra", work];
+  const { key, ...old } = codexHome(119);
+  const expired = await ended(start("codex", CODEX, args, old));
+  expect(expired.err).toContain("Start `codex` once");
+  expect(expired.err).not.toContain(key);
+  expect({ out: expired.out, code: expired.code }).toEqual({ out: "", code: 2 });
+  const printed = await ended(start("codex", CODEX, [...args, "--print"], old));
+  expect(printed.code).toBe(0);
+  expect(printed.out + printed.err).not.toContain(key);
+
+  const { CODEX_HOME } = codexHome(600);
+  const done = `console.log('{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"done"}}');
+    console.log('{"type":"turn.completed","usage":{}}');`;
+  for (const program of [
+    `${done} process.exit(3);`,
+    "",
+    `${done} console.log('{"type":"error"}');`,
+  ]) {
+    const failed = await ended(start("codex", program, args, { CODEX_HOME }));
+    expect(failed.code).toBe(1);
+    expect(JSON.parse(failed.out.trim().split("\n").at(-1) ?? "")).toMatchObject({
+      type: "result",
+      is_error: true,
+    });
+  }
+});
+
+const terra = models().find(({ agent }) => agent === "codex");
+if (terra === undefined) throw new Error("no model has the agent codex");
+const message = (id: string, said: string, phase?: string) => ({
+  type: "item.completed",
+  item: { id, type: "agent_message", text: said, ...(phase === undefined ? {} : { phase }) },
+});
+const completed = (usage = {}) => ({ type: "turn.completed", usage });
+const partsOf = (all: readonly Record<string, unknown>[]) =>
+  all.flatMap((event) => list(record(event["message"])["content"]).map(record));
+
+test("A9 each command of Codex is one call with its output", () => {
+  const command = fc.record({
+    command: fc.string(),
+    aggregated_output: fc.string({ maxLength: 50 }),
+    exit_code: fc.nat(3),
+    begun: fc.boolean(),
+  });
+  void fc.assert(
+    fc.property(fc.array(command), (commands) => {
+      const lines = commands.flatMap(({ begun, ...rest }, index) => {
+        const item = { id: `item_${index}`, type: "command_execution", ...rest };
+        const open = { ...item, aggregated_output: "", exit_code: null, status: "in_progress" };
+        return [
+          ...(begun ? [{ type: "item.started", item: open }] : []),
+          { type: "item.completed", item: { ...item, status: "completed" } },
+        ];
+      });
+      const out = codexTranslated([...lines, message("last", "done"), completed()], terra);
+      expect(partsOf(out).slice(0, -1)).toEqual(
+        commands.flatMap(({ command: input, aggregated_output, exit_code }, index) => [
+          {
+            type: "tool_use",
+            id: `item_${index}`,
+            name: "Bash",
+            input: { command: input },
+          },
+          {
+            type: "tool_result",
+            tool_use_id: `item_${index}`,
+            is_error: exit_code !== 0,
+            content: aggregated_output,
+          },
+        ]),
+      );
+      expect(out.at(-1)).toMatchObject({ is_error: false, num_turns: commands.length });
+    }),
+  );
+});
+
+test("A9 the other steps are calls too, a warning and a thought are none", () => {
+  const items = [
+    { type: "file_change", changes: [{ path: "a.ts", kind: "add" }], status: "completed" },
+    { type: "mcp_tool_call", server: "s", tool: "t", arguments: { a: 1 }, status: "failed" },
+    { type: "web_search", query: "q" },
+    { type: "todo_list", items: [] },
+    { type: "a_new_kind", detail: "d" },
+    { type: "reasoning", text: "hm" },
+    { type: "error", message: "a warning" },
+  ];
+  const lines = items.map((item, index) => ({
+    type: "item.completed",
+    item: { id: `item_${index}`, ...item },
+  }));
+  const out = codexTranslated([...lines, message("last", "done"), completed()], terra);
+  const calls = partsOf(out).filter((part) => part["type"] === "tool_use");
+  expect(calls.map(({ name, input }) => [name, input])).toEqual([
+    ["Edit", { changes: [{ path: "a.ts", kind: "add" }] }],
+    ["mcp__s__t", { a: 1 }],
+    ["WebSearch", { query: "q" }],
+    ["TodoWrite", { items: [] }],
+    ["a_new_kind", { detail: "d" }],
+  ]);
+  const errors = partsOf(out).filter((part) => part["is_error"] === true);
+  expect(errors.map((part) => part["tool_use_id"])).toEqual(["item_1"]);
+  expect(out.at(-1)).toMatchObject({ is_error: false, result: "done", num_turns: 5 });
+});
+
+test("A9 the tokens are counted once, and the price is that of the list", () => {
+  const tokens = fc.nat({ max: 100_000 });
+  void fc.assert(
+    fc.property(tokens, tokens, tokens, tokens, (fresh, read, written, output) => {
+      const usage = {
+        input_tokens: fresh + read + written,
+        cached_input_tokens: read,
+        cache_write_input_tokens: written,
+        output_tokens: output,
+        reasoning_output_tokens: Math.floor(output / 2),
+      };
+      const last = record(codexTranslated([message("a", "done"), completed(usage)], terra).at(-1));
+      expect(last["modelUsage"]).toEqual({
+        [terra.model]: {
+          inputTokens: fresh,
+          outputTokens: output,
+          cacheReadInputTokens: read,
+          cacheCreationInputTokens: written,
+        },
+      });
+      // 1, 5, 0.05 and 1.25 USD per million tokens.
+      const price = (fresh + 5 * output + 0.05 * read + 1.25 * written) / 1e6;
+      expect(last["total_cost_usd"]).toBeCloseTo(price, 9);
+    }),
+  );
+});
+
+test("A9 the answer is the final one, and a turn without its end is an error", () => {
+  const said = [message("a", "I begin", "commentary"), message("b", "the answer", "final_answer")];
+  const later = message("c", "one more word", "commentary");
+  const resultOf = (lines: readonly Record<string, unknown>[], code = 0) => {
+    const results = codexTranslated(lines, terra, code).filter(({ type }) => type === "result");
+    expect(results).toHaveLength(1);
+    return record(results[0]);
+  };
+  expect(resultOf([...said, later, completed()])).toMatchObject({
+    is_error: false,
+    result: "the answer",
+  });
+  // An older Codex names no phase.
+  expect(resultOf([message("a", "one"), message("b", "two"), completed()])["result"]).toBe("two");
+  const whole = [...said, later, completed()];
+  for (let length = 0; length < whole.length; length += 1)
+    expect(resultOf(whole.slice(0, length))).toMatchObject({ is_error: true, modelUsage: {} });
+  expect(resultOf([completed()])["is_error"]).toBe(true);
+  expect(resultOf(whole, 1)["is_error"]).toBe(true);
+  for (const fault of [
+    { type: "turn.failed", error: { message: "the limit" } },
+    { type: "error", message: "the limit" },
+  ])
+    for (const lines of [[fault], [...said, fault], [fault, ...whole]])
+      expect(resultOf(lines)).toMatchObject({ is_error: true, result: "the limit" });
+  // A command that never came to its end is a call without an output.
+  const item = { id: "x", type: "command_execution", command: "ls", status: "in_progress" };
+  const cut = partsOf(codexTranslated([{ type: "item.started", item }], terra));
+  expect(cut.map((part) => part["type"])).toEqual(["tool_use"]);
 });
 
 if (process.platform === "darwin")
