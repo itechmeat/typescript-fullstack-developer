@@ -323,7 +323,7 @@ than the defaults of the skill.
 | Claude Opus 5.6          | Claude Code      | large |
 | Claude Sonnet 5.6        | Claude Code      | large |
 | Claude Haiku 5.5         | Claude Code      | small |
-| DeepSeek V4.1 Flash 1214 | DeepSeek Harness | small |
+| DeepSeek V4.1 Flash 1017 | DeepSeek Harness | small |
 | GLM-5.3 Flash            | DeepSeek Harness | small |
 
 The models of a measurement are named before its runs.
