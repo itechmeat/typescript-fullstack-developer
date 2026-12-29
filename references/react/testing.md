@@ -89,6 +89,9 @@ change with styling and tell nothing about behaviour.
 5. Data-layer details (keys, cache entries, retry policy) are tested on
    Node in `templates/react/subject-queries.test.ts`, not through the UI.
 
+To look at the running page once, without writing a test:
+[../methodology/page-check.md](../methodology/page-check.md).
+
 ## Forms, async and errors
 
 1. Fill and submit like a user; assert on the message, the field state

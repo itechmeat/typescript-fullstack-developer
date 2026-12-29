@@ -1,0 +1,835 @@
+#!/usr/bin/env bun
+/// <reference lib="dom" />
+/// <reference lib="dom.iterable" />
+/**
+ * Opens a page in a real browser, does what a person would do, and says what the page showed. The
+ * project needs no package for it: the browser is one that the computer has.
+ *
+ *   bun page-check.ts <plan.json | -> [--url <base> | --dir <built folder>] [--json]
+ *
+ * --url  a running server.
+ * --dir  a built folder, served on a free port of 127.0.0.1. index.html is the answer for the
+ *        address of a page only, so a missing asset is 404.
+ *
+ * The plan is JSON, from a file or from stdin (-):
+ *   answers  what the scripts of the page get in place of the server:
+ *            { "url": "/api/books?author=woolf", "method", "status": 200, "json" or "text", "delay": ms,
+ *            "fail": true, "times": n }. Only "url" is required. The first that fits wins. Without
+ *            "method" it fits every method. After "times" uses the next one that fits has its turn.
+ *   steps    a list, each with one key. The first is "open", and at least one is a check.
+ *     open     a path                   type     { "<label or placeholder>": "<text>", ... }
+ *     press    a key, such as Enter     click    the name of a button, a link or another control
+ *     reload   true                     wait     ms
+ *     sees     a text is visible        not      a text is not visible now
+ *     at       the address of the page  asked    a request with this address was sent
+ *     notAsked no such request was sent since the start of the run
+ *
+ * An address fits when its path is equal and each parameter in the plan has the same value. One that
+ * begins with "/" fits on every host. `sees`, `at`, `asked` and the search for a control wait up to
+ * 5 seconds. `not` and `notAsked` judge the moment, but `not` waits for a page that shows some text:
+ * an empty one proves nothing. Texts and names are compared without upper case and white space, names
+ * as a whole. A number is not found inside a longer one.
+ *
+ * Visible is what a person sees after scrolling, with the content of fields: not what is hidden,
+ * transparent, a password or for screen readers only. `type` replaces the content of a field at
+ * once, without a keydown for each letter; in a list it chooses the option. A dialog of the browser
+ * (alert, confirm) is accepted and listed.
+ *
+ * Output: a line for each step. The first that fails ends the run, with the address, the visible
+ * text (at most 1500 characters) and the requests. At the end always, without an influence on the
+ * exit code: errors of the console, uncaught errors, and requests that failed and that no answer
+ * covered. No header, no cookie and no typed text is printed; what the page shows or logs is.
+ *
+ * The browser: CHROME_PATH, else Chrome, Chromium or Edge at the usual places, else one in the cache
+ * of Playwright. The first that starts is taken; without its own sandbox only when it does not start
+ * with it. Its profile is a new folder in TMPDIR, removed at the end and after a signal; after SIGKILL the
+ * browser ends too, but the folder stays.
+ *
+ * Not covered: frames, a second tab or window, uploads, WebSockets, requests of workers.
+ *
+ * Exit codes:
+ *   0  every step is ok
+ *   1  a step failed, also because the run reached its limit of 60 seconds
+ *   2  input error: a wrong plan or one without a check, no browser, an address that does not load
+ *
+ * Needs: Bun with Bun.WebView (checked with 1.5.0), macOS or Linux.
+ */
+
+import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
+import { constants, homedir, tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+
+const USAGE = `Usage: bun page-check.ts <plan.json | -> [--url <base> | --dir <built folder>] [--json]
+
+Opens a page in a browser, does the steps of the plan and says what the page showed.
+
+  --url <base>   a running server, for example http://localhost:5173
+  --dir <folder> a built folder, which the script serves itself
+  --json         print the result as JSON
+  --help         print this text
+
+A plan: { "answers": [{ "url": "/api/books", "json": [] }],
+          "steps": [{ "open": "/books" }, { "type": { "Author": "woolf" } }, { "click": "Find" },
+                    { "sees": "No books" }, { "asked": "/api/books?author=woolf" }] }
+Answers: url, method, status, json or text, delay, fail, times.
+Steps:   open, type, click, press, reload, wait; the checks sees, not, at, asked, notAsked.
+
+Exit codes: 0 every step ok, 1 a step failed, 2 input error.`;
+
+const WAIT_MS = 5000;
+const LOAD_MS = 10_000;
+/** Leaves time for the report within 60 seconds. */
+const RUN_MS = 57_000;
+const SHOWN_TEXT = 1500;
+const GET_BROWSER = "bunx playwright install --only-shell chromium";
+const SILENT = "the page does not answer";
+
+class InputError extends Error {}
+
+// --- the plan ------------------------------------------------------------------------------------
+
+export interface Answer {
+  readonly url: string;
+  readonly method?: string;
+  readonly status?: number;
+  readonly json?: unknown;
+  readonly text?: string;
+  readonly delay?: number;
+  readonly fail?: boolean;
+  readonly times?: number;
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+const isRecord = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isString = (value: unknown): value is string => typeof value === "string";
+const isText = (value: unknown): value is string => isString(value) && value.trim() !== "";
+const isAddress = (value: unknown): boolean =>
+  isText(value) && /^(?:\/(?!\/)|https?:\/\/)/.test(value) && URL.canParse(value, "http://a");
+const isPath = (value: unknown): boolean => isAddress(value) && String(value).startsWith("/");
+const isWhole = (from: number, to: number) => (value: unknown) =>
+  Number.isInteger(value) && Number(value) >= from && Number(value) <= to;
+const isFilled = (value: unknown): boolean =>
+  isRecord(value) &&
+  Object.keys(value).length > 0 &&
+  Object.entries(value).every(([name, text]) => isText(name) && isString(text));
+const KEYS =
+  "Enter Tab Space Backspace Delete Escape ArrowLeft ArrowRight ArrowUp ArrowDown Home End PageUp PageDown";
+const isKey = (value: unknown): boolean => isText(value) && KEYS.split(" ").includes(value);
+const PATH = 'needs a path that begins with "/"';
+const TEXT = "needs a text that is not empty";
+
+/** What a value has to be, the same in words, and a right one. */
+type Rule = readonly [isRight: (value: unknown) => boolean, needs: string, example: unknown];
+type Rules = Readonly<Record<string, Rule>>;
+const ANSWER: Rules = {
+  url: [isAddress, PATH, "/api/books?author=woolf"],
+  method: [(value) => isText(value) && /^[A-Z]+$/.test(value), "needs capitals", "POST"],
+  status: [isWhole(200, 599), "needs a number from 200 to 599", 500],
+  json: [() => true, "", []],
+  text: [isString, "needs a text", "none"],
+  delay: [isWhole(0, 30_000), "needs milliseconds up to 30000", 800],
+  fail: [(value) => value === true, "needs true", true],
+  times: [isWhole(1, 1000), "needs a number from 1 to 1000", 1],
+};
+const STEP = {
+  open: [isPath, PATH, "/books"],
+  type: [isFilled, "needs the label of a field with its text", { Author: "woolf" }],
+  click: [isText, TEXT, "Save"],
+  press: [isKey, `needs one of ${KEYS}`, "Enter"],
+  reload: [(value) => value === true, "needs true", true],
+  wait: [isWhole(1, 30_000), "needs milliseconds from 1 to 30000", 300],
+  sees: [isText, TEXT, "3 books"],
+  not: [isText, TEXT, "No books"],
+  at: [isPath, PATH, "/sign-in"],
+  asked: [isAddress, PATH, "/api/books?author=woolf"],
+  notAsked: [isAddress, PATH, "/api/books"],
+} as const satisfies Rules;
+type Kind = keyof typeof STEP;
+const isKind = (name: string): name is Kind => Object.hasOwn(STEP, name);
+const CHECKS = "sees not at asked notAsked";
+
+export interface Step {
+  readonly kind: Kind;
+  readonly value: unknown;
+}
+
+function wrong(where: string, needs: string, right: unknown): never {
+  throw new InputError(`the plan: ${where} ${needs}, for example ${JSON.stringify(right)}`);
+}
+
+/** The object, when it has only known keys with right values. `more` completes an example. */
+function check(value: unknown, where: string, rules: Rules, right: Fields, more: Fields): Fields {
+  const names = Object.keys(rules).join(", ");
+  if (!isRecord(value)) return wrong(where, `has to be an object with ${names}`, right);
+  for (const [key, given] of Object.entries(value)) {
+    const rule = Object.hasOwn(rules, key) ? rules[key] : undefined;
+    if (rule === undefined) return wrong(`${where}.${key}`, `is unknown (known: ${names})`, right);
+    const [isRight, needs, example] = rule;
+    if (!isRight(given)) wrong(`${where}.${key}`, needs, { ...more, [key]: example });
+  }
+  return value;
+}
+
+function isAnswer(value: unknown, index: number): value is Answer {
+  const [where, right] = [`answers[${index}]`, { url: "/api/books", json: [] }];
+  const given = check(value, where, ANSWER, right, { url: right.url });
+  if (given["url"] === undefined) wrong(`${where}.url`, PATH, right);
+  if (["json", "text", "fail"].filter((key) => key in given).length > 1)
+    wrong(where, 'needs only one of "json", "text" and "fail"', right);
+  return true;
+}
+
+function readStep(value: unknown, index: number): Step {
+  const [where, right] = [`steps[${index}]`, { click: "Save" }];
+  const [[kind, content] = ["", ""], another] = Object.entries(
+    check(value, where, STEP, right, {}),
+  );
+  if (another !== undefined || !isKind(kind))
+    return wrong(where, `needs exactly one key of ${Object.keys(STEP).join(", ")}`, right);
+  return { kind, value: content };
+}
+
+export function readPlan(source: string): { answers: Answer[]; steps: Step[] } {
+  const right = { steps: [{ open: "/" }, { sees: "Welcome" }] };
+  let plan: unknown;
+  try {
+    plan = JSON.parse(source);
+  } catch (error) {
+    wrong("it", `is not JSON (${messageOf(error)})`, right);
+  }
+  const rules: Rules = {
+    answers: [Array.isArray, "has to be a list", [{ url: "/api/books", json: [] }]],
+    steps: [Array.isArray, "has to be a list", right.steps],
+  };
+  const { answers, steps } = check(plan, "it", rules, right, right);
+  const read = listOf(steps).map(readStep);
+  if (read[0]?.kind !== "open") wrong("steps[0]", 'has to be "open"', { open: "/books" });
+  if (!read.some(({ kind }) => CHECKS.split(" ").includes(kind)))
+    wrong("steps", `has no check, so it proves nothing. Add one of ${CHECKS}`, right.steps[1]);
+  return { answers: listOf(answers).filter(isAnswer), steps: read };
+}
+
+/** Whether the address of a request or of the page is the one that a plan names. */
+export function fits(wanted: string, address: string): boolean {
+  const own = new URL(address);
+  if (!/^https?:$/.test(own.protocol)) return false;
+  const want = new URL(wanted, own.origin);
+  const query = [...want.searchParams];
+  return (
+    want.origin === own.origin &&
+    want.pathname === own.pathname &&
+    query.every(([name, value]) => own.searchParams.getAll(name).includes(value)) &&
+    (want.hash === "" || want.hash === own.hash)
+  );
+}
+
+/** The index of the answer for a request, or -1. `used` counts how often each one was given. */
+export const pick = (
+  answers: readonly Answer[],
+  used: readonly number[],
+  sent: { readonly method: string; readonly address: string },
+): number =>
+  answers.findIndex(
+    ({ url, method = sent.method, times = Infinity }, index) =>
+      method === sent.method && (used[index] ?? 0) < times && fits(url, sent.address),
+  );
+
+const plain = (text: string): string => text.replaceAll(/\s+/g, " ").trim().toLowerCase();
+/** A label often ends with a mark that nobody writes into a plan. */
+const nameOf = (text: string): string => plain(text).replace(/[\s*:]+$/, "") || plain(text);
+
+/** Whether a page with this text shows the wanted one. "3 items" is not in "13 items". */
+export function shows(text: string, wanted: string): boolean {
+  const want = plain(wanted);
+  const before = /^\d/.test(want) ? String.raw`(?<!\d)` : "";
+  const after = /\d$/.test(want) ? String.raw`(?!\d)` : "";
+  return new RegExp(`${before}${RegExp.escape(want)}${after}`).test(plain(text));
+}
+
+// --- code that runs in the page ------------------------------------------------------------------
+
+/** The address, and the text that a person can see with a line for each block. */
+function readPage(): { address: string; text: string } {
+  const seen = { opacityProperty: true, visibilityProperty: true };
+  let text = "";
+  const read = (node: Node): void => {
+    if (node instanceof Text) {
+      const parent = node.parentElement;
+      const isBox = parent !== null && getComputedStyle(parent).display !== "contents";
+      if (!isBox || parent.checkVisibility(seen)) text += node.data.replaceAll(/\s+/g, " ");
+    }
+    if (!(node instanceof Element) || node.matches("script, style, noscript, template")) return;
+    const { display, overflow } = getComputedStyle(node);
+    const { width, height } = node.getBoundingClientRect();
+    // Hidden, or one pixel large for screen readers only.
+    if (display === "none" || (width <= 1 && height <= 1 && overflow !== "visible")) return;
+    const inline = display.startsWith("inline") ? " " : "\n";
+    const edge = /^(?:inline|contents)$/.test(display) ? "" : inline;
+    text += edge;
+    if (node.matches("input, textarea, select")) {
+      if (!node.checkVisibility(seen)) return;
+      const secret = "[type=password], [type=checkbox], [type=radio], [type=range], [type=file]";
+      if (node instanceof HTMLSelectElement) text += node.selectedOptions[0]?.label ?? "";
+      else if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
+        text += node.matches(secret) ? "" : node.value || node.placeholder;
+    } else {
+      const slotted = node instanceof HTMLSlotElement ? node.assignedNodes() : [];
+      const inner = slotted.length > 0 ? slotted : (node.shadowRoot ?? node).childNodes;
+      const isFolded = node.matches("details:not([open])");
+      for (const child of inner)
+        if (!isFolded || (child instanceof Element && child.matches("summary"))) read(child);
+    }
+    text += edge;
+  };
+  read(document.body);
+  return { address: location.href, text: text.replaceAll(/ *\n\s*/g, "\n").trim() };
+}
+
+type Reached = { readonly x: number; readonly y: number } | { readonly why: string };
+
+/** Runs on a control: scrolls to it and says where a person would click, or why nobody can. */
+function reach(this: Element): Reached {
+  if (this.matches(":disabled")) return { why: "is disabled" };
+  if ("readOnly" in this && this.readOnly === true) return { why: "is read-only" };
+  this.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const box = [...this.getClientRects()].find(({ width, height }) => width > 0 && height > 0);
+  if (box === undefined) return { why: "has no place on the page" };
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const root = this.getRootNode();
+  const hit = (root instanceof ShadowRoot ? root : document).elementFromPoint(x, y);
+  if (hit === null) return { why: "lies outside the window" };
+  const isOwn = this.contains(hit) || hit.contains(this) || hit.closest("label")?.control === this;
+  return isOwn
+    ? { x, y }
+    : { why: `is covered by ${hit.outerHTML.slice(0, 100).split(">", 1).join("")}>` };
+}
+
+/** Runs on a field: chooses an option, sets a date, or marks the old text for the new one. */
+function fill(this: Element, text: string): string {
+  if (this instanceof HTMLSelectElement) {
+    const labels = [...this.options].map(({ label }) => label.trim());
+    const index = labels.findIndex((label) => label.toLowerCase() === text.trim().toLowerCase());
+    if (index === -1) return `has only the options ${labels.join(", ")}`;
+    this.selectedIndex = index;
+  } else if (
+    this.matches("[type=date], [type=time], [type=month], [type=week], [type^=datetime]")
+  ) {
+    // The setter of the class: a framework may have put its own on the element.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(this, text);
+    if ("value" in this && this.value !== text) return "needs a value such as 2026-01-31 or 09:30";
+  } else {
+    if (this instanceof HTMLElement) this.focus();
+    if (this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement) this.select();
+    else getSelection()?.selectAllChildren(this);
+    return "marked";
+  }
+  for (const name of ["input", "change"]) this.dispatchEvent(new Event(name, { bubbles: true }));
+  return "";
+}
+
+// --- the browser ---------------------------------------------------------------------------------
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+/** A value inside the data of the browser. */
+const at = (value: unknown, path: string): unknown =>
+  path.split(".").reduce((inner, key) => (isRecord(inner) ? inner[key] : undefined), value);
+const textAt = (value: unknown, path: string): string => {
+  const found = at(value, path);
+  return isString(found) ? found : "";
+};
+
+async function within<Result>(ms: number, work: Promise<Result>, late: string): Promise<Result> {
+  const { promise, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => reject(new Error(late)), ms);
+  return Promise.race([work, promise]).finally(() => clearTimeout(timer));
+}
+
+/** Asks again until the answer is yes. False when the time is over. */
+async function until(ms: number, holds: () => Promise<boolean> | boolean): Promise<boolean> {
+  for (const end = performance.now() + ms; performance.now() < end; await Bun.sleep(25))
+    if (await holds()) return true;
+  return holds();
+}
+
+/** The browsers of this computer, in the order in which they are tried. */
+function browsers(): string[] {
+  const { CHROME_PATH: own = "", PLAYWRIGHT_BROWSERS_PATH: other } = process.env;
+  if (own !== "" && !existsSync(own)) throw new InputError(`CHROME_PATH names no file: ${own}`);
+  if (own !== "") return [own];
+  const isMac = process.platform === "darwin";
+  const macs = ["Google Chrome", "Chromium", "Microsoft Edge"].flatMap((name) =>
+    ["/", homedir()].map((root) => join(root, `Applications/${name}.app/Contents/MacOS/${name}`)),
+  );
+  const names = ["google-chrome", "chromium", "chromium-browser", "microsoft-edge"];
+  const others = names.flatMap((name) => [Bun.which(name) ?? "", `/usr/bin/${name}`]);
+  const cwd = other ?? join(homedir(), isMac ? "Library/Caches" : ".cache", "ms-playwright");
+  const cached = ["{chrome-headless-shell,headless_shell,chrome}", "*.app/Contents/MacOS/*"]
+    .map((file) => new Bun.Glob(`chromium*/*/${file}`))
+    .flatMap((glob) => (existsSync(cwd) ? [...glob.scanSync({ cwd })] : []))
+    // The newest first.
+    .toSorted((a, b) => Number(/\d+/.exec(b)) - Number(/\d+/.exec(a)));
+  const all = [...(isMac ? macs : others), ...cached.map((path) => join(cwd, path))];
+  return [...new Set(all)].filter((path) => path !== "" && existsSync(path));
+}
+
+type OnConsole = (kind: string, parts: readonly unknown[]) => void;
+
+/** An empty page in this browser, or nothing when it does not start. */
+async function launch(path: string, argv: string[], profile: string, onConsole: OnConsole) {
+  for (const end = performance.now() + 1000; ; await Bun.sleep(10))
+    try {
+      const view = new Bun.WebView({
+        width: 1280,
+        height: 800,
+        dataStore: { directory: profile },
+        backend: { type: "chrome", path, argv },
+        console: (kind: string, ...parts: unknown[]) => onConsole(kind, parts),
+      });
+      await within(LOAD_MS, view.navigate("about:blank"), "it does not start");
+      return view;
+    } catch (error) {
+      Bun.WebView.closeAll();
+      // Bun 1.5.0 starts no second browser until it has noticed the end of the first.
+      const isEarly = messageOf(error).startsWith("Failed to spawn") && performance.now() < end;
+      if (!isEarly) return undefined;
+    }
+}
+
+/** The first browser that starts. */
+async function start(profile: string, onConsole: OnConsole) {
+  if (!("WebView" in Bun)) throw new InputError("this Bun has no Bun.WebView: update Bun");
+  const found = browsers();
+  const always = ["--use-mock-keychain", "--password-store=basic"];
+  for (const path of found)
+    for (const argv of [always, [...always, "--no-sandbox"]]) {
+      const view = await launch(path, argv, profile, onConsole);
+      if (view !== undefined) return view;
+    }
+  const none = found.length === 0 ? "there is no Chrome, Chromium or Edge" : "no browser starts";
+  const tried = found.map((path) => `\n  tried: ${path}`).join("");
+  throw new InputError(`${none}. This gets one: ${GET_BROWSER}${tried}`);
+}
+
+interface Sent {
+  readonly id: string;
+  readonly kind: string;
+  readonly method: string;
+  readonly address: string;
+  outcome: string;
+  answer?: number;
+}
+
+const BUTTONS =
+  /^(?:button|link|tab|checkbox|radio|switch|option|menuitem\w*|treeitem|DisclosureTriangle|combobox)$/;
+const FIELDS = /^(?:textbox|searchbox|combobox|spinbutton|listbox|Date|DateTime|InputTime)$/;
+
+/** A page in the browser, with the answers of the plan in place of the server. */
+async function openPage(base: URL, answers: readonly Answer[], profile: string) {
+  const errors: string[] = [];
+  const sent: Sent[] = [];
+  const used = answers.map(() => 0);
+  const loaded = new Set<string>();
+  let loader = "";
+
+  const view = await start(profile, (kind, parts) => {
+    const texts = parts.map((part) => textAt(part, "description") || String(part));
+    const text = texts.shift()?.replaceAll(/%[sdifoOc]/g, () => texts.shift() ?? "") ?? "";
+    if (/^(?:error|assert)$/.test(kind)) errors.push(`console: ${[text, ...texts].join(" ")}`);
+  });
+  // Bun.WebView takes one command at a time.
+  let last: Promise<unknown> = Promise.resolve();
+  const send = async (method: string, params: Fields = {}): Promise<unknown> => {
+    const next = last.then(async () => within(LOAD_MS, view.cdp(method, params), SILENT));
+    last = next.catch(() => undefined);
+    return next;
+  };
+  /** Nobody waits for it: the page may be gone by then. */
+  const tell = (method: string, params: Fields) => void send(method, params).catch(() => undefined);
+  const on = (name: string, listen: (data: unknown) => void) =>
+    view.addEventListener(name, (event) => {
+      if ("data" in event) listen(event.data);
+    });
+  const requestOf = (data: unknown, key: string) =>
+    sent.findLast(({ id }) => id === textAt(data, key));
+  const ended = (data: unknown, outcome: string) => {
+    const request = requestOf(data, "requestId");
+    // A missing script is reported as 404 first and as cancelled then.
+    if (request !== undefined && !/^[45]/.test(request.outcome)) request.outcome = outcome;
+  };
+
+  on("Runtime.exceptionThrown", (data) => {
+    const thrown = at(data, "exceptionDetails.exception");
+    const text = textAt(thrown, "description") || String(at(thrown, "value"));
+    errors.push(`${textAt(data, "exceptionDetails.text")}: ${text}`);
+  });
+  on("Log.entryAdded", (data) => {
+    // A failed request gets a line of its own.
+    if (textAt(data, "entry.level") === "error" && textAt(data, "entry.source") !== "network")
+      errors.push(`browser: ${textAt(data, "entry.text")}`);
+  });
+  on("Page.javascriptDialogOpening", (data) => {
+    errors.push(`${textAt(data, "type")} was accepted: ${textAt(data, "message")}`);
+    tell("Page.handleJavaScriptDialog", { accept: true });
+  });
+  on("Page.lifecycleEvent", (data) => {
+    if (textAt(data, "frameId") !== frame) return;
+    if (textAt(data, "name") === "init") loader = textAt(data, "loaderId");
+    if (textAt(data, "name") === "load") loaded.add(textAt(data, "loaderId"));
+  });
+  on("Network.requestWillBeSent", (data) => {
+    if (isRecord(at(data, "redirectResponse"))) ended(data, "redirect");
+    const [id, kind] = [textAt(data, "requestId"), textAt(data, "type")];
+    const [method, address] = [textAt(data, "request.method"), textAt(data, "request.url")];
+    // The browser asks for permission and for an icon by itself.
+    if (method === "OPTIONS" || !/^http(?!.*\/favicon\.ico$)/.test(address)) return;
+    sent.push({ id, kind, method, address, outcome: "no answer yet" });
+  });
+  on("Network.responseReceived", (data) => ended(data, String(at(data, "response.status"))));
+  on("Network.loadingFailed", (data) =>
+    ended(data, at(data, "canceled") === true ? "cancelled" : textAt(data, "errorText")),
+  );
+  on("Fetch.requestPaused", (data) => {
+    const requestId = textAt(data, "requestId");
+    const [method, address] = [textAt(data, "request.method"), textAt(data, "request.url")];
+    const wanted = textAt(data, "request.headers.Access-Control-Request-Method");
+    const isPage = textAt(data, "resourceType") === "Document";
+    const index = isPage || wanted !== "" ? -1 : pick(answers, used, { method, address });
+    const answer = answers[index];
+    const headers = {
+      "content-type": answer?.json === undefined ? "text/plain;charset=utf-8" : "application/json",
+      "cache-control": "no-store",
+      "access-control-allow-origin": base.origin,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-methods": wanted,
+      "access-control-allow-headers": textAt(
+        data,
+        "request.headers.Access-Control-Request-Headers",
+      ),
+    };
+    const responseHeaders = Object.entries(headers).map(([name, value]) => ({ name, value }));
+    if (wanted !== "") {
+      tell("Fetch.fulfillRequest", { requestId, responseCode: 204, responseHeaders });
+      return;
+    }
+    if (answer === undefined) {
+      tell("Fetch.continueRequest", { requestId });
+      return;
+    }
+    used[index] = (used[index] ?? 0) + 1;
+    const request = requestOf(data, "networkId");
+    if (request !== undefined) request.answer = index;
+    const { status: responseCode = 200, json, text = "", delay = 0, fail = false } = answer;
+    const body = Buffer.from(json === undefined ? text : JSON.stringify(json)).toString("base64");
+    setTimeout(() => {
+      if (fail) tell("Fetch.failRequest", { requestId, errorReason: "ConnectionRefused" });
+      else tell("Fetch.fulfillRequest", { requestId, responseCode, responseHeaders, body });
+    }, delay);
+  });
+
+  for (const domain of ["Page", "Network", "Runtime", "Log"]) await send(`${domain}.enable`);
+  const frame = textAt(await send("Page.getFrameTree"), "frameTree.frame.id");
+  await send("Page.setLifecycleEventsEnabled", { enabled: true });
+  const paths = answers.map(({ url }) => new URL(url, base).pathname);
+  const patterns = paths.map((path) => ({ urlPattern: `*${path.replaceAll(/[*?\\]/g, "?")}*` }));
+  if (patterns.length > 0) {
+    // A service worker would ask the server, past the answers.
+    await send("Network.setBypassServiceWorker", { bypass: true });
+    await send("Fetch.enable", { patterns });
+  }
+
+  const ask = async (code: string) => within(WAIT_MS, view.evaluate(code), SILENT);
+  const look = async () => {
+    const seen = await ask(`(${readPage.toString()})()`);
+    return { address: textAt(seen, "address"), text: textAt(seen, "text") };
+  };
+  return {
+    view,
+    sent,
+    errors,
+    ask,
+    /** What the page shows. Between two pages there is none for a moment. */
+    look: async () => look().catch(async () => Bun.sleep(100).then(look)),
+    load: async (command: "Page.navigate" | "Page.reload", url: string) => {
+      const before = loader;
+      const result = await send(command, command === "Page.navigate" ? { url } : {});
+      const error = textAt(result, "errorText");
+      if (error !== "") throw new InputError(`${url} does not load: ${error}`);
+      // Only another fragment: the same page goes on.
+      if (command === "Page.navigate" && textAt(result, "loaderId") === "") return;
+      if (!(await until(LOAD_MS, () => loader !== before && loaded.has(loader))))
+        throw new InputError(`${url} does not load in ${LOAD_MS / 1000} s`);
+    },
+    /** The controls of a kind, with the names that the browser gives to screen readers. */
+    controls: async (roles: RegExp) =>
+      listOf(at(await send("Accessibility.getFullAXTree"), "nodes")).flatMap((node) => {
+        const id = at(node, "backendDOMNodeId");
+        const isOne = at(node, "ignored") !== true && roles.test(textAt(node, "role.value"));
+        return isOne && typeof id === "number" ? [{ id, name: textAt(node, "name.value") }] : [];
+      }),
+    placeholder: async (backendNodeId: number): Promise<string> => {
+      const list = listOf(at(await send("DOM.describeNode", { backendNodeId }), "node.attributes"));
+      const value = list[list.indexOf("placeholder") + 1];
+      return list.includes("placeholder") && isString(value) ? value : "";
+    },
+    run: async (backendNodeId: number, code: typeof reach | typeof fill, value = "") => {
+      const objectId = textAt(await send("DOM.resolveNode", { backendNodeId }), "object.objectId");
+      const functionDeclaration = code.toString();
+      const call = { objectId, functionDeclaration, arguments: [{ value }], returnByValue: true };
+      return at(await send("Runtime.callFunctionOn", call), "result.value");
+    },
+    requests: () =>
+      sent.map(({ kind, method, address, outcome, answer }) => ({
+        isShown: /^(?:XHR|Fetch|Document|Ping|EventSource)$/.test(kind),
+        isFault: answer === undefined && /^(?:[45]\d\d|net::.*)$/.test(outcome),
+        line: `${method} ${address.replace(base.origin, "")} -> ${outcome}${answer === undefined ? "" : ` (answers[${answer}])`}`,
+      })),
+  };
+}
+
+type Page = Awaited<ReturnType<typeof openPage>>;
+
+/** The place of the control with this name, once a person could use it, or the reason why not. */
+async function find(page: Page, roles: RegExp, name: string) {
+  const what = roles === FIELDS ? "field" : "button or link";
+  const found = { id: 0, x: 0, y: 0, why: "" };
+  await until(WAIT_MS, async () => {
+    const all = await page.controls(roles);
+    let fitting = all.filter((one) => nameOf(one.name) === nameOf(name));
+    if (fitting.length === 0 && roles === FIELDS) {
+      const hints = await Promise.all(all.map(async ({ id }) => page.placeholder(id)));
+      fitting = all.filter((_, index) => nameOf(hints[index] ?? "") === nameOf(name));
+    }
+    const [one, another] = fitting;
+    if (one === undefined || another !== undefined) {
+      const names = all.slice(0, 30).map((other) => `"${other.name}"`);
+      found.why = `${fitting.length === 0 ? "nothing" : `not only one ${what}`} has the name "${name}"; there are: ${names.join(", ") || "none"}`;
+      return false;
+    }
+    const place = await page.run(one.id, reach);
+    const why = textAt(place, "why");
+    found.why = why === "" ? "" : `the ${what} "${name}" ${why}`;
+    Object.assign(found, { id: one.id, x: Number(at(place, "x")), y: Number(at(place, "y")) });
+    return why === "";
+  });
+  return found;
+}
+
+/** Does one step. The result is the reason of a failure, or an empty text. */
+async function doStep(page: Page, base: URL, { kind, value }: Step): Promise<string> {
+  const { view } = page;
+  const text = isString(value) ? value : "";
+  const wasAsked = () => page.sent.some(({ address }) => fits(text, address));
+  const late = `after ${WAIT_MS / 1000} s`;
+  switch (kind) {
+    case "open":
+      await page.load("Page.navigate", new URL(text, base).href);
+      return "";
+    case "reload":
+      await page.load("Page.reload", (await page.look()).address);
+      return "";
+    case "wait":
+      await Bun.sleep(Number(value));
+      return "";
+    case "press":
+      await within(WAIT_MS, view.press(text), SILENT);
+      return "";
+    case "click": {
+      const { x, y, why } = await find(page, BUTTONS, text);
+      if (why === "") await within(WAIT_MS, view.click(x, y), SILENT);
+      return why;
+    }
+    case "type":
+      for (const [name, content] of Object.entries(isRecord(value) ? value : {})) {
+        const { id, why } = await find(page, FIELDS, name);
+        if (why !== "") return why;
+        const done = await page.run(id, fill, String(content));
+        const enter = async () =>
+          content === "" ? view.press("Backspace") : view.type(String(content));
+        if (done === "marked") await within(WAIT_MS, enter(), SILENT);
+        else if (done !== "") return `the field "${name}" ${String(done)}`;
+      }
+      return "";
+    case "sees": {
+      const isSeen = await until(WAIT_MS, async () => shows((await page.look()).text, text));
+      return isSeen ? "" : `the text is not visible ${late}`;
+    }
+    case "not": {
+      const hasText = await until(WAIT_MS, async () => (await page.look()).text !== "");
+      if (!hasText) return `the page shows no text at all ${late}, so nothing is proved`;
+      return shows((await page.look()).text, text) ? "the text is visible" : "";
+    }
+    case "at": {
+      const isThere = await until(WAIT_MS, async () => fits(text, (await page.look()).address));
+      return isThere ? "" : `the page is at another address ${late}`;
+    }
+    case "asked":
+      return (await until(WAIT_MS, wasAsked)) ? "" : `no such request was sent ${late}`;
+    case "notAsked":
+      break;
+  }
+  return wasAsked() ? "such a request was sent" : "";
+}
+
+// --- the run -------------------------------------------------------------------------------------
+
+/** Serves a built folder: a file, index.html for the address of a page, else 404. */
+function serve(folder: string) {
+  const index = join(folder, "index.html");
+  if (!existsSync(index))
+    throw new InputError(`--dir needs a folder with an index.html: ${folder}`);
+  const root = realpathSync(folder);
+  const fileAt = (path: string): string => {
+    try {
+      const real = realpathSync(join(root, decodeURIComponent(path)));
+      if (statSync(real).isDirectory()) return fileAt(join(path, "index.html"));
+      return real.startsWith(root + sep) ? real : "";
+    } catch {
+      return "";
+    }
+  };
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch({ url, method, headers }) {
+      const isRead = method === "GET" || method === "HEAD";
+      const isPage = headers.get("sec-fetch-mode") === "navigate";
+      const path = fileAt(new URL(url).pathname) || (isPage ? index : "");
+      return isRead && path !== ""
+        ? new Response(Bun.file(path))
+        : new Response("not found", { status: 404 });
+    },
+  });
+}
+
+const cut = (text: string, most: number): string =>
+  text.length > most ? `${text.slice(0, most)}\n[cut, ${text.length} characters]` : text;
+const few = (lines: readonly string[], most: number): string[] =>
+  lines.length > most ? [...lines.slice(0, most), `and ${lines.length - most} more`] : [...lines];
+const block = (title: string, lines: readonly string[]): string =>
+  [title, ...lines.flatMap((line) => line.split("\n"))].join("\n    ");
+
+interface Failure {
+  readonly why: string;
+  readonly address: string;
+  readonly text: string;
+  readonly requests: readonly string[];
+}
+
+async function run(options: Options, closers: (() => void)[]): Promise<number> {
+  const file = options.plan === "-" ? Bun.stdin : Bun.file(options.plan);
+  const { answers, steps } = readPlan(await file.text());
+  const server = options.dir === "" ? undefined : serve(resolve(options.dir));
+  closers.push(() => void server?.stop(true));
+  const base = new URL(server?.url ?? options.url);
+  const profile = mkdtempSync(join(tmpdir(), "page-check-"));
+  closers.push(() => {
+    Bun.WebView.closeAll();
+    // The last helpers of the browser may still write for a moment.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+  });
+
+  const end = performance.now() + RUN_MS;
+  const page = await within(RUN_MS, openPage(base, answers, profile), "the browser does not start");
+  const done: { step: string; ok: boolean }[] = [];
+  let failure: Failure | undefined;
+  for (const step of steps) {
+    const left = Math.max(1, end - performance.now());
+    const work = within(left, doStep(page, base, step), "the run reached its limit of 60 s");
+    const why = await work.catch((error: unknown) => {
+      if (error instanceof InputError) throw error;
+      return messageOf(error);
+    });
+    // Only the names of the fields: what was typed may be a password.
+    const said = isRecord(step.value) ? Object.keys(step.value).join('", "') : String(step.value);
+    done.push({ step: `${step.kind} "${said}"`, ok: why === "" });
+    if (why === "") continue;
+    const seen = await within(1000, page.look(), SILENT).catch(() => ({
+      address: "unknown",
+      text: `[${SILENT}]`,
+    }));
+    const lines = page.requests().flatMap((one) => (one.isShown || one.isFault ? one.line : []));
+    failure = { why, ...seen, text: cut(seen.text, SHOWN_TEXT), requests: few(lines, 40) };
+    break;
+  }
+  // The browser tells of a rejected promise only after the work that caused it.
+  const idle = "new Promise((done) => requestIdleCallback(done, { timeout: 200 }))";
+  await page.ask(idle).catch(() => undefined);
+  const faults = page.requests().filter(({ isFault }) => isFault);
+  const lines = faults.map(({ line }) => `request: ${line}, and no answer of the plan covers it`);
+  const errors = few([...new Set([...page.errors, ...lines])], 20).map((error) => cut(error, 500));
+  const notTried = steps.length - done.length;
+
+  if (options.json) {
+    const ok = failure === undefined;
+    console.log(JSON.stringify({ ok, steps: done, notTried, failure, errors }, null, 2));
+    return ok ? 0 : 1;
+  }
+  for (const [index, { step, ok }] of done.entries())
+    console.log(`${ok ? "ok    " : "FAILED"}  ${index + 1}  ${step}`);
+  if (failure !== undefined) {
+    console.log(`  why: ${failure.why}\n  address: ${failure.address}`);
+    console.log(block("  visible text:", [failure.text || "[none]"]));
+    console.log(block("  requests:", failure.requests.length > 0 ? failure.requests : ["[none]"]));
+  }
+  console.log(errors.length > 0 ? block("errors, not judged:", errors) : "no errors");
+  const rest = notTried === 0 ? "" : `, ${notTried} not tried`;
+  console.log(`${failure === undefined ? "ok" : "failed"}: ${done.length} step(s) done${rest}`);
+  return failure === undefined ? 0 : 1;
+}
+
+interface Options {
+  readonly plan: string;
+  readonly url: string;
+  readonly dir: string;
+  readonly json: boolean;
+}
+
+function parseArgs(argv: readonly string[]): Options {
+  const options = { plan: "", url: "", dir: "", json: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? "";
+    if (arg === "--json") options.json = true;
+    else if (arg === "--url" || arg === "--dir") {
+      const value = argv[++i] ?? "";
+      if (value === "" || value.startsWith("--")) throw new InputError(`${arg} needs a value`);
+      options[arg === "--url" ? "url" : "dir"] = value;
+    } else if (options.plan === "" && !arg.startsWith("--")) options.plan = arg;
+    else throw new InputError(`unknown argument: ${arg}`);
+  }
+  const { plan, url, dir } = options;
+  if (plan === "") throw new InputError("give a plan: a file, or - for stdin");
+  if (plan !== "-" && !existsSync(plan)) throw new InputError(`no such file: ${plan}`);
+  if ((url === "") === (dir === "")) throw new InputError("give either --url or --dir");
+  if (url !== "" && !(URL.canParse(url) && /^https?:$/.test(new URL(url).protocol)))
+    throw new InputError("--url needs an address such as http://localhost:5173");
+  return options;
+}
+
+async function main(argv: readonly string[]): Promise<number> {
+  const closers: (() => void)[] = [];
+  const close = () => {
+    for (const one of closers.splice(0)) one();
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    process.on(signal, () => {
+      close();
+      process.exit(128 + constants.signals[signal]);
+    });
+  try {
+    if (!argv.includes("--help") && !argv.includes("-h"))
+      return await run(parseArgs(argv), closers);
+    console.log(USAGE);
+    return 0;
+  } catch (error) {
+    // Never 1, which says that a page was looked at and a step failed.
+    console.error(`page-check: ${messageOf(error)}\nUsage and an example of a plan: --help`);
+    return 2;
+  } finally {
+    close();
+  }
+}
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

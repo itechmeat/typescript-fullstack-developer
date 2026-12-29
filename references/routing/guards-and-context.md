@@ -163,3 +163,5 @@ exists. Hide the link to it by the same field of the user.
 4. A redirect to a fixed start page after sign-in: the link from the mail
    is lost.
 5. Saying a page is secure because it has a guard.
+6. Looking only at where a guard ends. `at` and `notAsked` of one command show in the running app
+   that no private request went out before: [../methodology/page-check.md](../methodology/page-check.md).

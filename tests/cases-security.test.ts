@@ -242,7 +242,8 @@ describe("skill-audit", () => {
     const reached = {
       starts: `import { spawn } from 'bun'; spawn(['ls']); | const { spawnSync } = Bun; spawnSync(a);
         import * as b from 'bun'; b.spawn(['ls']); | Bun['spawnSync'](['ls']);
-        const x = i++ / 2; Bun.spawn(['ls']); const y = j / 2; | import { $ as sh } from 'bun';`,
+        const x = i++ / 2; Bun.spawn(['ls']); const y = j / 2; | import { $ as sh } from 'bun';
+        new Bun.WebView({ backend: 'chrome' });`,
       network: `import { connect } from 'bun'; connect({}); | navigator.sendBeacon('/x', d);
         import { s3 } from 'bun'; s3.file(a);`,
       environment: `import { env } from 'node:process'; env.A; | process['env'].A;

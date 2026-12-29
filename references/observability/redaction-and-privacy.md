@@ -25,6 +25,12 @@ Read this when deciding what may leave the process, when changing
 2. **The second wall is `redact.ts`.** Every line passes it. It catches the
    mistake at the first wall, not the plan.
 
+"Log the whole request" is asked for when a fault cannot be found. What finds it
+is the route, the status, the code and message of the error, the ids, the size of the
+body, and the names and types of its fields. Log these, and say what was left out
+and why. A list of removed keys is not enough: the name, the email, the phone and
+the address of a person stay in the line, and so does each header nobody thought of.
+
 A password in the middle of a sentence passes both. It has no name and no
 shape. So no message is built from input: a constant message, and ids in the
 context.

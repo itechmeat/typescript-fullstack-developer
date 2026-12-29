@@ -61,7 +61,8 @@ Each line was run:
 
 `Content-Disposition: attachment`, the type from your list,
 `X-Content-Type-Options: nosniff`. Build the file name of the header from the
-id or encode it; a line break or a quote in it breaks the header. Files that
+id or encode it as `filename*=UTF-8''...`, with `encodeURIComponent` and `'`, `(`,
+`)` and `*` encoded too; a line break or a quote in it breaks the header. Files that
 belong to somebody need the policy of the topic `auth` on every request: an id
 that is hard to guess is not a permission.
 

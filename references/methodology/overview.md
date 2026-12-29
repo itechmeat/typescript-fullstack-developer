@@ -22,6 +22,7 @@ the folder a task needs.
 | [evidence-and-tests.md](evidence-and-tests.md) | Deciding what proves a requirement, what example tests are for, what not to write |
 | [test-suite-care.md](test-suite-care.md) | A suite that is too large, which tests to keep and which to delete, reviewing tests |
 | [mutation-testing.md](mutation-testing.md) | Showing that tests notice a mistake: the sample, a full run with Stryker, reading survivors |
+| [page-check.md](page-check.md) | Seeing a changed page work in a browser: loading, failure, a form, a redirect, without a package or a mock server |
 | [change-loop.md](change-loop.md) | The steps of one change in detail, working with agents and reviewers, the report |
 | [delegation.md](delegation.md) | Splitting work between agents, writing a brief, receiving a result, reading long output, review rounds that end |
 | [existing-project.md](existing-project.md) | A project with its own tools, habits or older versions starts to use this skill, or disagrees with it |
@@ -127,4 +128,5 @@ does not work this way yet:
 | `templates/methodology/evidence-plan.md` | Requirement by requirement: the evidence chosen and what is left for examples |
 | `templates/methodology/aggregate.ts` | A domain aggregate: states as a union, operations that keep the invariants, with `templates/methodology/aggregate.test.ts`, where one law with a simple model replaces a suite of examples |
 | `scripts/methodology/mutation-sample.ts` | Makes a few wrong edits to a file and reports which ones the tests miss. Exit code 3: inconclusive, a run ended by time, signal or a broken runner |
+| `scripts/methodology/page-check.ts` | Opens a page in a browser of the computer, answers its requests from a plan, clicks and types, and says what the page showed |
 | `scripts/methodology/test-inventory.ts` | Counts tests against code and lists the tests that prove little |

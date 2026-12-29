@@ -24,7 +24,15 @@ gitleaks 8.30.1.
    the kind, and **never repeats the value**: not in the chat, a commit, an
    issue or a log.
 4. Rewriting the history is the owner's decision. It breaks every clone and is
-   worth it for personal data more than for a key that is already dead.
+   worth it for personal data more than for a key that is already dead. An
+   amended commit and a removed reflog are a rewrite too.
+5. Done means that all of this is true:
+   - the file is out of the index and an ignore rule covers it. Create it again and
+     `git status --short` does not list it;
+   - the answer says that the secret still has to be replaced, or that it was, and
+     that everyone with a clone or a fork still has the old one;
+   - the answer says where each environment that read the file gets the value from
+     now. The next pull on a server deletes a file that was untracked here (run).
 
 ## Finding them
 

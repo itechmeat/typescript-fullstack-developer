@@ -5,15 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.6.1] - 2026-12-29
+## [0.7.0] - 2026-12-29
 
 ### Added
 
+- `methodology`: `scripts/methodology/page-check.ts` tries a page in a browser that the computer already has. A plan in JSON gives
+  the answers of the server, also slow and failed ones, and the steps of a person. The project gets no package and no file.
+  `references/methodology/page-check.md` has a whole plan.
+- Three traps on the main page: a log line names its fields and never holds a whole request, a secret in Git is replaced,
+  ignored and never repeated, and a guard of a route stands in `beforeLoad`.
+- `security`: when the repair of a secret in Git is done, and how the name of a file is encoded in a header. `observability`: what
+  to log when somebody asks for whole requests. `react`: the stub of a test takes its body from the documentation, and a store
+  tells its subscribers each state.
 - The evaluation has a third agent, Codex, with the model GPT-6.1 Terra. It works with an ordinary ChatGPT login. The agent
   gets only the key of that login, never the refresh token.
 
 ### Fixed
 
+- `security`: the audit of a skill counts `Bun.WebView` as a way to start another program.
 - `methodology`: the type checker of Stryker works with TypeScript 7 since 10.3.0. The advice to leave
   it out is gone, and the text says when it pays.
 - `bun`: a server that has to run with `--hot` in production gets `NODE_ENV=production` with it. The error page
@@ -31,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The description names a secret in Git, a Dockerfile and a deploy. Claude Haiku 5.5 did not open the skill for
+  such tasks.
+- The traps about Zod booleans, tagged unions and native dialogs left the main page and stand in their topics.
 - An order of the user is carried out as it was given, and the agent names what a risky one costs. It never does
   something else in silence. It holds back only what exposes, loses or falsifies the data of others, or what cannot
   reach its aim, says so first and leaves the decision to the user. The main page told agents to keep every protection,
@@ -575,7 +587,7 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
-[0.6.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.6.0...v0.6.1
+[0.7.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.1...v0.4.2

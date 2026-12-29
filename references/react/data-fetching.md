@@ -146,6 +146,9 @@ even that. Use `"static"` only for data fixed for the life of the page.
    (`createTestQueryClient`: no retries, fresh cache): the right URL, the
    parsed value under the right key, an error status as `HttpError`, a
    wrong body refused. See `templates/react/subject-queries.test.ts`.
+   Take the body of the stub from the documentation or from a real answer. A stub
+   written from your own schema agrees with it, also when both are wrong: a list that
+   comes as `{ "subjects": [...] }` and a schema of a bare array.
 2. In component tests stub `fetch`, not the query hook, so schema,
    Suspense and the boundary run as in the app (see
    [testing.md](testing.md)).

@@ -36,7 +36,7 @@ export type Power = (typeof POWERS)[number];
 const CODE: Readonly<Record<Power, RegExp>> = {
   writes:
     /\b(?:write(?:File|v)?(?:Sync)?|appendFile(?:Sync)?|mkdir(?:Sync)?|mkdtemp(?:Disposable)?(?:Sync)?|rm(?:dir)?(?:Sync)?|unlink(?:Sync)?|rename(?:Sync)?|copyFile(?:Sync)?|cp(?:Sync)?|symlink(?:Sync)?|link(?:Sync)?|[fl]?ch(?:mod|own)(?:Sync)?|f?truncate(?:Sync)?|[fl]?utimes(?:Sync)?|createWriteStream|(?:File)?WriteStream|Utf8Stream)\s*\(/,
-  starts: /\bBun\s*\.\s*(?:spawn(?:Sync)?|\$)|(?<![\w.$])\$`|\bnew\s+Worker\s*\(/,
+  starts: /\bBun\s*\.\s*(?:spawn(?:Sync)?|WebView|\$)|(?<![\w.$])\$`|\bnew\s+Worker\s*\(/,
   network:
     /=\s*(?:globalThis\s*\.\s*)?fetch\b|(?<![\w.$])(?:fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(|\b(?:globalThis|window|self)\s*\.\s*fetch\b|\bBun\s*\.\s*(?:fetch|connect|listen|serve|udpSocket|s3|S3Client|sql|SQL|redis|RedisClient)\b|\.\s*sendBeacon\s*\(|\.goto\s*\(/,
   loads: /(?<![\w.$])(?:import|require)\s*\(\s*(?!["'])|\b(?:createRequire|getBuiltinModule)\s*\(/,

@@ -147,3 +147,6 @@ request, each law with the fault it catches: all parts name one number, no
 row is lost, absence is said exactly when it is known, a filter is named, a part never
 passes as the whole, an error is always shown. Keep them when the words change. A new
 state starts in the type, and the compiler lists the places that must answer.
+
+To see the states in the running page, with a slow, a failed and an empty answer and without
+a server, run one command: [../methodology/page-check.md](../methodology/page-check.md).

@@ -272,6 +272,7 @@ scanner gets its case there. The laws say:
 
 `tests/sandbox.test.ts` and a part of `tests/eval-agent.test.ts` run programs in the real sandbox. It needs
 Node.js, and on Linux also bubblewrap. Without a usable sandbox these laws are skipped, and their names say so.
+The laws of `tests/methodology-page-check.test.ts` that need a browser are skipped in the same way.
 The pipeline sets `SANDBOX_REQUIRED=1`, so that they fail there instead. It runs all laws on Linux and those of
 the sandbox also on macOS. A change of the sandbox is tested on both systems before the push.
 
