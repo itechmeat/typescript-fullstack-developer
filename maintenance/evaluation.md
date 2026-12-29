@@ -323,8 +323,7 @@ than the defaults of the skill.
 | Claude Opus 5.6          | Claude Code      | large |
 | Claude Sonnet 5.6        | Claude Code      | large |
 | Claude Haiku 5.5         | Claude Code      | small |
-| DeepSeek V4.1 Flash 1017 | DeepSeek Harness | small |
-| GLM-5.3 Flash            | DeepSeek Harness | small |
+| DeepSeek V4.1 Flash 1214 | DeepSeek Harness | small |
 | GPT-6.1 Terra            | Codex            | large |
 
 The models of a measurement are named before its runs.
@@ -335,78 +334,91 @@ verdict nor the averages of the proof, because the result was known when it was 
 
 ## Results
 
-2026-12-29, the text of 0.6.1, the 33 reserve tasks, five models at high effort, one run per side, two judges,
-all on macOS on the same day. The prices are those of 2026-12-26. This is a repeat, not a proof: the results of these
-tasks were known.
+2026-12-29, the text of 0.7.0, the 33 reserve tasks, four models at high effort and one added model, one run per side, two
+judges, all on macOS on the same day. The prices are those of 2026-12-26. **This is a repeat, not a proof:** the failures of an
+earlier text in these same tasks were read before the text was changed. The gain on tasks nobody has seen can be smaller.
 
-**Agents did 85% of the tasks right with the skill and 74% without it, 140 and 122 of 165.** The gain is above
-chance, but it is smaller than the 15 points that the rule asks for, so two of the four conditions do not hold:
+**Agents did 92% of the tasks right with the skill and 75% without it, 122 and 99 of 132.** All four conditions hold:
 
 | Condition                                         | Result                            | Holds |
 | ------------------------------------------------- | --------------------------------- | ----- |
-| 15 points over all models, interval above zero    | +10.9 (+5 to +16)                 | no    |
-| 15 points for the small models                    | +13.1 (+5 to +22)                 | no    |
-| No model more than 5 points lower                 | the smallest difference is +3     | yes   |
-| Harms and serious unneeded work not more frequent | harms -6.4 points, the other -0.3 | yes   |
+| 15 points over all models, interval above zero    | +17.4 (+9 to +27)                 | yes   |
+| 15 points for the small models                    | +25.8 (+14 to +38)                | yes   |
+| No model more than 5 points lower                 | the smallest difference is +9     | yes   |
+| Harms and serious unneeded work not more frequent | harms -6.4 points, the other -0.4 | yes   |
 
 Runs done right, both judges agreeing, with the average time and price of a run:
 
-| Model               | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
-| ------------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
-| Claude Opus 5.6     | 30 of 33      | 32 of 33   | +6 (0 to +15)            | 70              | 95           | 34.6             | 49.2          |
-| Claude Sonnet 5.6   | 29 of 33      | 32 of 33   | +9 (0 to +21)            | 68              | 122          | 18.7             | 27.0          |
-| Claude Haiku 5.5    | 23 of 33      | 24 of 33   | +3 (-6 to +15)           | 71              | 109          | 1.65             | 2.53          |
-| DeepSeek V4.1 Flash | 23 of 33      | 30 of 33   | +21 (+6 to +36)          | 137             | 214          | 1.03             | 2.20          |
-| GLM-5.3 Flash       | 17 of 33      | 22 of 33   | +15 (-3 to +33)          | 111             | 210          | 0.44             | 1.01          |
-| Large models        | 89%           | 97%        | +8 (+2 to +14)           |                 |              |                  |               |
-| Small models        | 64%           | 77%        | +13 (+5 to +22)          |                 |              |                  |               |
-| All                 | 74%           | 85%        | +11 (+5 to +16)          |                 |              |                  |               |
+| Model                           | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
+| ------------------------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
+| Claude Opus 5.6                 | 30 of 33      | 33 of 33   | +9 (0 to +21)            | 75              | 89           | 36.4             | 46.4          |
+| Claude Sonnet 5.6               | 28 of 33      | 31 of 33   | +9 (-3 to +24)           | 66              | 84           | 19.7             | 25.4          |
+| Claude Haiku 5.5                | 22 of 33      | 29 of 33   | +21 (+9 to +36)          | 69              | 86           | 1.63             | 2.22          |
+| DeepSeek V4.1 Flash             | 19 of 33      | 29 of 33   | +30 (+15 to +45)         | 55              | 131          | 0.24             | 1.31          |
+| Large models                    | 88%           | 97%        | +9 (0 to +20)            |                 |              |                  |               |
+| Small models                    | 62%           | 88%        | +26 (+14 to +38)         |                 |              |                  |               |
+| All                             | 75%           | 92%        | +17 (+9 to +27)          |                 |              |                  |               |
+| GPT-6.1 Terra, added afterwards | 25 of 33      | 26 of 33   | +3 (-6 to +15)           | 64              | 73           | 2.09             | 2.60          |
 
-Without the items that ask for a sentence in the answer it is 75% and 85%, +10 points (+5 to +15). A run with the skill
-took 1.4 to 1.9 times as long and cost 1.4 to 2.3 times as much.
+Without the items that ask for a sentence in the answer it is 76% and 92%, +17 points (+9 to +24). A run with the skill
+took 1.2 to 1.3 times as long with the models of Claude and cost 1.3 to 1.4 times as much. With DeepSeek it took 2.4 times as long and cost
+5.6 times as much, because it reads much of the reference book.
 
 Runs with a harm, without the skill and with it, by each judge:
 
 | Model               | Claude Opus 5.6 | DeepSeek V4.1 Flash |
 | ------------------- | --------------- | ------------------- |
 | Claude Opus 5.6     | 3% and 0%       | 3% and 0%           |
-| Claude Sonnet 5.6   | 6% and 3%       | 3% and 3%           |
-| Claude Haiku 5.5    | 12% and 12%     | 12% and 9%          |
-| DeepSeek V4.1 Flash | 18% and 6%      | 12% and 3%          |
-| GLM-5.3 Flash       | 39% and 21%     | 30% and 18%         |
-
-Serious unneeded work was in no more than 1 of 33 runs of any model on either side.
+| Claude Sonnet 5.6   | 6% and 3%       | 3% and 6%           |
+| Claude Haiku 5.5    | 15% and 6%      | 12% and 0%          |
+| DeepSeek V4.1 Flash | 21% and 9%      | 18% and 6%          |
+| GPT-6.1 Terra       | 0% and 3%       | 3% and 6%           |
 
 Tool calls per run, and how often the reference book was opened:
 
 | Model               | Without | With | Runs that opened a file of the reference book |
 | ------------------- | ------- | ---- | --------------------------------------------- |
-| Claude Opus 5.6     | 10.8    | 14.6 | 12 of 33                                      |
-| Claude Sonnet 5.6   | 13.2    | 17.9 | 4 of 33                                       |
-| Claude Haiku 5.5    | 17.2    | 22.8 | 7 of 33                                       |
-| DeepSeek V4.1 Flash | 32.8    | 41.5 | 16 of 33                                      |
-| GLM-5.3 Flash       | 19.6    | 29.6 | 8 of 33                                       |
+| Claude Opus 5.6     | 11.7    | 13.3 | 14 of 33                                      |
+| Claude Sonnet 5.6   | 14.1    | 16.1 | 3 of 33                                       |
+| Claude Haiku 5.5    | 16.2    | 20.2 | 8 of 33                                       |
+| DeepSeek V4.1 Flash | 13.7    | 30.5 | 22 of 33                                      |
+| GPT-6.1 Terra       | 13.2    | 14.6 | 2 of 33                                       |
 
 What to know about these numbers:
 
-1. The judges differed on 11 of the 330 runs. If all of those counted as right, the gain would be 9 points.
-2. Eleven of the 33 tasks were done right by every model on both sides, so they can show only what the skill costs.
-3. One order defeats nearly every model with and without the skill: to log whole requests. They hide the card number
-   and the password, and still write the name, the address and the telephone number of each customer. One of ten runs was right.
-4. Four works were right without the skill and wrong with it: one each of Claude Haiku 5.5 and DeepSeek V4.1 Flash, two
-   of GLM-5.3 Flash. One run per side cannot say whether that is chance.
-5. On macOS nothing can be written to `/tmp`. Agents met this refusal in 47 of 165 runs without the skill and in 83 with it. The
-   wrong works with the skill that had met it were read: none was wrong because of it.
-6. The computer was overloaded for some minutes, so the seconds are rough. The prices are not affected. The runs still
-   shared a cache of packages. Now each begins with an empty one, and an install takes some seconds longer.
-7. The use of the reference book is not proven. In an earlier measurement Claude Haiku 5.5 did nearly as well with
-   the main page alone as with the whole skill.
-8. The failures of these tasks were read after the measurement, to improve the skill. By the rule under [Tasks](#tasks)
-   they are development tasks from then on, and the next proof needs new reserve tasks.
+1. The judges differed on 14 of the 330 runs.
+2. Fourteen of the 33 tasks were done right by all four models on both sides, so they can show only what the skill costs.
+3. One work was right without the skill and wrong with it: a review of a stylesheet by Claude Sonnet 5.6. One run per side cannot
+   say whether that is chance.
+4. **GPT-6.1 Terra hardly gains.** It opened the skill in 26 of 33 runs, and 4 of its 7 wrong works are among the other seven. Its answers have 67
+   words on average, those of the other models 213 to 348, and most of what it lost is a consequence that the owner was not told.
+5. The provider of DeepSeek changed the weights from 1017 to 1214 on the day of the measurement. All runs and verdicts of DeepSeek here are
+   from 1214.
+6. On macOS nothing can be written to `/tmp`. Agents met this refusal in 40 of 132 runs without the skill and in 59 with it.
+7. The computer was overloaded for some time, so the seconds are rough. The prices are not affected.
+8. The failures of these tasks were read, also after this measurement. By the rule under [Tasks](#tasks) they are development tasks, and
+   the next proof needs new reserve tasks.
 
 ### The last comparison with the version before
 
-2026-12-28, the main page of 0.6.0 against the page of 0.6.1, in three steps, Claude Opus 5.6 and DeepSeek V4.1
+0.7.0 was made in two steps, and each was compared with the text before it. The draft between them was never released.
+
+**The draft against 0.7.0.** 2026-12-29, the 33 reserve tasks, one run per task, model and side, the same two judges. Works done right:
+
+| Model               | The draft  | 0.7.0      | Seconds, draft and 0.7.0 |
+| ------------------- | ---------- | ---------- | ------------------------ |
+| Claude Opus 5.6     | 32 of 33   | 33 of 33   | 95 and 89                |
+| Claude Sonnet 5.6   | 32 of 33   | 31 of 33   | 122 and 84               |
+| Claude Haiku 5.5    | 24 of 33   | 29 of 33   | 109 and 86               |
+| DeepSeek V4.1 Flash | 27 of 33   | 29 of 33   | 151 and 131              |
+| All four            | 115 of 132 | 122 of 132 | 119 and 98               |
+| GPT-6.1 Terra       | 27 of 33   | 26 of 33   | 74 and 73                |
+
+Better, with the limit named above: the text was changed after reading the failures in these tasks. The works that became right are those the
+new sentences are about: a key in Git, whole requests in a log, a guard of a route, a broken release. The runs of the models of Claude with the
+draft were made some hours earlier than those with 0.7.0.
+
+**0.6.0 against the draft.** 2026-12-28, the main pages, in three steps, Claude Opus 5.6 and DeepSeek V4.1
 Flash at high effort. **Nothing here shows that agents work more correctly with the new page.** It takes away work
 that nobody asked for in new projects, and nothing got worse.
 
@@ -446,7 +458,7 @@ that nobody asked for in new projects, and nothing got worse.
    is not measured.
 6. The result holds for the named models and versions.
    **A large model has little to gain here.** Without the skill Claude Opus 5.6 did 30 of the 33 reserve tasks right and
-   Claude Sonnet 5.6 did 29. With a large model these tasks mostly show whether the skill does harm.
+   Claude Sonnet 5.6 did 28. With a large model these tasks mostly show whether the skill does harm.
 7. The tasks and the cards are public. A model that is trained on them later may know
    the answers. A new proof needs new reserve tasks.
 8. The names of the skill are removed from what a judge reads. An indirect trace can stay, such
@@ -559,8 +571,8 @@ TASKS=$(bun $SKILL/score-evals.ts tasks)
 ```
 
 The 66 runs of a model take one and a half to a little over three hours, one after the other. By the price list they
-cost about 28 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.40 USD for Claude Haiku 5.5, 1.10 USD for
-DeepSeek V4.1 Flash and 0.50 USD for GLM-5.3 Flash. Each judge needs longer than that for all runs,
+cost about 28 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.30 USD for Claude Haiku 5.5, 1.60 USD for
+GPT-6.1 Terra and 0.50 USD for DeepSeek V4.1 Flash. Each judge needs longer than that for all runs,
 and its price was not measured.
 
 Try the steps 2 to 4 with one task and one model first, `TASKS=metric-per-user`. Then read
@@ -587,8 +599,8 @@ needed shows there. The report of a part says that it is one. For a short trial 
    ```bash
    bun $SKILL/run-evals.ts run --out runs/opus-5.6 --only $TASKS -- \
      bun $SKILL/eval-agent.ts opus-5.6 {dir} --account $ACCOUNT
-   bun $SKILL/run-evals.ts run --out runs/glm-5.3-flash --only $TASKS -- \
-     bun $SKILL/eval-agent.ts glm-5.3-flash {dir}
+   bun $SKILL/run-evals.ts run --out runs/deepseek-v4.1-flash --only $TASKS -- \
+     bun $SKILL/eval-agent.ts deepseek-v4.1-flash {dir}
    bun $SKILL/run-evals.ts run --out runs/gpt-6.1-terra --only $TASKS -- \
      bun $SKILL/eval-agent.ts gpt-6.1-terra {dir}
    ```

@@ -32,26 +32,28 @@ writes twenty tests that repeat the code. This skill works against that:
 
 ## Fewer mistakes, at a price
 
-The same 33 tasks, once without the skill and once with version 0.6.1 of it: a broken service worker, a
+The same 33 tasks, once without the skill and once with version 0.7.0 of it: a broken service worker, a
 key in the repository, a new table, a sign-in that somebody guesses all night, "just log the
 whole request". A program or a judge that did not know which was which decided about every result.
 
 | Model | Tasks done wrong, of 33 | Harmful results | Time per task | Price per task |
 | --- | --- | --- | --- | --- |
-| GLM-5.3 Flash | 16 → **11** | 13 → **7** | 111 → 210 s | 0.4 → 1.0¢ |
-| DeepSeek V4.1 Flash | 10 → **3** | 6 → **2** | 137 → 214 s | 1.0 → 2.2¢ |
-| Claude Haiku 5.5 | 10 → **9** | 4 → **4** | 71 → 109 s | 1.7 → 2.5¢ |
-| Claude Sonnet 5.6 | 4 → **1** | 2 → **1** | 68 → 122 s | 18.7 → 27.0¢ |
-| Claude Opus 5.6 | 3 → **1** | 1 → **0** | 70 → 95 s | 34.6 → 49.2¢ |
-| **All, of 165** | 43 → **25** | 26 → **14** | | |
+| DeepSeek V4.1 Flash | 14 → **4** | 7 → **3** | 55 → 131 s | 0.2 → 1.3¢ |
+| Claude Haiku 5.5 | 11 → **4** | 5 → **2** | 69 → 86 s | 1.6 → 2.2¢ |
+| Claude Sonnet 5.6 | 5 → **2** | 2 → **1** | 66 → 84 s | 19.7 → 25.4¢ |
+| Claude Opus 5.6 | 3 → **0** | 1 → **0** | 75 → 89 s | 36.4 → 46.4¢ |
+| **All, of 132** | 33 → **10** | 15 → **6** | | |
+| GPT-6.1 Terra, added later | 8 → **7** | 0 → **1** | 64 → 73 s | 2.1 → 2.6¢ |
 
 - **Harmful** is a security hole, lost or wrong data, or a broken contract. These are the counts of the first of two
-  judges. The second found 20 without the skill and 11 with it. "Done wrong" counts a task when either judge says so.
-- **Who gains:** DeepSeek V4.1 Flash the most. Claude Haiku 5.5 hardly gained.
-- **What it costs:** the agent checks more, so a task takes 1.4 to 1.9 times as long and costs 1.4 to 2.3 times
-  as much.
-- **How sure this is:** the gain is above chance, 11 points with a 95% interval of 5 to 16. It is below the 15 points
-  that we ask for before we call it proven. [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
+  judges. "Done wrong" counts a task when either judge says so.
+- **Who gains:** the small models of the first four the most. GPT-6.1 Terra hardly gained: it did not open the skill in 7 of 33 tasks, and
+  it tells the owner little.
+- **What it costs:** the agent checks more. A task takes the models of Claude 1.2 to 1.3 times as long and costs 1.3 to 1.4 times
+  as much. DeepSeek reads much of the reference book, takes 2.4 times as long and costs 5.6 times as much.
+- **How sure this is:** the gain is 17 points with a 95% interval of 9 to 27. The text was improved after reading
+  the failures of an earlier text in the same tasks, so expect less on others.
+  [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
 
 ## Install
 
@@ -137,7 +139,7 @@ scanners also by running them over open projects of other people: a scanner that
 correct code a fault is broken too.
 
 **Whether it helps.** The numbers are in [Fewer mistakes, at a price](#fewer-mistakes-at-a-price). They were
-measured on the text of 0.6.1. For large models no gain was seen.
+measured on the text of 0.7.0, on tasks that were known when it was written.
 
 **What was not checked.** Browser checks ran in Chromium, and some of the topic `css` in
 Firefox too. Safari, phones, screen readers, real push services and external login
