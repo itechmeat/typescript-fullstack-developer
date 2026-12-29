@@ -84,6 +84,22 @@
         "cacheWrite5m": 0.075,
         "cacheWrite1h": 0.075
       }
+    },
+    {
+      "key": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra",
+      "group": "large",
+      "agent": "codex",
+      "model": "gpt-6.1-terra",
+      "effort": "high",
+      "price": {
+        "id": "openai/gpt-6.1-terra",
+        "input": 1.0,
+        "output": 5.0,
+        "cacheRead": 0.05,
+        "cacheWrite5m": 1.25,
+        "cacheWrite1h": 1.25
+      }
     }
   ]
 }

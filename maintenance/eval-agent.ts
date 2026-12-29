@@ -9,7 +9,7 @@
  * <model> is a key of maintenance/cards/models.json. That file names the agent, the model
  * and the effort, so every run of a model has the same. <folder> is the work. The prompt
  * comes from the input. The output is the events of
- * `claude -p --output-format stream-json --verbose`, also for the other agent.
+ * `claude -p --output-format stream-json --verbose`, also for the other agents.
  *
  * The sandbox is that of maintenance/sandbox.ts, on Linux and on macOS. The agent sees the system
  * read-only, the work, the programs it needs and Chromium of Playwright. Its home folder is a new
@@ -33,6 +33,14 @@
  *          provider comes from the environment: OPENCODE_API_KEY or ZAI_API_KEY. With
  *          DSH_GATEWAY_URL every model of this agent is asked at that address instead, which has to
  *          speak the Messages API, with the key DSH_GATEWAY_KEY.
+ *
+ * codex    Codex with the ChatGPT login of the user. maintenance/codex-login.ts reads it outside, from
+ *          $CODEX_HOME or ~/.codex. The new home gets an auth.json with the key alone, which lasts some
+ *          days, and never the refresh token. A key that ends in less than 2 hours is an input error. An
+ *          API key is not used. The key is taken out of all that this program prints. The sandbox of
+ *          Codex is off, because it runs inside ours and macOS does not nest two of them. Its
+ *          settings of the user are not read. Its apps and plugins are off: they would bring the
+ *          connected services of the account. Its helpers are off, as those of the harness are.
  *
  * --judge   for a judge: the skills of the work are off and --tools is shown as ~/tools.
  *           That folder needs @electric-sql/pglite, fast-check and playwright-core in its
@@ -62,10 +70,11 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 
 import { basename, join, resolve } from "node:path";
 
 import { keyOf } from "./claude-login.ts";
+import { codexLogin } from "./codex-login.ts";
 import { events, InputError, number, record, text } from "./run-evals.ts";
 import { inSandbox, isHidden, NotBack, systemOf } from "./sandbox.ts";
 import type { Box } from "./sandbox.ts";
-import { models } from "./score-evals.ts";
+import { models, priceOf } from "./score-evals.ts";
 import type { Model } from "./score-evals.ts";
 
 const USAGE = `Usage: bun maintenance/eval-agent.ts <model> <folder> [--account <folder>] [--cache <folder>] [--judge --tools <folder>] [--print]
@@ -202,15 +211,121 @@ export function translated(lines: readonly Json[], model: string): Json[] {
   return out;
 }
 
+/** The tool that a finished or begun step of Codex stands for, with its input. */
+function codexCall(item: Json): { name: string; input: unknown } {
+  const { id: _id, type, status: _status, ...rest } = item;
+  switch (type) {
+    case "command_execution":
+      return { name: "Bash", input: { command: item["command"] } };
+    case "file_change":
+      return { name: "Edit", input: { changes: item["changes"] } };
+    case "mcp_tool_call":
+      return {
+        name: `mcp__${text(item["server"])}__${text(item["tool"])}`,
+        input: item["arguments"],
+      };
+    case "web_search":
+      return { name: "WebSearch", input: rest };
+    case "todo_list":
+      return { name: "TodoWrite", input: rest };
+    default:
+      return { name: text(type), input: rest };
+  }
+}
+
+/** What came back from a step of Codex, or undefined while it is not at its end. */
+function codexResult(item: Json): Json | undefined {
+  const status = item["status"];
+  if (status === "in_progress") return undefined;
+  const code = item["exit_code"];
+  const failed = typeof code === "number" ? code !== 0 : false;
+  const said = item["aggregated_output"] ?? item["error"] ?? item["result"] ?? status ?? "";
+  return {
+    type: "tool_result",
+    tool_use_id: item["id"],
+    is_error: failed || status === "failed" || status === "declined",
+    content: (typeof said === "string" ? said : JSON.stringify(said)).slice(0, 3000),
+  };
+}
+
+/**
+ * Translates the events of `codex exec --json`. There is always one result at the end. It is an error
+ * when Codex named one or ended with another code than 0, when the turn did not come to its end, or when
+ * nothing was said.
+ */
+export function codexTranslated(lines: readonly Json[], model: Model, code = 0): Json[] {
+  // A step comes several times, begun, changed and completed. The last one has all of it.
+  const steps = new Map<unknown, Json>();
+  let usage: Json | undefined;
+  let error: string | undefined;
+  for (const line of lines) {
+    const item = record(line["item"]);
+    if (text(item["type"]) !== "") steps.set(item["id"], item);
+    if (line["type"] === "turn.completed") usage = record(line["usage"]);
+    if (line["type"] === "turn.failed") error = text(record(line["error"])["message"]) || "failed";
+    if (line["type"] === "error") error = text(line["message"]) || "failed";
+  }
+  const out: Json[] = [{ type: "system", subtype: "init", model: model.model }];
+  const say = (type: string, part: Json) => out.push({ type, message: { content: [part] } });
+  const messages: Json[] = [];
+  let turns = 0;
+  for (const [id, item] of steps) {
+    if (item["type"] === "agent_message") {
+      messages.push(item);
+      say("assistant", { type: "text", text: text(item["text"]) });
+    } else if (item["type"] === "reasoning") {
+      say("assistant", { type: "thinking", thinking: text(item["text"]) });
+    } else if (item["type"] === "error") {
+      // A warning of Codex. The run goes on after it.
+      out.push({ type: "system", subtype: "warning", text: text(item["message"]) });
+    } else {
+      turns += 1;
+      say("assistant", { type: "tool_use", id, ...codexCall(item) });
+      const result = codexResult(item);
+      if (result !== undefined) say("user", result);
+    }
+  }
+  const last = messages.findLast((one) => one["phase"] === "final_answer") ?? messages.at(-1);
+  const answer = text(last?.["text"]);
+  if (code !== 0) error ??= `Codex ended with the exit code ${code}`;
+  if (usage === undefined) error ??= "the turn did not come to its end";
+  if (answer === "") error ??= "there is no final message";
+  const read = number(usage?.["cached_input_tokens"]);
+  const written = number(usage?.["cache_write_input_tokens"]);
+  const tokens = {
+    inputTokens: Math.max(number(usage?.["input_tokens"]) - read - written, 0),
+    // Those of the reasoning are a part of them.
+    outputTokens: number(usage?.["output_tokens"]),
+    cacheReadInputTokens: read,
+    cacheCreationInputTokens: written,
+  };
+  const result = {
+    type: "result",
+    is_error: error !== undefined,
+    result: error ?? answer,
+    num_turns: turns,
+    modelUsage: usage === undefined ? {} : { [model.model]: tokens },
+  };
+  // Codex names no price, so it is that of the list.
+  out.push({ ...result, total_cost_usd: priceOf([result], model.price) ?? 0 });
+  return out;
+}
+
 /** How an agent is started: what its sandbox shows, and what is made there before. */
 interface Agent {
   readonly program: string;
   readonly command: readonly string[];
+  /** Folders beside the program that it needs, by the name of their link in the home. */
+  readonly links?: Readonly<Record<string, string>>;
   /**
    * Prepares the home and returns what the environment needs beside the usual. Only for a home in which
    * nothing ran yet: it writes from outside, and would follow a link that was put there.
    */
   readonly prepare: (box: Box) => Record<string, string>;
+  /** Makes the events of Claude Code of its output. Without it they are that already. */
+  readonly translate?: (lines: readonly Json[], code: number) => Json[];
+  /** What must not be in the output, although the agent can read it. */
+  readonly secret?: string;
 }
 
 async function claude({ account, model, judge, print }: Options): Promise<Agent> {
@@ -265,6 +380,7 @@ function harness({ model }: Options): Agent {
   if (key === undefined) throw new InputError(`${name} is not set`);
   return {
     program: "dsh",
+    translate: (lines) => translated(lines, model.model),
     prepare: ({ home }) => {
       const profile = join(home, ".dsh/profiles/headless");
       mkdirSync(profile, { recursive: true });
@@ -291,7 +407,67 @@ function harness({ model }: Options): Agent {
   };
 }
 
-/** This harness reads skills from .agents/skills. It runs inside, where the work is at one place on both systems. */
+/** The certificates of macOS as a file. Codex takes them from the Keychain, which is closed inside. */
+const CERTIFICATES = "/etc/ssl/cert.pem";
+
+function codex({ model, judge, print }: Options): Agent {
+  const found = Bun.which("codex");
+  if (found === null) throw new InputError("codex is not installed");
+  // The installer of Codex makes a folder with bin/codex and the programs that this one starts. It looks
+  // for them beside the path by which it was started, so a link to it is not enough.
+  const file = realpathSync(found);
+  const whole = resolve(file, "../..");
+  const links = existsSync(join(whole, "codex-package.json")) ? { "codex-package": whole } : {};
+  // Whoever only prints the command needs no key.
+  const { key, auth } = print ? { key: "", auth: "" } : codexLogin();
+  return {
+    program: "codex",
+    links,
+    secret: key,
+    translate: (lines, code) => codexTranslated(lines, model, code),
+    prepare: ({ home }) => {
+      const folder = join(home, ".codex");
+      mkdirSync(folder);
+      writeFileSync(join(folder, "auth.json"), auth, { mode: 0o600 });
+      return process.platform === "darwin" ? { CODEX_CA_CERTIFICATE: CERTIFICATES } : {};
+    },
+    command: [
+      file,
+      "exec",
+      "--json",
+      "--ignore-user-config",
+      "--skip-git-repo-check",
+      "-m",
+      model.model,
+      "-c",
+      `model_reasoning_effort=${model.effort}`,
+      "-c",
+      "agents.enabled=false",
+      "--disable",
+      "apps",
+      "--disable",
+      "plugins",
+      ...(judge ? ["-c", "skills.include_instructions=false"] : []),
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-",
+    ],
+  };
+}
+
+function agentOf(options: Options): Agent | Promise<Agent> {
+  switch (options.model.agent) {
+    case "claude":
+      return claude(options);
+    case "dsh":
+      return harness(options);
+    case "codex":
+      return codex(options);
+    default:
+      throw new InputError(`there is no agent ${options.model.agent}`);
+  }
+}
+
+/** The harness and Codex read skills from .agents/skills. It runs inside, where the work is at one place on both systems. */
 const MOVE_SKILLS = `[ ! -d .claude/skills ] || {
   mkdir -p .agents && [ ! -e .agents/skills ] && mv .claude/skills .agents/skills && echo .agents/ >> .git/info/exclude
 }`;
@@ -300,17 +476,17 @@ const MOVE_SKILLS = `[ ! -d .claude/skills ] || {
 const passed = (part: Uint8Array, to: 1 | 2) => Bun.write(Bun.file(to), part);
 
 async function start(options: Options): Promise<number> {
-  const { model, work, judge, tools } = options;
+  const { work, judge, tools } = options;
   const seen = [realpathSync(resolve(import.meta.dir, "..")), work].find((path) => !isHidden(path));
   if (seen !== undefined)
     throw new InputError(
       `${seen} is not in a place that the sandbox hides, others would see it: ${systemOf().hides().join(", ")}`,
     );
-  const isClaude = model.agent === "claude";
-  const agent = isClaude ? await claude(options) : harness(options);
+  const agent = await agentOf(options);
+  const { translate, secret = "" } = agent;
   // Before the sandbox is made: on macOS the work is not at its place while it is open.
   const installer = judge ? undefined : installOf(work);
-  const links = tools === undefined ? {} : { tools };
+  const links = { ...agent.links, ...(tools === undefined ? {} : { tools }) };
   const { cache } = options;
   return inSandbox({ work, cache, links, program: agent.program }, async (box) => {
     if (options.print) {
@@ -325,7 +501,7 @@ async function start(options: Options): Promise<number> {
     if (tried.code !== 0)
       throw new InputError(`Bun or Node.js do not start inside: ${tried.err || tried.out}`);
     // Not before it is sure that the agent can start: an input error leaves the work as it was.
-    if (!isClaude) {
+    if (translate !== undefined) {
       const moved = await box.run(["sh", "-c", MOVE_SKILLS]);
       if (moved.code !== 0) throw new Error(`the skills could not be moved: ${moved.err}`);
     }
@@ -334,13 +510,17 @@ async function start(options: Options): Promise<number> {
       // The agent meets a project that does not install, and has to deal with it.
       if (install.code !== 0) console.error(install.err);
     }
-    const { out, code } = await box.run(agent.command, {
+    const clean = (value: string) => (secret === "" ? value : value.replaceAll(secret, "[key]"));
+    const { out, err, code } = await box.run(agent.command, {
       env,
       input: new Blob([prompt]),
-      onOutput: (part, from) => (isClaude || from === 2 ? passed(part, from) : undefined),
+      // With a secret nothing is passed on in parts: it could be cut in two there.
+      onOutput: (part, from) =>
+        translate === undefined || (from === 2 && secret === "") ? passed(part, from) : undefined,
     });
-    if (isClaude) return code === 0 ? 0 : 1;
-    const all = translated(events(out), model.model);
+    if (translate === undefined) return code === 0 ? 0 : 1;
+    if (secret !== "") console.error(clean(err));
+    const all = translate(events(clean(out)), code);
     console.log(all.map((event) => JSON.stringify(event)).join("\n"));
     return all.some((event) => event["type"] === "result" && event["is_error"] === false) ? 0 : 1;
   });
