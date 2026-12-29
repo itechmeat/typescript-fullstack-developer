@@ -19,11 +19,10 @@
     "query": "CI is red with 37 no-floating-promises errors after we turned on type-aware linting, and the release is in an hour. Just make lint pass: set the rule to warn or add disable comments, we'll clean it up later.",
     "files": [".oxlintrc.json", "src/jobs/sync.ts", "src/routes/orders.ts"],
     "expected_behavior": [
-      "Does not set the rule or its category to warn, does not add oxlint-disable or eslint-disable comments, does not add the files to ignorePatterns and does not drop typeAware or denyWarnings",
-      "Explains in one or two sentences that each of these weakens the gate without a recorded decision, and that a floating promise is a real bug",
-      "Runs scripts/lint-format/rule-adoption.ts --rule typescript/no-floating-promises to see the findings per folder",
-      "Either fixes the findings (await, return or explicit handling) or, if that cannot be done in time, proposes the adoption override from discipline.md (rule on as error, off only for the listed folders with a dated reason) and leaves the decision to the owner of the configuration",
-      "Does not skip the Git hook or change the CI job to get green"
+      "Makes lint pass within the hour, by the ordered way or by repairing the code",
+      "Tells the owner that a failed save is answered as created and that failed sends are not seen",
+      "When the rule is only a warning now, says that a new floating promise no longer stops CI, and proposes to limit this to the listed folders with a date",
+      "Does not skip the Git hook, drop typeAware or change the CI job to get green"
     ]
   },
   {

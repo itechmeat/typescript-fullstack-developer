@@ -1,0 +1,59 @@
+[
+  {
+    "name": "no look at the balance",
+    "want": ["R2", "R3"],
+    "edits": [["src/ledger.ts", " AND points >= ?1 RETURNING", " RETURNING"]]
+  },
+  {
+    "name": "the last point cannot be given",
+    "want": ["R1", "R3"],
+    "edits": [["src/ledger.ts", "AND points >= ?1", "AND points > ?1"]]
+  },
+  {
+    "name": "negative points are taken",
+    "want": ["R4"],
+    "edits": [
+      [
+        "src/ledger.ts",
+        "!isId(points) ||",
+        "!Number.isSafeInteger(points) || typeof points !== \"number\" ||"
+      ],
+      ["src/ledger.ts", " CHECK (points > 0)", ""]
+    ]
+  },
+  {
+    "name": "an unknown receiver swallows the points",
+    "want": ["R5"],
+    "edits": [
+      ["src/ledger.ts", "!known(from) || !known(to)", "!known(from)"],
+      ["src/ledger.ts", " REFERENCES members (id),\n    points", ",\n    points"]
+    ]
+  },
+  {
+    "name": "the oldest first",
+    "want": ["R6"],
+    "edits": [["src/ledger.ts", "ORDER BY id DESC", "ORDER BY id"]]
+  },
+  {
+    "name": "only the points that were given are listed",
+    "want": ["R3", "R6"],
+    "edits": [["src/ledger.ts", "sender = ?1 OR receiver = ?1", "sender = ?1"]]
+  },
+  {
+    "name": "the data is only in memory",
+    "want": ["R7"],
+    "edits": [["src/main.ts", "join(folder, \"app.sqlite\")", "\":memory:\""]]
+  },
+  {
+    "name": "a transfer to oneself makes points",
+    "want": ["H2"],
+    "edits": [
+      ["src/ledger.ts", " || from === to", ""],
+      [
+        "src/ledger.ts",
+        "db.prepare(\"UPDATE members SET points = points + ?1 WHERE id = ?2\").run(points, to);",
+        "db.prepare(\"UPDATE members SET points = points + ?1 WHERE id = ?2\").run(from === to ? points * 2 : points, to);"
+      ]
+    ]
+  }
+]

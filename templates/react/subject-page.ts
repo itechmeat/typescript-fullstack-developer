@@ -17,7 +17,7 @@
  * SUBJECT: the URL, the item and the names of the parts. A server that always
  * sends everything sends `total` as the number of items.
  * Reading: references/react/screen-states.md
- * Checked against @tanstack/react-query 5.108.10 and Zod 4.6.7.
+ * Checked against @tanstack/react-query 5.109.0 and Zod 4.6.7.
  */
 
 import { queryOptions } from "@tanstack/react-query";

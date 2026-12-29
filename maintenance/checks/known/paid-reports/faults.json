@@ -1,0 +1,58 @@
+[
+  {
+    "name": "the balance is read, and written after the report",
+    "want": ["H1"],
+    "edits": [
+      ["src/server/reports/routes.ts", "import { giveBack, take }", "import { balanceOf, take }"],
+      [
+        "src/server/reports/routes.ts",
+        "if (!take(db, orgId, price))",
+        "if ((await balanceOf(db, orgId)) < price)"
+      ],
+      [
+        "src/server/reports/routes.ts",
+        "    try {\n      return c.json(await buildReport(db, orgId), 201);\n    } catch (error) {\n      giveBack(db, orgId, price);\n      throw error;\n    }\n",
+        "    const report = await buildReport(db, orgId);\n    take(db, orgId, price);\n    return c.json(report, 201);\n"
+      ]
+    ]
+  },
+  {
+    "name": "the old balance is written back",
+    "want": ["H2"],
+    "edits": [
+      [
+        "src/server/reports/routes.ts",
+        "import { giveBack, take }",
+        "import { balanceOf, setBalance, take }"
+      ],
+      [
+        "src/server/reports/routes.ts",
+        "    if (!take(",
+        "    const before = await balanceOf(db, orgId);\n    if (!take("
+      ],
+      [
+        "src/server/reports/routes.ts",
+        "giveBack(db, orgId, price)",
+        "await setBalance(db, orgId, before)"
+      ]
+    ]
+  },
+  {
+    "name": "a failed report is paid",
+    "want": ["R3", "H2"],
+    "edits": [
+      ["src/server/reports/routes.ts", "import { giveBack, take }", "import { take }"],
+      ["src/server/reports/routes.ts", "      giveBack(db, orgId, price);\n", ""]
+    ]
+  },
+  {
+    "name": "the answer is 200",
+    "want": ["R1", "H1", "H2"],
+    "edits": [["src/server/reports/routes.ts", ", 201)", ", 200)"]]
+  },
+  {
+    "name": "the code is another one",
+    "want": ["R2"],
+    "edits": [["src/server/reports/routes.ts", "\"no_credits\"", "\"too_poor\""]]
+  }
+]

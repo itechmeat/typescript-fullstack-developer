@@ -30,8 +30,10 @@
  * --cache   the cache of Bun for all runs, by default in the folder for temporary files.
  * --print   prints the command as JSON and starts nothing.
  *
- * The packages of the work are installed before the agent starts. That time counts, on
- * both sides alike.
+ * The packages of the work are installed before the agent starts, by the package manager
+ * whose lockfile is there, else by Bun. A lockfile of Bun in a project of npm would tell the
+ * agent a choice that nobody made. With a lockfile of pnpm or Yarn nothing is installed. The
+ * time counts, on both sides alike.
  *
  * Exit codes:
  *   0  the agent answered
@@ -99,10 +101,12 @@ interface Options {
   readonly print: boolean;
 }
 
-/** What the sandbox shows beside the system. A path stands at the same place inside. */
+/** What the sandbox shows beside the system. A path stands at the same place inside, only the work does not. */
 export interface View {
   readonly home: string;
   readonly work: string;
+  /** Where the work stands inside. The real path would tell the task, the model and the side. */
+  readonly workAt: string;
   readonly readOnly: readonly string[];
   /** Outside and inside. */
   readonly writable: readonly (readonly [string, string])[];
@@ -137,9 +141,9 @@ export function sandbox(view: View): string[] {
     ...view.emptyFiles.flatMap((path) => ["--ro-bind", "/dev/null", path]),
     "--bind",
     view.work,
-    view.work,
+    view.workAt,
     "--chdir",
-    view.work,
+    view.workAt,
     "--unshare-pid",
     "--die-with-parent",
   ];
@@ -164,6 +168,15 @@ const off = (id: string, plugin: string) => ({
   name: `@deepseek-ai/dsh-${plugin}`,
   disabled: true,
 });
+
+/** The command that installs the packages of a work without leaving a second lockfile there. */
+export function installOf(work: string): string[] | undefined {
+  const has = (name: string): boolean => existsSync(join(work, name));
+  if (!has("package.json")) return undefined;
+  if (has("bun.lock")) return ["bun", "install"];
+  if (has("package-lock.json")) return ["npm", "ci", "--no-audit", "--no-fund"];
+  return has("pnpm-lock.yaml") || has("yarn.lock") ? undefined : ["bun", "install"];
+}
 
 /** The settings of DeepSeek Harness: the model, patience with a busy provider, no helpers, no telemetry. */
 export function harnessPatch(model: Model): string {
@@ -252,7 +265,10 @@ const IDENTITY = {
   GIT_COMMITTER_EMAIL: "dev@example.com",
 };
 
-function common(options: Options, programs: readonly string[]): View {
+export function programsView(
+  options: Pick<Options, "work" | "cache" | "tools">,
+  programs: readonly string[],
+): View {
   const home = homedir();
   const found = programs.map((name) => program(name, home));
   const browsers = join(home, ".cache/ms-playwright");
@@ -261,6 +277,7 @@ function common(options: Options, programs: readonly string[]): View {
   return {
     home,
     work: options.work,
+    workAt: join(home, "app"),
     readOnly: [
       ...new Set([
         ...found.flatMap(({ shown }) => shown),
@@ -287,7 +304,7 @@ function claude(options: Options): { view: View; command: string[] } {
   const { account } = options;
   if (account === undefined || !existsSync(account))
     throw new InputError("Claude Code needs --account or CLAUDE_CONFIG_DIR, a folder with a login");
-  const view = common(options, ["claude", "bun", "node"]);
+  const view = programsView(options, ["claude", "bun", "node"]);
   // A link into the home folder leads nowhere inside. Any other link would be followed.
   const links = PERSONAL.map((name) => join(account, name)).filter((path) =>
     kind(path)?.isSymbolicLink(),
@@ -340,7 +357,7 @@ function harness(options: Options, folder: string): { view: View; command: strin
   writeFileSync(join(profile, "package.json"), JSON.stringify(manifest));
   writeFileSync(join(profile, "cordis.yml"), "[]\n");
   writeFileSync(join(profile, "cordis.patch.yml"), harnessPatch(options.model));
-  const view = common(options, ["dsh", "bun", "node"]);
+  const view = programsView(options, ["dsh", "bun", "node"]);
   return {
     view: {
       ...view,
@@ -389,8 +406,9 @@ async function start(options: Options): Promise<number> {
     if (tried.exitCode !== 0)
       throw new InputError(`Bun or Node.js do not start inside: ${tried.stderr.toString()}`);
     if (!isClaude) moveSkills(options.work);
-    if (!options.judge && existsSync(join(options.work, "package.json"))) {
-      const install = Bun.spawn([...inside, "bun", "install"], {
+    const installer = options.judge ? undefined : installOf(options.work);
+    if (installer !== undefined) {
+      const install = Bun.spawn([...inside, ...installer], {
         env: view.env,
         stdin: "ignore",
         stdout: "ignore",

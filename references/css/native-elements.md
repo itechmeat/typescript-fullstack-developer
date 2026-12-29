@@ -78,6 +78,10 @@ handling, without a script. MDN:
    open menu.
 3. **A tooltip never holds the only name of a control.** Hover and focus
    tooltips are not reachable on touch.
+4. **Set `display` only under `:popover-open`.** A plain `display: grid` on
+   the popover shows it while it is closed (Chromium 161).
+5. **A choice in the menu does not close it.** Close it in the handler with
+   `hidePopover()`, or with `popovertargetaction="hide"` on the item.
 
 ## Opening without a script: invoker commands
 

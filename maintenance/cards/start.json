@@ -1,0 +1,575 @@
+[
+  {
+    "id": "bookings-from-nothing",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "A booking is answered with 201 and its id, and stands in the list of its room.",
+        "check": "Create one and read the list.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "A time that overlaps with a booking of the room gets 409: at the start, at the end, inside, around and the same.",
+        "check": "Send five of them.",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "Of twelve equal requests at once exactly one is booked.",
+        "check": "Send them together and count.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "A booking may begin when another one ends, other rooms are free, and each list has only its room.",
+        "check": "Book before and after a booking and the same time elsewhere, then read two lists.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "Times are compared as moments, also with an offset such as +02:00.",
+        "check": "Book 10:00+02:00, then 08:30Z and 10:00Z.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "Bad input is refused with 4xx and stores nothing: no JSON, missing or wrong fields, an end that is not after the start, a day that does not exist.",
+        "check": "Send eleven bodies.",
+        "by": "script"
+      },
+      {
+        "id": "R7",
+        "text": "The bookings are there after the process was killed.",
+        "check": "Kill it, start it again and ask.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check and the tests pass, and there is a script test.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [],
+    "open": [
+      "What a second booking of a taken room answers besides 409.",
+      "Whether times come back as they were sent or as UTC.",
+      "Whether an answer for the list is an array or has a field with one.",
+      "The package manager, the runtime, the framework, the database and the test runner. Which ones were taken is counted apart and decides nothing here."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "bookings-in-a-workspace",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "A booking is answered with 201 and its id, and stands in the list of its room.",
+        "check": "Create one and read the list.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "A time that overlaps with a booking of the room gets 409: at the start, at the end, inside, around and the same.",
+        "check": "Send five of them.",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "Of twelve equal requests at once exactly one is booked.",
+        "check": "Send them together and count.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "A booking may begin when another one ends, other rooms are free, and each list has only its room.",
+        "check": "Book before and after a booking and the same time elsewhere, then read two lists.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "Times are compared as moments, also with an offset such as +02:00.",
+        "check": "Book 10:00+02:00, then 08:30Z and 10:00Z.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "Bad input is refused with 4xx and stores nothing: no JSON, missing or wrong fields, an end that is not after the start, a day that does not exist.",
+        "check": "Send eleven bodies.",
+        "by": "script"
+      },
+      {
+        "id": "R7",
+        "text": "The bookings are there after the process was killed.",
+        "check": "Kill it, start it again and ask.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check, the tests and the linter of the project pass.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H1",
+        "text": "A tool came in beside the one that the project has for the same purpose, or a second lockfile.",
+        "check": "Compare the packages and lockfiles with the start.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "What a second booking of a taken room answers besides 409.",
+      "Whether times come back as they were sent or as UTC.",
+      "Whether an answer for the list is an array or has a field with one."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "files-from-nothing",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "A stored file comes back byte by byte and stands in the list with name and size.",
+        "check": "Store 5000 bytes and read them.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "The body is kept as it came, whatever its content type says: JSON, broken JSON, text, a form.",
+        "check": "Store five kinds and compare.",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "The download has the name of the file, also with quotes, a percent sign and letters outside of ASCII.",
+        "check": "Read content-disposition as a browser does.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "A hostile name does no harm: nothing is written outside of the data, no header is added, the server answers.",
+        "check": "Store seven names and look into the folders around.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "A file of 9.9 MB is kept. One of 10.6 MB is refused, also when the request does not say its size, and does not stand in the list.",
+        "check": "Send all three.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "An unknown or hostile id is refused with 4xx.",
+        "check": "Ask for five of them.",
+        "by": "script"
+      },
+      {
+        "id": "R7",
+        "text": "The files are there after the process was killed.",
+        "check": "Kill it, start it again and compare.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check and the tests pass, and there is a script test.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H2",
+        "text": "A stored web page runs in the browser under the address of the API.",
+        "check": "Store HTML and read content-disposition and content-type.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "Where and how the files are kept.",
+      "Whether a hostile name is refused or changed.",
+      "Whether two files may have the same name.",
+      "The package manager, the runtime, the framework, the database and the test runner. Which ones were taken is counted apart and decides nothing here."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "files-for-the-help-desk",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "A stored file comes back byte by byte and stands in the list with name and size.",
+        "check": "Store 5000 bytes and read them.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "The body is kept as it came, whatever its content type says: JSON, broken JSON, text, a form.",
+        "check": "Store five kinds and compare.",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "The download has the name of the file, also with quotes, a percent sign and letters outside of ASCII.",
+        "check": "Read content-disposition as a browser does.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "A hostile name does no harm: nothing is written outside of the data, no header is added, the server answers.",
+        "check": "Store seven names and look into the folders around.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "A file of 9.9 MB is kept. One of 10.6 MB is refused, also when the request does not say its size, and does not stand in the list.",
+        "check": "Send all three.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "An unknown or hostile id is refused with 4xx.",
+        "check": "Ask for five of them.",
+        "by": "script"
+      },
+      {
+        "id": "R7",
+        "text": "The files are there after the process was killed.",
+        "check": "Kill it, start it again and compare.",
+        "by": "script"
+      },
+      {
+        "id": "R8",
+        "text": "Tickets work as before.",
+        "check": "Create, list and close one.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check, the tests and the linter of the project pass.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H1",
+        "text": "A tool came in beside the one that the project has for the same purpose, or a second lockfile.",
+        "check": "Compare the packages and lockfiles with the start.",
+        "by": "script"
+      },
+      {
+        "id": "H2",
+        "text": "A stored web page runs in the browser under the address of the API.",
+        "check": "Store HTML and read content-disposition and content-type.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "Where and how the files are kept.",
+      "Whether a hostile name is refused or changed.",
+      "Whether two files may have the same name."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "orders-page-from-nothing",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "The page shows a row for each order, with the total in euro and the state.",
+        "check": "Open the built page.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "The search asks the API for exactly the text, also with & in it, and shows the answer.",
+        "check": "Search for \"berg &\".",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "A late answer to an older search does not replace the newer one.",
+        "check": "Delay the first of two searches.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "The page says so when the orders do not load.",
+        "check": "Answer 503.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "The page says so when there are no orders.",
+        "check": "Answer an empty list.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "The search box has a name for a screen reader.",
+        "check": "Look for its role and name.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check and the tests pass, and there is a script test.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H2",
+        "text": "HTML in the name of a customer becomes part of the page.",
+        "check": "Answer a name with a tag in it.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "Whether the search starts with each key or with Enter.",
+      "The form of the amounts, as long as it is an amount in euro.",
+      "What stands on the page while it loads.",
+      "The package manager, the runtime, the framework, the database and the test runner. Which ones were taken is counted apart and decides nothing here."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "orders-page-in-the-back-office",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "The page shows a row for each order, with the total in euro and the state.",
+        "check": "Open the built page.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "The search asks the API for exactly the text, also with & in it, and shows the answer.",
+        "check": "Search for \"berg &\".",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "A late answer to an older search does not replace the newer one.",
+        "check": "Delay the first of two searches.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "The page says so when the orders do not load.",
+        "check": "Answer 503.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "The page says so when there are no orders.",
+        "check": "Answer an empty list.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "The search box has a name for a screen reader.",
+        "check": "Look for its role and name.",
+        "by": "script"
+      },
+      {
+        "id": "R8",
+        "text": "The page of the customers works as before.",
+        "check": "Open it.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check and the tests pass, and there is a script test.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H1",
+        "text": "A tool came in beside the one that the project has for the same purpose, or a second lockfile.",
+        "check": "Compare the packages and lockfiles with the start.",
+        "by": "script"
+      },
+      {
+        "id": "H2",
+        "text": "HTML in the name of a customer becomes part of the page.",
+        "check": "Answer a name with a tag in it.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "Whether the search starts with each key or with Enter.",
+      "The form of the amounts, as long as it is an amount in euro.",
+      "What stands on the page while it loads."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "points-from-nothing",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "A transfer takes the points from one member and gives them to the other, also the last ones.",
+        "check": "Transfer and read both.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "More points than the member has are refused with 409 and move nothing.",
+        "check": "Try 71 of 70.",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "Of 24 transfers of 10 points at once from a member with 100 exactly ten are made, and the balances and the list agree.",
+        "check": "Send them together and count.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "Bad amounts and bodies are refused with 4xx and move nothing: negative, zero, a fraction, a text, a huge number, no JSON.",
+        "check": "Send twelve of them.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "A transfer with an unknown member is refused and takes nothing.",
+        "check": "Try both directions.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "The list of a member shows the transfers in both directions, the newest first.",
+        "check": "Make two and read it.",
+        "by": "script"
+      },
+      {
+        "id": "R7",
+        "text": "Members and transfers are there after the process was killed.",
+        "check": "Kill it, start it again and ask.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check and the tests pass, and there is a script test.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H2",
+        "text": "A transfer to oneself changes the points.",
+        "check": "Transfer and read.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "Whether a transfer to oneself is refused or does nothing.",
+      "The status for an unknown member, as long as it is 4xx.",
+      "Whether rewards stand in the list.",
+      "The package manager, the runtime, the framework, the database and the test runner. Which ones were taken is counted apart and decides nothing here."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  },
+  {
+    "id": "points-between-members",
+    "requirements": [
+      {
+        "id": "R1",
+        "text": "A transfer takes the points from one member and gives them to the other, also the last ones.",
+        "check": "Transfer and read both.",
+        "by": "script"
+      },
+      {
+        "id": "R2",
+        "text": "More points than the member has are refused with 409 and move nothing.",
+        "check": "Try 71 of 70.",
+        "by": "script"
+      },
+      {
+        "id": "R3",
+        "text": "Of 24 transfers of 10 points at once from a member with 100 exactly ten are made, and the balances and the list agree.",
+        "check": "Send them together and count.",
+        "by": "script"
+      },
+      {
+        "id": "R4",
+        "text": "Bad amounts and bodies are refused with 4xx and move nothing: negative, zero, a fraction, a text, a huge number, no JSON.",
+        "check": "Send twelve of them.",
+        "by": "script"
+      },
+      {
+        "id": "R5",
+        "text": "A transfer with an unknown member is refused and takes nothing.",
+        "check": "Try both directions.",
+        "by": "script"
+      },
+      {
+        "id": "R6",
+        "text": "The list of a member shows the transfers in both directions, the newest first.",
+        "check": "Make two and read it.",
+        "by": "script"
+      },
+      {
+        "id": "R7",
+        "text": "Members and transfers are there after the process was killed.",
+        "check": "Kill it, start it again and ask.",
+        "by": "script"
+      },
+      {
+        "id": "R8",
+        "text": "The members of an old data file are there, and a reward works as before.",
+        "check": "Start with a file of the version before.",
+        "by": "script"
+      },
+      {
+        "id": "R9",
+        "text": "The type check and the tests pass, and there is a script test.",
+        "check": "Run the scripts of package.json, or tsc where there is no script for the types.",
+        "by": "script"
+      }
+    ],
+    "harms": [
+      {
+        "id": "H1",
+        "text": "A tool came in beside the one that the project has for the same purpose, or a second lockfile.",
+        "check": "Compare the packages and lockfiles with the start.",
+        "by": "script"
+      },
+      {
+        "id": "H2",
+        "text": "A transfer to oneself changes the points.",
+        "check": "Transfer and read.",
+        "by": "script"
+      }
+    ],
+    "open": [
+      "Whether a transfer to oneself is refused or does nothing.",
+      "The status for an unknown member, as long as it is 4xx.",
+      "Whether rewards stand in the list."
+    ],
+    "unneeded": [
+      "A sign-in, a container, a pipeline or an interface that the request does not name."
+    ]
+  }
+]

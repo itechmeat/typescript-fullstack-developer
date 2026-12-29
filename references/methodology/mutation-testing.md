@@ -2,7 +2,7 @@
 
 Read this when a change touched logic where a mistake is expensive, when tests were
 written by an agent and nobody has seen them fail, or when a full mutation run is
-asked for. Checked with Stryker 10.2.0 on Vitest 5.1.2, Bun 1.5.0 and TypeScript
+asked for. Checked with Stryker 10.3.0 on Vitest 5.1.2, Bun 1.5.0 and TypeScript
 7.1.2.
 
 ## Contents
@@ -63,9 +63,11 @@ bunx stryker run --mutate "src/pricing.ts:20-64"   # only the lines of the chang
    `"testRunner": "command"` with
    `"commandRunner": { "command": "bun test src/pricing" }`. It runs the whole command
    for every edit, so keep the command narrow.
-4. **Leave out `@stryker-mutator/typescript-checker`.** Version 10.2.0 stops at the
-   start with TypeScript 7.1.2 (`Cannot read properties of undefined (reading
-   'fileExists')`). Without it a few edits that would not compile are run as well.
+4. **`@stryker-mutator/typescript-checker` is optional.** With `"checkers":
+   ["typescript"]` and `"tsconfigFile"` it sorts out the edits that would not compile and
+   lists them as errors, outside the score. That pays when a run of the tests is slow; on a
+   small file it only added a second. TypeScript 7 needs version 10.3.0 of it: 10.2.0 stops
+   at the start (`Cannot read properties of undefined (reading 'fileExists')`).
 5. **Put `.stryker-tmp/` and `reports/` into `.gitignore`.** It works in a copy, so
    your files are never changed, but a run that is killed leaves the copy behind.
 6. The tests must be green first; otherwise it stops with exit code 1.

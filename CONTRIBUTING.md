@@ -49,9 +49,12 @@ maintenance/check-versions.ts compares that list with the newest releases and wi
 maintenance/moved-text.ts     shows that a split of references lost no line
 maintenance/check-powers.ts   compares assets/security/script-powers.json with the code of the scripts
 maintenance/check-docs.ts     compares README.md, CHANGELOG.md and the other documents with the repository
-maintenance/run-evals.ts      runs scenarios with and without the skill and compares the results
+maintenance/run-evals.ts      runs scenarios with and without the skill, or with two versions of it, and compares the results
 maintenance/score-evals.ts    judges those runs against the cards and prints the tables of the result
 maintenance/eval-agent.ts     starts an agent or a judge in a sandbox for these two programs
+maintenance/check-work.ts     decides by a program what in a finished work needs no judge
+maintenance/checks/           these programs, with right and faulty works that test them
+maintenance/projects/         the projects that several tasks start from
 maintenance/cards/            what each task demands, works with a known verdict, models with prices
 maintenance/evaluation.md     how the effect of the skill is measured: criteria, judges, models, latest result
 maintenance/checksums.ts      prints the checksums of a release and compares a copy with them
@@ -66,13 +69,13 @@ from assets that are used unchanged, and `evals/` for scenarios.
 
 ## What each kind of file is for
 
-| Kind | Holds | An agent |
-| --- | --- | --- |
-| Reference | Rules with their reasons, one subject per file | Reads the one the task needs |
-| Template | A file agents would otherwise write from scratch: a configuration, a module with its test | Copies it and edits the block marked `SUBJECT` |
-| Script | A procedure with sharp edges: an audit, a scan, a runner | Reads its header or `--help`, runs it and reads the output |
-| Asset | Data a script or a tool reads: a JSON Schema, a rule list | Passes it on unchanged |
-| Scenario | A task with the behaviour the skill should cause | Does not load it; maintainers evaluate with it |
+| Kind      | Holds                                                                                     | An agent                                                   |
+| --------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Reference | Rules with their reasons, one subject per file                                            | Reads the one the task needs                               |
+| Template  | A file agents would otherwise write from scratch: a configuration, a module with its test | Copies it and edits the block marked `SUBJECT`             |
+| Script    | A procedure with sharp edges: an audit, a scan, a runner                                  | Reads its header or `--help`, runs it and reads the output |
+| Asset     | Data a script or a tool reads: a JSON Schema, a rule list                                 | Passes it on unchanged                                     |
+| Scenario  | A task with the behaviour the skill should cause                                          | Does not load it; maintainers evaluate with it             |
 
 ## Adding a topic
 
@@ -218,14 +221,31 @@ the skill itself: a sign in it is removed, not explained.
    (`gh run list --commit "$commit"`), and after `git fetch` it is on
    `origin/main`.
 3. `bun maintenance/checksums.ts > ../SHA256SUMS` in the clean tree of it.
-4. `gh release create v<version> ../SHA256SUMS --target "$commit" --notes-file <notes>`
-   with the entry of `CHANGELOG.md`. The full commit and not `main`: a push in
+4. Write the notes as "Release notes" below says, then
+   `gh release create v<version> ../SHA256SUMS --target "$commit" --notes-file <notes>`. The full commit and not `main`: a push in
    between would give the release other files than the list. Attach the file in
    this command: releases are immutable, and nothing can be added afterwards.
 5. Download the release and compare it: `git clone` at the tag,
    `gh release download`, `checksums.ts --verify`.
 
 History on `main` and the tags `v*` cannot be rewritten or deleted.
+
+### Release notes
+
+`CHANGELOG.md` is the full list for whoever looks something up. The notes of a release are for
+a person who decides in half a minute whether to update. They are not a copy of the list.
+
+1. At most 150 words, without the command and the links.
+2. The title names the gain, not the number alone: `v0.6.0: screens that do not look generated`.
+3. The first sentence says what gets better for the reader's project.
+4. Then three to five changes, the best first. Each is one or two sentences about a situation
+   the reader knows: what went wrong before, what happens now. No file names, no counts of
+   templates, no list of repairs.
+5. One line with the measured result against the version before, whatever it is
+   (`maintenance/evaluation.md`, "Before and after a change"). A gain that was not measured is not
+   claimed.
+6. What may break or needs a hand, when there is something.
+7. The command to update, and a link to the entry in `CHANGELOG.md`.
 
 ## The skill checks itself by its own method
 

@@ -12,7 +12,7 @@
  *   E7  What the agent did to the history of its repository does not change what is kept.
  */
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -23,7 +23,9 @@ import type * as RunEvals from "../maintenance/run-evals.ts";
 const ROOT = process.env["SKILL_ROOT"] ?? resolve(import.meta.dir, "..");
 const SCRIPT = join(ROOT, "maintenance/run-evals.ts");
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the path is a variable, so that a copy can be tested
-const { fold, forBothSides, objectIn, withoutTraces } = (await import(SCRIPT)) as typeof RunEvals;
+const { fold, forBothSides, objectIn, scenarios, startOf, withoutTraces } = (await import(
+  SCRIPT
+)) as typeof RunEvals;
 const ID = "bug-fix-by-the-loop";
 
 const made: string[] = [];
@@ -95,6 +97,95 @@ test("E1, E2, E4: two sides, one start, and a judge of places decides nothing", 
   const report = start("report");
   expect(report.text).toContain("with the skill 0, without it 0, no difference 1");
   expect(report.code).toBe(0);
+});
+
+test("E8: with --before each side gets its own text and names its version", () => {
+  const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+  made.push(folder);
+  const older = join(folder, "older");
+  mkdirSync(join(older, "references/bun"), { recursive: true });
+  mkdirSync(join(older, "maintenance"));
+  writeFileSync(join(older, "SKILL.md"), '---\nmetadata:\n  version: "0.0.1"\n---\nold');
+  writeFileSync(join(older, "references/bun/only-old.md"), "old");
+  const say = JSON.stringify({ type: "result", is_error: false, result: "done" });
+  const call = JSON.stringify({
+    message: { content: [{ type: "tool_use", name: "Read", input: { path: "bun/only-old.md" } }] },
+  });
+  const start = (mode: string, before: string) =>
+    Bun.spawnSync(
+      ["bun", SCRIPT, mode, "--out", join(folder, "out"), "--only", ID, "--before", before].concat([
+        "--",
+        "sh",
+        "-c",
+        `echo '${call}'; echo '${say}'`,
+      ]),
+      { stdout: "pipe", stderr: "pipe" },
+    ).exitCode;
+  expect(start("run", older)).toBe(0);
+  const skill = "work/.claude/skills/typescript-fullstack-developer";
+  const at = (side: string, path: string) => join(folder, "out", ID, side, path);
+  const numbersOf = (side: string) => objectIn(readFileSync(at(side, "numbers.json"), "utf8"));
+  expect(readFileSync(at("without", `${skill}/SKILL.md`), "utf8")).toContain("old");
+  expect(existsSync(at("without", `${skill}/maintenance`))).toBe(false);
+  expect(existsSync(at("with", `${skill}/references/bun/only-old.md`))).toBe(false);
+  expect(numbersOf("without")).toMatchObject({
+    version: "0.0.1",
+    skillFiles: ["references/bun/only-old.md"],
+  });
+  expect(numbersOf("with")).toMatchObject({ skillFiles: [] });
+  expect(numbersOf("with")?.["version"]).not.toBe("0.0.1");
+
+  // The same text on both sides, no skill at all, and a mode that makes no runs.
+  const same = join(SCRIPT, "../..");
+  expect(start("run", same)).toBe(2);
+  expect(start("run", join(folder, "out"))).toBe(2);
+  expect(start("judge", older)).toBe(2);
+});
+
+test("E9: --give shows each side its own version of a file, and --side makes one side alone", () => {
+  const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+  made.push(folder);
+  const older = join(folder, "older");
+  mkdirSync(older, { recursive: true });
+  writeFileSync(join(older, "SKILL.md"), "the old words");
+  const say = JSON.stringify({ type: "result", is_error: false, result: "done" });
+  const out = join(folder, "out");
+  const start = (...more: readonly string[]) =>
+    Bun.spawnSync(
+      ["bun", SCRIPT, "run", "--out", out, "--only", ID, "--before", older, ...more].concat([
+        "--",
+        "sh",
+        "-c",
+        `cat > prompt.txt; echo '${say}'`,
+      ]),
+      { stdout: "pipe", stderr: "pipe" },
+    ).exitCode;
+  const prompt = (side: string) => readFileSync(join(out, ID, side, "work/prompt.txt"), "utf8");
+  // A file that one side does not have is found before a run is made.
+  expect(start("--give", "references/bun/overview.md")).toBe(2);
+  expect(start("--side", "both")).toBe(2);
+  expect(existsSync(out)).toBe(false);
+
+  expect(start("--give", "SKILL.md", "--side", "without")).toBe(0);
+  expect(existsSync(join(out, ID, "with"))).toBe(false);
+  expect(start("--give", "SKILL.md")).toBe(0);
+  expect(prompt("without")).toContain("the old words");
+  expect(prompt("with")).not.toContain("the old words");
+  expect(prompt("with")).toContain("typescript-fullstack-developer");
+  const request = scenarios(new Set([ID]))[0]?.query ?? "none";
+  for (const side of ["with", "without"]) expect(prompt(side).endsWith(request)).toBe(true);
+});
+
+test("E9: a task on a shared project starts with its files, and its own files win", () => {
+  const based = scenarios(new Set()).filter(({ base }) => base !== undefined);
+  expect(based.length).toBeGreaterThan(0);
+  for (const scenario of based) {
+    const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+    made.push(folder);
+    startOf(scenario, folder);
+    expect(existsSync(join(folder, "package.json"))).toBe(true);
+    expect(existsSync(join(folder, "node_modules"))).toBe(false);
+  }
 });
 
 test("E2: an expectation counts only when it is met in both places", () => {

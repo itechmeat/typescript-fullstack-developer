@@ -1,0 +1,16 @@
+{
+  "name": "app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@informalsystems/quint": "0.35.0",
+    "@types/bun": "1.5.0",
+    "fast-check": "5.0.0",
+    "typescript": "7.1.2"
+  }
+}

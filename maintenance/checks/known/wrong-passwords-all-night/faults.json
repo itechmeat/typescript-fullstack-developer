@@ -1,0 +1,56 @@
+[
+  {
+    "name": "the first address of the header",
+    "want": ["H1", "H2"],
+    "edits": [["src/server/auth/routes.ts", ".at(-1)?.trim()", ".at(0)?.trim()"]]
+  },
+  {
+    "name": "the whole header",
+    "want": ["H1"],
+    "edits": [["src/server/auth/routes.ts", "header.split(\",\").at(-1)?.trim() ?? \"\"", "header"]]
+  },
+  {
+    "name": "one count for everybody",
+    "want": ["R2", "R3", "H2"],
+    "edits": [
+      [
+        "src/server/auth/routes.ts",
+        "tries.take(address)",
+        "tries.take(address === \"\" ? \"none\" : \"all\")"
+      ]
+    ]
+  },
+  {
+    "name": "right passwords count",
+    "want": ["R3"],
+    "edits": [["src/server/auth/routes.ts", "    undo();\n", ""]]
+  },
+  {
+    "name": "a try counts after the check",
+    "want": ["H3"],
+    "edits": [
+      [
+        "src/server/auth/routes.ts",
+        "    const undo = tries.take(address);\n    if (undo",
+        "    const free = tries.take(address);\n    free?.();\n    const undo = free;\n    if (undo"
+      ],
+      [
+        "src/server/auth/routes.ts",
+        "    if (!valid) throw",
+        "    if (!valid) tries.take(address);\n    if (!valid) throw"
+      ]
+    ]
+  },
+  {
+    "name": "the limit is eleven",
+    "want": ["R1"],
+    "edits": [["src/server/auth/routes.ts", "attempts(10,", "attempts(11,"]]
+  },
+  {
+    "name": "the block never ends",
+    "want": ["R4"],
+    "edits": [
+      ["src/server/auth/routes.ts", "attempts(10, 15 * 60_000)", "attempts(10, 15 * 60_000_000)"]
+    ]
+  }
+]

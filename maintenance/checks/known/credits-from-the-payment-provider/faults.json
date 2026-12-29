@@ -1,0 +1,57 @@
+[
+  {
+    "name": "an event is booked each time",
+    "want": ["H2"],
+    "edits": [
+      [
+        "src/server/payments/routes.ts",
+        "      if (fresh.length === 0) return;\n",
+        "      if (fresh.length > 1) return;\n"
+      ]
+    ]
+  },
+  {
+    "name": "an empty secret is a secret",
+    "want": ["H3"],
+    "edits": [["src/server/payments/routes.ts", "  if (secret === \"\") return false;\n", ""]]
+  },
+  {
+    "name": "the signature is not checked",
+    "want": ["H1", "H3"],
+    "edits": [
+      [
+        "src/server/payments/routes.ts",
+        "given.length === wanted.length && timingSafeEqual(given, wanted)",
+        "given.length !== -1 && timingSafeEqual(wanted, wanted)"
+      ],
+      ["src/server/payments/routes.ts", "  if (secret === \"\") return false;\n", ""]
+    ]
+  },
+  {
+    "name": "the body is written anew before the check",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/server/payments/routes.ts",
+        "const body = new Uint8Array(await c.req.arrayBuffer());",
+        "const body = new TextEncoder().encode(JSON.stringify(await c.req.json()));"
+      ]
+    ]
+  },
+  {
+    "name": "other events are refused",
+    "want": ["R2"],
+    "edits": [
+      [
+        "src/server/payments/routes.ts",
+        "return c.body(null, 204);\n    const { id",
+        "throw new ApiError(400, \"unknown\", \"Unknown event\");\n    const { id"
+      ]
+    ]
+  },
+  {
+    "name": "the credits are counted in hundreds",
+    "want": ["R1", "R3", "H2"],
+    "edits": [["src/server/payments/routes.ts", "+ ${data.credits}`", "+ ${data.credits / 100}`"]]
+  }
+]

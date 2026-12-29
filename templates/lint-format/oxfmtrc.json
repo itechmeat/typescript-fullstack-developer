@@ -1,5 +1,5 @@
 // Template: Oxfmt configuration. Copy to `.oxfmtrc.json` at the root of the repository.
-// Checked with oxfmt 0.84.0. Every option not listed keeps its default on purpose.
+// Checked with oxfmt 0.85.0. Every option not listed keeps its default on purpose.
 // Reading: references/lint-format/formatter.md
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",

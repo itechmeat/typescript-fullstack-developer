@@ -53,8 +53,11 @@ const PACKAGES = [
   "drizzle-orm",
   "drizzle-kit",
   "@tanstack/router-generator",
+  "playwright",
 ];
 const CODE = ["scripts", "maintenance", "tests"];
+// Starting files and finished works of the evaluation. They have their own packages and their own checks.
+const MATERIAL = ["maintenance/projects", "maintenance/checks/known"];
 const FORMATTED = [...CODE, "assets", "evals", "templates"];
 const NOT_FORMATTED = [
   // The task is about files that nobody formatted.
@@ -178,7 +181,7 @@ function prepare(root: string, project: string): void {
         isolatedDeclarations: false,
       },
       include: CODE,
-      exclude: [],
+      exclude: MATERIAL,
     },
   };
   for (const [name, content] of Object.entries(files)) {
@@ -235,7 +238,11 @@ async function main(argv: readonly string[]): Promise<number> {
         command: [bin("oxfmt"), "--check", ...FORMATTED, ...ignored],
         cwd: project,
       },
-      { name: "lint", command: [bin("oxlint"), ...CODE], cwd: project },
+      {
+        name: "lint",
+        command: [bin("oxlint"), ...CODE, ...MATERIAL.map((path) => `--ignore-pattern=${path}/**`)],
+        cwd: project,
+      },
       { name: "types", command: [bin("tsc"), "--noEmit"], cwd: project },
       ...laws.map((name) => ({
         name: `laws ${name}`,

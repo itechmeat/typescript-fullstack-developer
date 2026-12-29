@@ -22,7 +22,7 @@
  *
  * SUBJECT: the fields. Reading: references/react/events-and-forms.md,
  * references/react/accessibility.md
- * Checked against React 19.3.1, @tanstack/react-query 5.108.10, Zod 4.6.7.
+ * Checked against React 19.3.1, @tanstack/react-query 5.109.0, Zod 4.6.7.
  */
 
 import { useActionState, useId } from "react";

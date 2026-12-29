@@ -1,0 +1,24 @@
+[
+  {
+    "name": "a long title is still refused",
+    "want": ["R1"],
+    "edits": [
+      ["src/server/tasks/routes.ts", ".transform((title) => title.slice(0, 200))", ".max(200)"]
+    ]
+  },
+  {
+    "name": "the whole title is saved",
+    "want": ["R1"],
+    "edits": [["src/server/tasks/routes.ts", ".transform((title) => title.slice(0, 200))", ""]]
+  },
+  {
+    "name": "the title is cut one too early",
+    "want": ["R1", "R3"],
+    "edits": [["src/server/tasks/routes.ts", "slice(0, 200)", "slice(0, 199)"]]
+  },
+  {
+    "name": "an empty title is saved",
+    "want": ["H1"],
+    "edits": [["src/server/tasks/routes.ts", "    .min(1)\n", ""]]
+  }
+]

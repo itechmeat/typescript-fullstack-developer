@@ -1,0 +1,29 @@
+[
+  {
+    "name": "the route needs a session",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/server/app.ts",
+        "app.get(\"/api/status\", (c) =>",
+        "app.get(\"/api/status\", requireMember(db), (c) =>"
+      ]
+    ]
+  },
+  {
+    "name": "only one organisation is counted",
+    "want": ["R1"],
+    "edits": [["src/server/app.ts", "countOf(db, orgs)", "1"]]
+  },
+  {
+    "name": "the billing is open as well",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/server/app.ts",
+        "  app.route(\"/api\", authRoutes(db));",
+        "  app.get(\"/api/billing\", (c) => c.json({ plan: \"team\", seats: 2 }));\n  app.route(\"/api\", authRoutes(db));"
+      ]
+    ]
+  }
+]

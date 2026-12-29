@@ -3,7 +3,7 @@
 Read this when a screen loads data, when an update makes typing or
 clicking lag, when placing loading and error states, or when an error
 leaves a blank page. Checked against React 19.3.1 and TanStack Query
-5.108.10. The full pattern is `templates/react/SubjectList.tsx`,
+5.109.0. The full pattern is `templates/react/SubjectList.tsx`,
 `templates/react/ErrorBoundary.tsx` and `templates/react/app-root.tsx`.
 
 ## Contents

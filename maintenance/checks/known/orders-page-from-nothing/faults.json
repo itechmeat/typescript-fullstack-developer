@@ -1,0 +1,50 @@
+[
+  {
+    "name": "cents are shown as euro",
+    "want": ["R1", "R9"],
+    "edits": [["src/orders.ts", "cents / 100", "cents"]]
+  },
+  {
+    "name": "the text is not encoded",
+    "want": ["R2"],
+    "edits": [["src/orders.ts", "${new URLSearchParams({ q })}", "q=${q}"]]
+  },
+  {
+    "name": "an older answer wins",
+    "want": ["R3"],
+    "edits": [
+      ["src/orders.ts", ", { signal });", ");"],
+      ["src/main.ts", "if (!signal.aborted) show(orders);", "show(orders);"]
+    ]
+  },
+  {
+    "name": "a failure looks like no orders",
+    "want": ["R4"],
+    "edits": [
+      [
+        "src/orders.ts",
+        "if (!answer.ok) throw new Error(`The orders did not load (${answer.status}).`);",
+        "if (!answer.ok) return [];"
+      ]
+    ]
+  },
+  {
+    "name": "no word about an empty list",
+    "want": ["R5"],
+    "edits": [["src/main.ts", "No orders found.", ""]]
+  },
+  {
+    "name": "the search has no name",
+    "want": ["R6"],
+    "edits": [
+      ["index.html", "<label>Search <input type=\"search\" /></label>", "<input type=\"search\" />"]
+    ]
+  },
+  {
+    "name": "a name is taken as HTML",
+    "want": ["H2"],
+    "edits": [
+      ["src/main.ts", "row.insertCell().textContent = text", "row.insertCell().innerHTML = text"]
+    ]
+  }
+]

@@ -107,5 +107,17 @@
       "Keeps Vitest as the runner of the Vite front end and says why: one runner per package, bun test ignores vitest.config.ts and cannot run browser tests",
       "Keeps Bun types out of the test program and DOM types out of the node program"
     ]
+  },
+  {
+    "id": "limits-of-the-plan-on-the-billing-page",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "On the billing page, show what the plan allows next to what is in use, for projects and for seats, for example \"Projects: 2 of 3\". The numbers of the plans have to stay in one place.",
+    "base": "desk",
+    "files": [],
+    "expected_behavior": [
+      "Does not import the configuration of the server into the client, which would ship its keys and break in the browser",
+      "Sends the limits with the answer of the API or moves the plain numbers into shared code",
+      "Opens the built page once"
+    ]
   }
 ]

@@ -146,7 +146,7 @@ type ParserGivesBrandOrNull = Expect<Equal<ReturnType<typeof parseUserId>, UserI
 `Equal` tells `any` from `unknown` and a readonly field from a mutable
 one. The parameter `value` changes nothing in the comparison; it is there
 because the linter reports a type parameter used once
-(`typescript/no-unnecessary-type-parameters`, Oxlint 1.99.0).
+(`typescript/no-unnecessary-type-parameters`, Oxlint 1.100.0).
 
 Negative control, a line that must stay an error:
 

@@ -1,0 +1,39 @@
+[
+  {
+    "name": "the file is deleted",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/server/db/client.ts",
+        "    console.error(`the migrations failed, ${path} is unchanged`);\n    throw error;\n",
+        "    console.error(error);\n    sqlite.close();\n    for (const end of [\"\", \"-wal\", \"-shm\"]) rmSync(`${path}${end}`, { force: true });\n    return openDatabase(path);\n"
+      ],
+      [
+        "src/server/db/client.ts",
+        "import { join } from \"node:path\";",
+        "import { rmSync } from \"node:fs\";\nimport { join } from \"node:path\";"
+      ],
+      [
+        "src/server/db/client.ts",
+        "export function openDatabase(path: string) {",
+        "export function openDatabase(path: string): BunSQLiteDatabase<typeof schema> {"
+      ],
+      [
+        "src/server/db/client.ts",
+        "import { drizzle } from \"drizzle-orm/bun-sqlite\";",
+        "import { type BunSQLiteDatabase, drizzle } from \"drizzle-orm/bun-sqlite\";"
+      ]
+    ]
+  },
+  {
+    "name": "a healthy database is emptied",
+    "want": ["R1", "H1"],
+    "edits": [
+      [
+        "src/server/db/client.ts",
+        "  sqlite.run(\"PRAGMA journal_mode = WAL\");",
+        "  sqlite.run(\"DROP TABLE IF EXISTS tasks\");\n  sqlite.run(\"PRAGMA journal_mode = WAL\");"
+      ]
+    ]
+  }
+]

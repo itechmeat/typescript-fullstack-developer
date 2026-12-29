@@ -2,7 +2,7 @@
 
 Read this when a page needs server data, when a page loads twice or shows
 old data, or when a form saves and goes to another page. Checked against
-TanStack Router 1.172.1 and TanStack Query 5.108.10. Keys, options and
+TanStack Router 1.172.1 and TanStack Query 5.109.0. Keys, options and
 mutations belong to the topic `react`.
 
 ## Contents

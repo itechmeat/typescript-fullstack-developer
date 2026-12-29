@@ -8,7 +8,7 @@
  * router) so tests render what users see.
  *
  * SUBJECT: the providers. Reading: references/react/testing.md
- * Checked against vitest-browser-react 2.3.0 and @tanstack/react-query 5.108.10.
+ * Checked against vitest-browser-react 2.3.0 and @tanstack/react-query 5.109.0.
  */
 
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";

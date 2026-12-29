@@ -1,8 +1,8 @@
 # The gate: order, Git hooks, CI, speed
 
 Read this when wiring lint and format checks into the scripts, a Git hook
-or CI, or when the gate is slow. Checked against Oxlint 1.99.0, Oxfmt
-0.84.0, Lefthook 2.3.3 and Bun 1.5.0.
+or CI, or when the gate is slow. Checked against Oxlint 1.100.0, Oxfmt
+0.85.0, Lefthook 2.3.3 and Bun 1.5.0.
 
 ## Contents
 

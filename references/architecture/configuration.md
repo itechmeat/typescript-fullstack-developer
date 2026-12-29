@@ -122,7 +122,7 @@ a sign that nobody wants the feature.
 | Rule | Check |
 | --- | --- |
 | Nobody else reads the environment | `scripts/zod/border-scan.ts <src> --env-module <config file>` |
-| The same, as a lint rule | `"node"` in `plugins` and `"node/no-process-env": "error"`, with an override for the config module (Oxlint 1.99.0). Without the plugin the rule is ignored in silence. It sees `process.env`, not `Bun.env` |
+| The same, as a lint rule | `"node"` in `plugins` and `"node/no-process-env": "error"`, with an override for the config module (Oxlint 1.100.0). Without the plugin the rule is ignored in silence. It sees `process.env`, not `Bun.env` |
 | No secret in the bundle | `scripts/vite/bundle-leak-scan.ts` |
 | Which `.env` file wins | `scripts/bun/env-files.ts` |
 

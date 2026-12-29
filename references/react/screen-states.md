@@ -3,7 +3,7 @@
 Read this when a screen shows loaded data in more than one place (a list, its
 count, a badge), when it has a filter or pages, when it must say that something is
 empty, missing or failed, or when a review finds a screen that contradicts
-itself. Checked against React 19.3.1 and TanStack Query 5.108.10 in Chromium
+itself. Checked against React 19.3.1 and TanStack Query 5.109.0 in Chromium
 161. The full pattern is `templates/react/screen-state.ts` (the state and the
 words, as pure functions), `templates/react/subject-page.ts` (the query) and
 `templates/react/SubjectScreen.tsx`, with their tests.
@@ -69,7 +69,7 @@ rows stay.
 
 ## What the query reports
 
-Run with TanStack Query 5.108.10:
+Run with TanStack Query 5.109.0:
 
 | Moment | `status` | `data` | `error` |
 | --- | --- | --- | --- |

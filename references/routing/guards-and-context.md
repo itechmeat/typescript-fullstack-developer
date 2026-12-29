@@ -2,7 +2,7 @@
 
 Read this when a page is only for signed-in users or for a role, when
 building the sign-in page, or when a loader needs something from outside.
-Checked against TanStack Router 1.172.1 and TanStack Query 5.108.10. The
+Checked against TanStack Router 1.172.1 and TanStack Query 5.109.0. The
 session itself, sign-in, sign-out and forged requests belong to the topic
 `auth` ([../auth/overview.md](../auth/overview.md)); its files replace the
 session and the sign-in page of this topic

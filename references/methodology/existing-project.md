@@ -86,4 +86,4 @@ and nothing of the project has to change for them.
    Exclude the folder in each of them and run the gate once before the skill is
    committed. For Oxlint do it on the command, `--ignore-pattern '.agents/**'` with the
    folder of your agent: an `ignorePatterns` in the project's configuration misses the
-   parts of the skill that carry their own (run with Oxlint 1.99.0).
+   parts of the skill that carry their own (run with Oxlint 1.100.0).

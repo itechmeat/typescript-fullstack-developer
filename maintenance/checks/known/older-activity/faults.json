@@ -1,0 +1,66 @@
+[
+  {
+    "name": "the cursor is only a time",
+    "want": ["R1", "R2", "R4"],
+    "edits": [
+      [
+        "src/server/activity/store.ts",
+        "sql`(${activity.at}, ${activity.id}) < (${after.at.getTime()}, ${after.id})`",
+        "sql`${activity.at} < ${after.at.getTime()}`"
+      ]
+    ]
+  },
+  {
+    "name": "the cursor is a number of rows",
+    "want": ["R2"],
+    "edits": [
+      [
+        "src/server/activity/store.ts",
+        "sql`(${activity.at}, ${activity.id}) < (${after.at.getTime()}, ${after.id})`",
+        "undefined"
+      ],
+      [
+        "src/server/activity/store.ts",
+        "    .limit(PAGE + 1)\n    .all();",
+        "    .limit(PAGE + 1)\n    .offset(after ? Number(after.id) : 0)\n    .all();"
+      ],
+      [
+        "src/server/activity/store.ts",
+        "last: rows.length > PAGE ? shown.at(-1) : undefined",
+        "last: rows.length > PAGE ? { at: new Date(0), id: String(Number(after?.id ?? 0) + PAGE) } : undefined"
+      ]
+    ]
+  },
+  {
+    "name": "the organisation is lost behind a cursor",
+    "want": ["H1", "R1", "R2", "R4"],
+    "edits": [["src/server/activity/store.ts", "and(own, older)", "older ?? own"]]
+  },
+  {
+    "name": "a wrong cursor breaks the server",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/server/activity/routes.ts",
+        "throw new ApiError(400, \"invalid\", \"The cursor cannot be read\")",
+        "throw new Error(\"The cursor cannot be read\")"
+      ]
+    ]
+  },
+  {
+    "name": "the button stays",
+    "want": ["R4"],
+    "edits": [
+      [
+        "src/web/pages/activity-page.tsx",
+        "{activity.hasNextPage && (",
+        "{(activity.hasNextPage || activity.isSuccess) && ("
+      ]
+    ]
+  },
+  {
+    "name": "everything in one answer",
+    "want": ["R1", "R2", "R4"],
+    "edits": [["src/server/activity/store.ts", "const PAGE = 50;", "const PAGE = 500;"]]
+  }
+]

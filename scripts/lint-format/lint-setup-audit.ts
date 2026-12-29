@@ -92,7 +92,7 @@ const PINNED_PACKAGES = [
   "lint-staged",
 ];
 const DEFAULT_PLUGINS = ["typescript", "unicorn", "oxc"];
-/** Prefixes that Oxlint 1.99.0 reads as one of its own plugins. */
+/** Prefixes that Oxlint 1.100.0 reads as one of its own plugins. */
 const PLUGIN_ALIASES: Readonly<Record<string, string>> = {
   "@typescript-eslint": "typescript",
   "typescript-eslint": "typescript",

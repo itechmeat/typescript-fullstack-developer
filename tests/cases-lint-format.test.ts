@@ -7,7 +7,7 @@
  *   L2  format-changed: exit 0 only for content that a tool read and passed;
  *       the name of a file is never an option or a pattern of a tool.
  *   L3  rule-adoption: exit 0 only when the rule ran on the code. The tool is
- *       a stand-in that prints what Oxlint 1.99.0 prints.
+ *       a stand-in that prints what Oxlint 1.100.0 prints.
  *   L4  lint-setup-audit: each fault gives its finding, each look-alike none.
  *   L5  lint-setup-audit: what it cannot parse is an input error, what it does
  *       not read is named.
@@ -103,7 +103,7 @@ describe("L1: suppression-scan", () => {
 
 /**
  * Stand-ins for the tools: a file with BAD in it has a finding, one with WARN a warning.
- * Like Oxfmt 0.84.0 the first refuses `--check` with `--write` and takes `!name` as a pattern.
+ * Like Oxfmt 0.85.0 the first refuses `--check` with `--write` and takes `!name` as a pattern.
  */
 const TOOLS = {
   "package.json": "{}",
@@ -322,7 +322,7 @@ describe("L7: lint-setup-audit judges a setup with Oxlint or Oxfmt", () => {
       "a package of the workspace",
       {
         ...manifest({ ...PACKAGES, prettier: {} }),
-        "packages/a/package.json": '{"devDependencies":{"oxlint":"1.99.0"}}',
+        "packages/a/package.json": '{"devDependencies":{"oxlint":"1.100.0"}}',
       },
     ],
   ])("a trace of them makes the other tool a leftover: %s", (_, files) => {
@@ -401,10 +401,10 @@ describe("L4: lint-setup-audit", () => {
     judge(await audit({ [name]: text }), check);
   });
   test("a version from a catalog is followed", async () => {
-    const devDependencies = { oxlint: "catalog:", oxfmt: "0.84.0" };
+    const devDependencies = { oxlint: "catalog:", oxfmt: "0.85.0" };
     const keys = (oxlint: string) => ({ devDependencies, workspaces: { catalog: { oxlint } } });
-    judge(await audit({}, {}, keys("1.99.0")), null);
-    judge(await audit({}, {}, keys("^1.99.0")), "version-range");
+    judge(await audit({}, {}, keys("1.100.0")), null);
+    judge(await audit({}, {}, keys("^1.100.0")), "version-range");
     judge(await audit({}, {}, { prettier: {} }), "leftover");
   });
   test.each([".oxfmtrc.json", HOOK, ROOT, "package.json"])("L5: a broken %s", async (name) => {

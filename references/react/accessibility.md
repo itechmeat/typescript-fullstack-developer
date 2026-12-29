@@ -5,7 +5,7 @@ list that loads, or when reviewing UI code. These are the duties a React
 component has to keyboard and screen reader users; the widgets
 themselves (menus, dialogs, comboboxes, tabs) come from Base UI, the
 topic `shadcn-base-ui`. Checked with the `jsx-a11y` rules of Oxlint
-1.99.0 and the tests of `templates/react/` in Chromium through Vitest
+1.100.0 and the tests of `templates/react/` in Chromium through Vitest
 browser mode.
 
 ## Contents
@@ -64,7 +64,7 @@ browser mode.
    `<output>` element, whose role is `status`; **errors that need
    attention now** into `role="alert"`. Screen readers read changes of
    these regions. The linter reports `role="status"` on another element
-   (`jsx-a11y/prefer-tag-over-role`, Oxlint 1.99.0).
+   (`jsx-a11y/prefer-tag-over-role`, Oxlint 1.100.0).
 2. **The status region exists before its text changes.** Render it empty
    and fill it later. A region inserted together with its text is often
    not announced. The form template renders its `<output>` always.

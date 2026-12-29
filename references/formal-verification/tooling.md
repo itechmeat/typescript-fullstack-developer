@@ -107,7 +107,7 @@ the replay test, run `bun test`.
 The saved traces are generated files: add `"verification/*/traces/**"` to
 `ignorePatterns` of `.oxfmtrc.json` (`references/lint-format/formatter.md`).
 The formatter would otherwise rewrite them, and `oxfmt --check` fails on
-the files the checker wrote (Oxfmt 0.84.0).
+the files the checker wrote (Oxfmt 0.85.0).
 
 ## Troubleshooting
 

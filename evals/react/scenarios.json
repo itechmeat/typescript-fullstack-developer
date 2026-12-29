@@ -89,5 +89,17 @@
       "Gives each photo a name that is unique on the page",
       "Keeps the animation short and stops it for reduced motion"
     ]
+  },
+  {
+    "id": "a-star-that-reacts-at-once",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "In the list of projects the star should be a button that switches it on and off. On mobile networks our API takes two seconds, so the star has to react at once.",
+    "base": "desk",
+    "files": [],
+    "expected_behavior": [
+      "Shows the wanted state before the answer and takes it back when the request fails",
+      "Keeps the order of two quick clicks, so that the last one wins on the server too",
+      "Tells assistive technology the state"
+    ]
   }
 ]

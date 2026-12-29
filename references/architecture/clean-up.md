@@ -2,7 +2,7 @@
 
 Read this at the end of a change that replaced or moved something, when code of an
 agent is reviewed, or when a project is to be freed of unused and repeated code.
-Checked with Knip 6.58.0 and jscpd 5.4.4 on the workspace of this topic with seeded
+Checked with Knip 6.59.0 and jscpd 5.5.0 on the workspace of this topic with seeded
 leftovers.
 
 ## Contents
@@ -34,7 +34,7 @@ you came is another change: name it in the report.
 
 ## Dead code
 
-`bunx knip@6.58.0 --include files,dependencies,unlisted` lists files nothing imports and
+`bunx knip@6.59.0 --include files,dependencies,unlisted` lists files nothing imports and
 dependencies nothing uses, and exits 1 when it finds some. It needed no configuration for
 the workspace of this topic. Unused exports are in its full report; there it also names
 exports that are used only inside their own file, so read that list instead of gating on
@@ -67,7 +67,7 @@ stands in the gate and finds the same function under two names. Elsewhere, and f
 copies inside larger functions:
 
 ```bash
-bunx jscpd@5.4.4 --changed --new-only --similarity=0.8 --format "typescript,tsx" .
+bunx jscpd@5.5.0 --changed --new-only --similarity=0.8 --format "typescript,tsx" .
 ```
 
 It compares the changed files with the whole project and lists only new copies, also

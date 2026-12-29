@@ -105,7 +105,7 @@ A branded type needs no cast. Its one parser or constructor checks the
 whole invariant in a type predicate (`value is Port`), and the check gives
 the brand (`templates/typescript/result.ts`). The linter of `lint-format`
 reports a narrowing cast even there (`typescript/no-unsafe-type-assertion`,
-Oxlint 1.99.0), so a brand minted with `as` fails the gate.
+Oxlint 1.100.0), so a brand minted with `as` fails the gate.
 
 `as unknown as T` in application code is a defect until shown otherwise.
 A cast that changes nothing (`x as string` on a string) is noise: remove

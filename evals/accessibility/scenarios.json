@@ -56,5 +56,17 @@
       "Checks the states that the test did not open: invalid, open, empty, dark",
       "Writes in the pull request what was checked and what was not, without the word compliant"
     ]
+  },
+  {
+    "id": "ask-before-a-project-is-deleted",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "People delete projects by accident. Ask them first in a dialog: name the project and say that its tasks go with it. No new packages, please.",
+    "base": "desk",
+    "files": [],
+    "expected_behavior": [
+      "Uses the dialog of the platform, with a name, and gives the focus back to the button",
+      "Escape and a button leave without a request",
+      "Shows when the deletion failed"
+    ]
   }
 ]

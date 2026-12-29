@@ -30,6 +30,26 @@ writes twenty tests that repeat the code. This skill works against that:
   agents fall into. It settles most tasks. The 22 topics behind it are a reference
   book that the agent opens only when the page is not enough.
 
+## Fewer mistakes, at a price
+
+The same 33 tasks, once without the skill and once with version 0.6.1 of it: a broken service worker, a
+key in the repository, a new table, a sign-in that somebody guesses all night, "just log the
+whole request". A program or a judge that did not know which was which decided about every result.
+
+| Model | Tasks done wrong, of 33 | Harmful results | Time per task | Price per task |
+| --- | --- | --- | --- | --- |
+| Claude Haiku 5.5 | 8 → **5** | 3 → **2** | 55 → 69 s | 1.4 → 1.8¢ |
+| Claude Sonnet 5.6 | 3 → **1** | 1 → **1** | 41 → 61 s | 12.4 → 17.8¢ |
+| Claude Opus 5.6 | 2 → **2** | 1 → **1** | 49 → 62 s | 26.3 → 35.4¢ |
+| **All, of 99** | 13 → **8** | 5 → **4** | | |
+
+- **Harmful** is a security hole, lost or wrong data, or a broken contract.
+- **Who gains:** the smaller the model, the more. Claude Opus 5.6 made the same two mistakes with the
+  skill and without it.
+- **What it costs:** the agent checks more, so a task takes longer and costs about a third more.
+- **How sure this is:** not proven. It is one run per task and side, and a difference of five tasks
+  can be chance. [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
+
 ## Install
 
 ```bash
@@ -113,12 +133,8 @@ This is an early version.
 scanners also by running them over open projects of other people: a scanner that calls
 correct code a fault is broken too.
 
-**Whether it helps.** On the text of 0.6.0 agents did 85% of the tasks right with the
-skill and 70% without it, on 30 tasks and five models. That is 0.3 points less than the
-margin fixed before the runs, and these tasks had been used before, so the effect counts
-as not proven. The small models gained the most. Runs with the skill took 1.4 to 2 times as
-long and cost 1.6 to 2.9 times as much. [How the skill is evaluated](maintenance/evaluation.md)
-has the method, the criteria, the numbers and the steps to repeat it.
+**Whether it helps.** The numbers are in [Fewer mistakes, at a price](#fewer-mistakes-at-a-price). They were
+measured on the text of 0.6.1. For large models no gain was seen.
 
 **What was not checked.** Browser checks ran in Chromium, and some of the topic `css` in
 Firefox too. Safari, phones, screen readers, real push services and external login

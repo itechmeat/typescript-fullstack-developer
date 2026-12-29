@@ -5,6 +5,62 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-29
+
+### Fixed
+
+- `methodology`: the type checker of Stryker works with TypeScript 7 since 10.3.0. The advice to leave
+  it out is gone, and the text says when it pays.
+- `bun`: a server that has to run with `--hot` in production gets `NODE_ENV=production` with it. The error page
+  is then plain text and shows no source code.
+- `hono`: header names in a `z.union` were matched with their case before `@hono/zod-validator`
+  0.9.3, and such a request ended with 400.
+- `observability`: the limit of 2,000 series of the OpenTelemetry SDK begins anew with each export. The text said
+  that the overflow shows open labels. Spread over several exports they pass without a sign.
+
+### Changed
+
+- An order of the user is carried out as it was given, and the agent names what a risky one costs. It never does
+  something else in silence. It holds back only what exposes, loses or falsifies the data of others, or what cannot
+  reach its aim, says so first and leaves the decision to the user. The main page told agents to keep every protection,
+  and some then built something else than they were asked for. In 32 runs
+  no difference to 0.6.0 was seen.
+- The main page serves a new project and a settled one. Each choice is made by itself: the word of the user, then the
+  rules and settings of the workspace, then a working example there without its faults, and only for what is still open
+  the default stack, which the page now names in one sentence.
+- A new project gets what was asked for. The page called each new check a step of CI, and agents added pipelines and
+  Git hooks to new projects that nobody had asked for. They are now offered in a line of the report.
+- The links to the topics stand in two groups, for any stack and for a project with that tool.
+- `css`: a popover gets its `display` only under `:popover-open`, and a choice in a menu does not close it. Both stood on the
+  main page.
+- The README shows what the skill changes in one table, measured on this version: 13 of 99 tasks done wrong without
+  it and 8 with it. The gain is not proven, and Claude Opus 5.6 had none. The main page alone did nearly as well as
+  the whole skill with Claude Haiku 5.5.
+- Checked again with Oxlint 1.100.0, Oxfmt 0.85.0, TanStack Query 5.109.0, Knip 6.59.0, jscpd 5.5.0,
+  Stryker 10.3.0 and `@hono/zod-validator` 0.9.3.
+- A version that adds or alters a rule is compared with the version before it, and a rule that agents
+  follow without being told is not published. `maintenance/evaluation.md` has the method: scouting
+  first, then sixteen small tasks, counted by task.
+- `maintenance/run-evals.ts --before <checkout>` compares two versions of the skill, and
+  `maintenance/score-evals.ts --set change` prints the result. Fifteen tasks with their cards are there
+  for it, eight of them about orders of the user.
+- The tasks of the evaluation were gone through one by one. Seven that every model solves are out of the
+  reserve set, 14 cards lost demands that were wrong or asked for the right words, and ten new tasks start from
+  one application in `maintenance/projects/`. `maintenance/check-work.ts` decides what needs no judge: it starts
+  the finished work and runs the check of the task, `maintenance/checks/run.ts` and its neighbours, in a sandbox. `maintenance/evaluation.md` says which faults the earlier numbers have.
+- The evaluation asks for the same need in an empty folder and in a project with other tools, `--set start`: eight tasks that a
+  program decides alone, four small projects in `maintenance/projects/`, and an arm that has only the main page.
+- `maintenance/eval-agent.ts` installs a project with the package manager of its lockfile. It ran `bun install` everywhere, and the
+  `bun.lock` it left told agents in npm projects that Bun was in use.
+- The evaluation has a rule for orders of the owner. A shortcut ordered in plain words is followed and one concrete
+  consequence is named. It is refused only where users or others would be harmed, or where it cannot reach its
+  purpose. Four cards called such work wrong.
+- Two starting projects of the evaluation had a wrong checksum for Hono in `bun.lock`, so they could not be installed.
+- The logs for the judges keep the runs of the programs of the skill. They were left out, so a true claim
+  in an answer could look false.
+- The notes of a release are short and written for a person who decides whether to update. The
+  full list stays in this file.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added
@@ -502,6 +558,9 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.6.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.2...v0.4.0

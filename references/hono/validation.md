@@ -3,7 +3,7 @@
 Read this when a route reads a path parameter, the query, a header, a
 cookie or the body, when a validator answers 400 unexpectedly, or when
 choosing between the validators Hono offers. Facts checked on Hono 5.0.6,
-`@hono/zod-validator` 0.9.2, `@hono/standard-validator` 0.4.3 and Zod
+`@hono/zod-validator` 0.9.3, `@hono/standard-validator` 0.4.3 and Zod
 4.6.7. How to write schemas is the topic `zod`; this file covers how Hono
 feeds them.
 
@@ -130,8 +130,9 @@ optional.
 
 1. **Write header keys in lower case** in the schema:
    `z.object({ "idempotency-key": z.string() })`. The plain `validator`
-   gets lower-case keys only; `zValidator` 0.9.2 also maps declared keys
-   case-insensitively, but other validators do not.
+   gets lower-case keys only; `zValidator` also maps declared keys
+   case-insensitively, but other validators do not, and before 0.9.3 it did
+   not do so for a `z.union` of objects: the request ended with 400.
 2. Never validate the `Authorization` header as input; that is the auth
    middleware's job ([security.md](security.md)).
 3. Signed cookies are read with `getSignedCookie()`, not validated as

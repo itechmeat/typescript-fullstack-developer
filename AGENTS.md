@@ -101,10 +101,17 @@ not mentioned is never opened.
 3. **One in, one out.** A new trap needs room: shorten a neighbour, or move the
    weakest one into its topic. No knowledge is deleted for room.
 4. **A new topic is a folder and one link.** It gets a trap only by rule 2. The
-   digest links the overview of each topic and no other reference.
+   digest links the overview of each topic and no other reference. The link stands with the
+   topics for any stack or with those that need a tool, so that an agent sees before it opens
+   one that the topic is about a tool its project does not have.
 5. **The book says that it is optional.** The digest tells an agent to open one
    file at a time, to its end, and only for a decision or an API that the traps do
    not settle. Do not turn this into an order to read.
+   The digest also serves two worlds. In a settled project its choices win, one by one, and the skill brings no
+   tool of its own. In an empty folder the one sentence with the default stack fills what is open. A
+   default is a choice for an open need and never an order to add something: a digest that called each
+   new check a step of CI put a pipeline into 15 of 16 new projects that nobody had asked for. Such a
+   change is measured with the set `start`.
 6. **An overview begins with where to read more and the rules.** The order of a
    whole feature and the vocabulary of the topic are in its `workflow.md`, because an
    agent that opens an overview has a small question. A link says when to open a file,
@@ -191,7 +198,12 @@ rule, wherever a statement can be checked by a program.
 5. `metadata.version` in `SKILL.md` is raised: patch for corrections,
    minor for a new topic, reference, template or script. That field is the
    only place of the version.
-6. The audits and scans of the other topics were run over the changed
+6. A change that adds or alters a rule was measured against the last release as
+   `maintenance/evaluation.md` says under "Before and after a change": better, worse or
+   neither. Scouting comes first and often ends it: what agents do without being told
+   needs no rule. Worse is not published. The result stands there under Results, in the
+   entry of `CHANGELOG.md` and in the notes of the release.
+7. The audits and scans of the other topics were run over the changed
    templates, and one project that merges the changed templates with
    those of the neighbouring topics still passes its checks.
 
@@ -207,6 +219,9 @@ silently: nobody sees it in the diff of the file that changed.
 2. `README.md` describes the skill as it is now: the number of topics, what
    each row of the table covers, the default tools, the install, what was not
    checked. A topic that learned a new subject gets it into its row.
+   Its table of results holds the latest measurement with and without the skill on all
+   reserve tasks, better or worse, and names the version it was made with. The comparison of
+   two versions has other tasks and never goes into that table.
 3. `CHANGELOG.md` has one entry for the version in `SKILL.md`, dated with the
    day of the release. It names every new topic, script, template and rule a
    user will meet, every changed default and every repaired fault, in the
@@ -245,8 +260,10 @@ silently: nobody sees it in the diff of the file that changed.
    to a newer line that contradicts it.
 4. `maintenance/evaluation.md` says how the effect of the skill is measured. A
    change of the method changes that file first, before any run by the new
-   method. A new proof replaces the numbers under its Results. No other
-   history is kept there, and no result of development tasks is put there.
+   method. New numbers replace those under its Results. The measurement before
+   stays below them only while it has models that were not measured again. No other
+   history is kept there, and no result of development tasks is put there. The last
+   comparison with the version before stands there too and replaces the one before it.
 
 ## What does not belong here
 

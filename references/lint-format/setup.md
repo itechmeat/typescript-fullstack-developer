@@ -17,7 +17,7 @@ changed, or when a monorepo or a package of one is set up.
 ## Install with exact versions
 
 ```bash
-bun add -d --exact oxlint@1.99.0 oxfmt@0.84.0 oxlint-tsgolint@7.1.2000 lefthook@2.3.3
+bun add -d --exact oxlint@1.100.0 oxfmt@0.85.0 oxlint-tsgolint@7.1.2000 lefthook@2.3.3
 ```
 
 1. **Exact versions, no ranges.** Oxlint adds rules in minor releases and
@@ -29,7 +29,7 @@ bun add -d --exact oxlint@1.99.0 oxfmt@0.84.0 oxlint-tsgolint@7.1.2000 lefthook@
    formats through its bundled Prettier and cannot load a TypeScript
    configuration file.
 3. **One type-aware backend.** Install `oxlint-tsgolint` or `tsrs`, never
-   both: when both are present Oxlint 1.99.0 uses `tsrs`, and the version
+   both: when both are present Oxlint 1.100.0 uses `tsrs`, and the version
    that runs is not the one the reader expects. The choice is in
    [type-aware.md](type-aware.md). It needs the types that `tsconfig.json`
    lists: with `"types": ["bun"]` install those of Bun too
@@ -51,7 +51,7 @@ Use the JSON files. Reasons:
    (`./node_modules/oxlint/configuration_schema.json`,
    `./node_modules/oxfmt/configuration_schema.json`).
 2. Both tools accept `//` comments and trailing commas in them (checked
-   in 1.99.0 and 0.84.0). A comment is where the reason of a rule that is
+   in 1.100.0 and 0.85.0). A comment is where the reason of a rule that is
    turned off lives. Oxfmt keeps the comments and drops the trailing
    commas when it formats the file.
 3. Every runtime reads them. A TypeScript configuration file needs the
@@ -167,7 +167,7 @@ repository, with `overrides` for the packages that differ:
 
 One file keeps one answer to "which rules apply here". Add a nested
 configuration file only for a package that is also linted on its own.
-Then these facts hold (checked in 1.99.0):
+Then these facts hold (checked in 1.100.0):
 
 1. **The nearest file wins, nothing is merged.** A file in a package with
    its own `.oxlintrc.json` is linted with that file only. A rule of the

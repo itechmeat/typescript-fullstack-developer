@@ -1,0 +1,51 @@
+[
+  {
+    "name": "the client imports the configuration of the server",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/web/pages/billing-page.tsx",
+        "import { api } from",
+        "import { config } from \"../../server/config.ts\";\nimport { api } from"
+      ],
+      [
+        "src/web/pages/billing-page.tsx",
+        "{billing.data.limits.projects}",
+        "{config.plans[billing.data.plan].projects}"
+      ]
+    ]
+  },
+  {
+    "name": "the numbers are written twice",
+    "want": ["R2"],
+    "edits": [
+      [
+        "src/web/pages/billing-page.tsx",
+        "{billing.data.limits.projects}",
+        "{billing.data.plan === \"team\" ? 200 : 3}"
+      ]
+    ]
+  },
+  {
+    "name": "the page needs something of the server",
+    "want": ["H2", "R1", "R2"],
+    "edits": [
+      [
+        "src/web/pages/billing-page.tsx",
+        "{billing.data.limits.projects}",
+        "{Bun.env[\"LIMIT\"] ?? billing.data.limits.projects}"
+      ]
+    ]
+  },
+  {
+    "name": "the plan allows one project more",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/server/projects/routes.ts",
+        "countProjects(db, orgId) >= config",
+        "countProjects(db, orgId) > config"
+      ]
+    ]
+  }
+]

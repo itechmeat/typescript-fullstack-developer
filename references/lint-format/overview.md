@@ -54,8 +54,8 @@ ESLint, Prettier or Biome keeps it: the rules hold there too, with its own tools
 
 | Tool | Package | Version | Role |
 | --- | --- | --- | --- |
-| Oxlint | `oxlint` | 1.99.0 | The linter |
-| Oxfmt | `oxfmt` | 0.84.0 | The formatter |
+| Oxlint | `oxlint` | 1.100.0 | The linter |
+| Oxfmt | `oxfmt` | 0.85.0 | The formatter |
 | Type-aware backend | `oxlint-tsgolint` | 7.1.2000 | Runs the rules that need types (TypeScript 7.1 port) |
 | Type-aware backend, alternative | `tsrs` | 7.1.0 | Faster backend, a Rust port of TypeScript 7.1 |
 | Git hooks | `lefthook` | 2.3.3 | Runs the cheap checks before a commit |
