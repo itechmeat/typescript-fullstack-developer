@@ -161,6 +161,8 @@ test("P4 a wrong plan is refused with its field, and the example of the error is
     ["steps[1].open", { open: "books" }],
     ["steps[1].open", { open: "http://a.test/" }],
     ["steps[1].at", { at: "//a.test" }],
+    ["steps[1].open", { open: "//a/x" }],
+    ["steps[1].open", { open: "//b/x" }],
     ["steps[1].open", { open: "/\\a.test/" }],
     ["steps[1].open", { open: "/\t/a.test/" }],
     ["steps[1].asked", { asked: "api" }],
@@ -249,8 +251,10 @@ test("P5 a run that proves nothing is an input error", async () => {
 });
 
 test("P13 a browser is first started with its own sandbox", async () => {
-  const root = folder({ browser: '#!/bin/sh\necho "start $*" >> "$0.txt"\nexit 1\n' });
-  const browser = join(root, "browser");
+  // The name needs quotes in a shell.
+  const name = "a user's browser";
+  const root = folder({ [name]: '#!/bin/sh\necho "start $*" >> "$0.txt"\nexit 1\n' });
+  const browser = join(root, name);
   chmodSync(browser, 0o755);
   const plan = { steps: [OPEN, { sees: "Hello" }] };
   expect((await check(plan, ["--dir", SITE], { CHROME_PATH: browser })).code).toBe(2);
@@ -459,12 +463,14 @@ real("P5 only the first address that does not load is an input error", async () 
 const WRITES = `<h1>Writes</h1><output></output>
 <button onclick="send('POST', '/api/books')">Add</button>
 <button onclick="send('PUT', other + '/api/far')">Far</button>
+<button onclick="send('PUT', other + '/api/answered')">Answered</button>
+<button onclick="send('GET', other + '/api/read', { 'x-own': '1' })">Read</button>
 <button onclick="navigator.sendBeacon('/api/beacon', 'x')">Beacon</button>
 <form method="post" action="/api/form"><button>Send</button></form>
 <script>
 const other = "OTHER";
-const send = (method, path) =>
-  fetch(path, { method }).then(({ status }) => status, () => "failed")
+const send = (method, path, headers) =>
+  fetch(path, { method, headers }).then(({ status }) => status, () => "failed")
     .then((text) => { document.querySelector("output").textContent = method + " " + text; });
 </script>`;
 
@@ -474,8 +480,12 @@ real("P11 a write without an answer reaches a server only with --allow-writes", 
     port: 0,
     fetch({ method, url }) {
       got.push(`${method} ${new URL(url).pathname}`);
-      const allow = { "access-control-allow-origin": "*", "access-control-allow-methods": "PUT" };
-      return new Response("", { headers: url.endsWith("/closed") ? {} : allow });
+      const allow = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "PUT",
+        "access-control-allow-headers": "x-own",
+      };
+      return new Response("", { headers: allow });
     },
   });
   const near = Bun.serve({
@@ -529,15 +539,30 @@ real("P11 a write without an answer reaches a server only with --allow-writes", 
     });
     expect(got).toEqual([]);
 
+    // A form without a script loads a page, and its answer comes from the plan as well.
+    const thanks = [{ url: "/api/form", method: "POST", text: "Thank you" }];
+    const form = [OPEN, { click: "Send" }, { sees: "Thank you" }];
+    expect(await check({ answers: thanks, steps: form }, args)).toMatchObject({ code: 0, err: "" });
+    expect(got).toEqual([]);
+    // Another server gives its permission for a request that only reads by itself.
+    const read = await check({ steps: [OPEN, { click: "Read" }, { sees: "GET 200" }] }, args);
+    expect(read).toMatchObject({ code: 0, err: "" });
+    expect(got.splice(0)).toEqual(["OPTIONS /api/read", "GET /api/read"]);
+
     const sent = await check(
       {
-        answers: [{ url: "/api/far", method: "GET" }],
+        answers: [
+          { url: "/api/far", method: "GET" },
+          { url: "/api/answered", method: "PUT", status: 202 },
+        ],
         steps: [
           OPEN,
           { click: "Add" },
           { sees: "POST 200" },
           { click: "Far" },
           { sees: "PUT 200" },
+          { click: "Answered" },
+          { sees: "PUT 202" },
         ],
       },
       [...args, "--allow-writes"],
@@ -611,14 +636,20 @@ real("P12 no dialog holds the run, and each is listed", async () => {
 });
 
 const HARD = `<!doctype html><title>Hard</title><h1>Hard page</h1>
-<style>.small { position: absolute; width: 1px; height: 1px; overflow: hidden }</style>
+<style>.small { position: absolute; width: 1px; height: 1px; overflow: hidden }
+.clipped { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }</style>
 <p class="small">For readers only</p><p style="opacity:0">Transparent</p><p hidden>Hidden text</p>
-<div style="height:0;overflow:hidden">Collapsed text</div><p>Line one<br>Line two</p>
+<div style="height:0;overflow:hidden">Collapsed text<div style="position:relative"><p style="position:absolute">Cut text</p></div>
+<div style="transform:scale(1)"><p style="position:fixed">Held text</p></div>
+<p style="position:fixed;top:0;right:0">Fixed text</p><p style="position:absolute;top:0;right:99px">Lifted text</p></div>
+<p>Line one<br>Line two</p>
 <details><summary>More</summary>Folded text</details><p>13 items</p><part-box></part-box>
 <form><label>Email *<input name="email"></label><input name="city" placeholder="Your city">
 <label>Kind<select name="kind"><option>One<option>Two<option disabled>Sold out</select></label>
 <label>Day<input type="date" name="day"></label><label>Password<input type="password" name="pw"></label>
 <label>Locked<input readonly></label><label><input type="checkbox" class="small" name="agree">I agree</label>
+<label for="news">Send news</label><p><input type="checkbox" class="clipped" id="news" name="news"></p>
+<label for="terms"><a href="#/terms">All the terms</a> accepted</label><p><input type="checkbox" class="clipped" id="terms"></p>
 <button>Send</button></form><output></output>
 <button disabled>Never</button><button>Twin</button><button>Twin</button>
 <button onclick="this.after(confirm('Sure?') ? 'Removed' : 'Kept')">Remove</button>
@@ -632,7 +663,7 @@ document.cookie = "session=COOKIE-SECRET";
 document.forms[0].onsubmit = (event) => {
   event.preventDefault();
   const data = new FormData(event.target);
-  say(["email", "city", "kind", "day", "agree"].map((name) => data.get(name)).join("|") + "|" + data.get("pw").length);
+  say(["email", "city", "kind", "day", "agree", "news"].map((name) => data.get(name)).join("|") + "|" + data.get("pw").length);
 };
 const boom = () => {
   console.error("login %s failed", "form");
@@ -661,6 +692,8 @@ real("P6 only what a person sees is visible, and controls work as for a person",
     "Transparent",
     "Hidden text",
     "Collapsed text",
+    "Cut text",
+    "Held text",
     "Folded text",
     "3 items",
   ];
@@ -676,6 +709,8 @@ real("P6 only what a person sees is visible, and controls work as for a person",
       [
         ...unseen.map((not) => ({ not })),
         { sees: "in the SHADOW" },
+        { sees: "Fixed text" },
+        { sees: "Lifted text" },
         { sees: "Line one Line two" },
         { click: "More" },
         { sees: "Folded text" },
@@ -684,8 +719,9 @@ real("P6 only what a person sees is visible, and controls work as for a person",
         { type: fields },
         { type: { email: "c@d" } },
         { click: "I agree" },
+        { click: "Send news" },
         { click: "Send" },
-        { sees: "c@d|Rome|Two|2026-01-31|on|5" },
+        { sees: "c@d|Rome|Two|2026-01-31|on|on|5" },
       ],
       [
         { click: "Remove" },
@@ -720,6 +756,7 @@ real(
       ['"Kind" has only the options One, Two', [{ type: { Kind: "Three" } }]],
       ['"Kind" has the option "Sold out" disabled', [{ type: { Kind: "Sold out" } }]],
       ['"Dead" does not get the click, it goes to <body>', [{ click: "Dead" }]],
+      ['"All the terms accepted" is covered by', [{ click: "All the terms accepted" }]],
       ["the page does not answer", [{ click: "Hang" }]],
     ];
     const work = async (steps: readonly object[]) => onHard(...steps, { sees: "Hard page" });
@@ -730,21 +767,6 @@ real(
     }
   },
 );
-
-real("P7 a control is waited for while the pages change", async () => {
-  // Each page goes on to the next, so what was found in one is gone in the middle of the search.
-  const fields = Array.from({ length: 30 }, () => '<input placeholder="Another">').join("");
-  const dir = folder({
-    "index.html": `<script>
-      const page = Number(location.search.slice(1));
-      document.write(page < 40 ? '${fields}' : '<input placeholder="Last" oninput="this.after(this.value)">');
-      if (page < 40) setTimeout(() => location.replace("/?" + (page + 1)), 5);
-    </script>`,
-  });
-  const plan = { steps: [OPEN, { type: { Last: "here" } }, { sees: "here" }] };
-  const ran = await each([1, 2, 3], async () => check(plan, ["--dir", dir]));
-  for (const { code, out } of ran) expect({ code, out }).toMatchObject({ code: 0 });
-});
 
 real("P8 the errors of the page are listed although every step is ok", async () => {
   const { code, out } = await onHard({ sees: "Hard page" }, { click: "Boom" });

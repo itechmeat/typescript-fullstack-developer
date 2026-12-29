@@ -20,7 +20,9 @@
  * The code of a work was written by an agent, so it runs on a copy in the sandbox of
  * maintenance/sandbox.ts, on Linux and on macOS. Only the install has the network. Each of the two
  * steps gets a sandbox of its own, so an install script of the work cannot change what checks it. The
- * check starts in the home and not in the work, whose bunfig.toml could load a program into it.
+ * check starts in the home and not in the work, whose bunfig.toml could load a program into it, and gets
+ * the real paths of its programs, because a work can exchange the links in the home. A work made to
+ * deceive can still exchange there the links to Bun, Node.js and the browser that the check starts later.
  *
  * Exit codes:
  *   0  the verdict is printed, or every known work was judged as it should be
@@ -35,6 +37,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -57,6 +60,7 @@ Exit codes: 0 done, 1 a check failed to end or a known work was judged wrong, 2 
 
 const CHECKS = join(import.meta.dir, "checks");
 const KNOWN = join(CHECKS, "known");
+const PROJECTS = join(import.meta.dir, "projects");
 const MINUTES = 6;
 const HIDDEN = new Set([".git", ".claude", ".agents"]);
 
@@ -109,7 +113,7 @@ export function verdictOf(card: Card, findings: Readonly<Record<string, unknown>
   };
 }
 
-/** One command in a sandbox of its own. The programs and projects of the checks are links in the home. */
+/** One command in a sandbox of its own. The links show the programs and projects of the checks inside. */
 const inside = (
   work: string,
   places: Places,
@@ -120,7 +124,7 @@ const inside = (
     {
       work,
       cache: network ? places.cache : undefined,
-      links: { checks: CHECKS, tools: places.tools, projects: join(import.meta.dir, "projects") },
+      links: { checks: CHECKS, tools: places.tools, projects: PROJECTS },
     },
     (box) => box.run(command(box), { network, seconds: MINUTES * 60 }),
   );
@@ -151,16 +155,16 @@ export async function checkWork(
       installer[0] === "npm" ? ["npm", "install", "--no-audit", "--no-fund"] : installer;
     const install = await inside(copy, places, true, () => lenient);
     if (install.code !== 0) console.error(`the install failed\n${install.err.slice(-1500)}`);
-    const ran = await inside(copy, places, false, ({ home, app }) => [
+    const ran = await inside(copy, places, false, ({ app }) => [
       "sh",
       "-c",
       'cd "$HOME" && exec bun "$@"',
       "sh",
-      join(home, "checks/run.ts"),
+      join(realpathSync(CHECKS), "run.ts"),
       task,
       app,
-      join(home, "projects", scenario.base ?? "none"),
-      join(home, "tools"),
+      join(realpathSync(PROJECTS), scenario.base ?? "none"),
+      realpathSync(places.tools),
     ]);
     const last = ran.out.trimEnd().split("\n").at(-1) ?? "";
     if (ran.code !== 0 || !last.startsWith("{"))

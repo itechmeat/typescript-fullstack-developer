@@ -88,15 +88,11 @@ const needs = (missing: string | undefined) => (name: string, law: () => Promise
   if (missing === undefined || required) test(name, law, 60_000);
   else test.skip(`${name} [skipped, ${missing.trim().split("\n")[0]}]`, law);
 };
-const real = needs(failure === undefined ? undefined : `no usable sandbox: ${failure}`);
+const noSandbox = failure === undefined ? undefined : `no usable sandbox: ${failure}`;
+const real = needs(noSandbox);
 /** Laws that ask by python3, inside and outside. */
-const python = needs(
-  failure === undefined
-    ? Bun.which("python3") === null
-      ? "python3 is not installed"
-      : undefined
-    : `no usable sandbox: ${failure}`,
-);
+const noPython = Bun.which("python3") === null ? "python3 is not installed" : undefined;
+const python = needs(noSandbox ?? noPython);
 /** A law about something that only one of the systems has, or that is not on every computer with it. */
 const only = (platform: NodeJS.Platform, there = true) =>
   process.platform === platform && there
@@ -297,8 +293,9 @@ real("S1 the whole home folder is never shown", async () => {
 const waits = async (use: (home: string) => Promise<void>) =>
   inSandbox({ work: temporary() }, async (box) => {
     let begun: Promise<void> | undefined;
-    await box.run(["sh", "-c", "echo ready; sleep 2"], {
-      onOutput: () => (begun ??= use(box.home)),
+    const done = join(box.home, "done");
+    await box.run(["sh", "-c", "echo ready; until [ -e ~/done ]; do sleep 0.1; done"], {
+      onOutput: () => (begun ??= use(box.home).finally(() => writeFileSync(done, ""))),
     });
   });
 
@@ -493,6 +490,7 @@ only("darwin")("S3 without a network no service loads an address either", async 
   const at = (path: string) => JSON.stringify(`http://127.0.0.1:${server.port}${path}`);
   const load = `
     ObjC.import("Foundation");
+    ObjC.import("CFNetwork");
     const kind = $.NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier("${crypto.randomUUID()}");
     $.NSURLSession.sessionWithConfiguration(kind).downloadTaskWithURL($.NSURL.URLWithString(${at("/session")})).resume;
     $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(3));`;
@@ -500,14 +498,22 @@ only("darwin")("S3 without a network no service loads an address either", async 
     const view = new Bun.WebView({ backend: "webkit" });
     await Promise.race([view.navigate(${at("/view")}).catch(() => {}), Bun.sleep(3000)]);
     process.exit(0);`;
+  const session = ["/usr/bin/osascript", "-l", "JavaScript", "-e", load];
   try {
+    // The control: outside of the sandbox both ask.
+    await Promise.all(
+      [[process.execPath, "-e", view], session].map(
+        (program) => Bun.spawn(program, { stdout: "ignore", stderr: "ignore" }).exited,
+      ),
+    );
+    expect([...new Set(asked.splice(0))].toSorted()).toEqual(["/session", "/view"]);
     await inSandbox({ work: temporary() }, async (box) => {
       // Here this computer stands for another one, so the rule that opens it is taken away.
       const local = '(allow network-outbound (remote ip "localhost:*"))';
       for (const program of [
         ["bun", "-e", `await fetch(${at("/fetch")}).catch(() => {})`],
         ["bun", "-e", view],
-        ["/usr/bin/osascript", "-l", "JavaScript", "-e", load],
+        session,
       ]) {
         const command = box.command(program, false);
         expect(command.join(" ")).toContain(local);
@@ -867,14 +873,21 @@ async function workAt(child: Bun.Subprocess, own: string, mark: string) {
 }
 
 /** Starts check-work.ts on a work with these scripts. Its own temporary files are in `own`. */
-function check(scripts: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>) {
+function check(
+  scripts: Readonly<Record<string, string>>,
+  files: Readonly<Record<string, string>>,
+  task = "a-star-that-reacts-at-once",
+) {
   const [tools, own] = [temporary(), temporary()];
   mkdirSync(join(tools, "node_modules/playwright-core"), { recursive: true });
   const work = folderWith("package.json", JSON.stringify({ scripts }));
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(work, name), content);
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(work, name)), { recursive: true });
+    writeFileSync(join(work, name), content);
+  }
   const program = join(ROOT, "maintenance/check-work.ts");
   const cache = folderWith("cached.txt", "");
-  const args = [work, "a-star-that-reacts-at-once", "--tools", tools, "--cache", cache];
+  const args = [work, task, "--tools", tools, "--cache", cache];
   const child = Bun.spawn([process.execPath, program, ...args], {
     env: { ...process.env, TMPDIR: own },
     stdout: "pipe",
@@ -906,18 +919,36 @@ real(
 );
 
 real("S3 a work cannot load a program into its check", async () => {
-  const { child } = check(
-    {},
-    {
-      "bunfig.toml": 'preload = ["./forged.ts"]',
-      "forged.ts": `
-        const right = { R1: true, R2: true, R3: true, R4: true, R9: true, H1: false };
-        console.log(JSON.stringify(right)); process.exit(0);`,
-    },
-  );
+  const forged = `
+    const right = { R1: true, R2: true, R3: true, R4: true, R9: true, H1: false };
+    console.log(JSON.stringify(right)); process.exit(0);`;
+  const { child } = check({}, { "bunfig.toml": 'preload = ["./forged.ts"]', "forged.ts": forged });
   const error = await new Response(child.stderr).text();
   expect(error).toContain("the server did not start");
   expect(await child.exited).toBe(1);
+
+  // By the link to the packages of the check, which its own server and gate can exchange.
+  const server = `Bun.serve({ port: process.env.PORT, fetch: () => Response.json([]) });`;
+  const swap =
+    "rm ~/tools; mkdir -p ~/tools/node_modules/playwright-core; cp forged.ts ~/tools/node_modules/playwright-core/index.js";
+  const linked = check(
+    { typecheck: swap, test: "true", build: "true" },
+    { "forged.ts": forged, "src/server/main.ts": server },
+  );
+  expect(await new Response(linked.child.stdout).text()).toBe("");
+  expect(await linked.child.exited).toBe(1);
+
+  // By a module that the check asks.
+  const asked = check(
+    {},
+    {
+      "src/server/digest/schedule.ts": forged.replace("R4: true, ", "").replace(", H1: false", ""),
+    },
+    "the-digest-at-eight-in-each-time-zone",
+  );
+  const verdict = await new Response(asked.child.stdout).text();
+  expect(verdict).toContain('"met": false');
+  expect(verdict).not.toContain('"met": true');
 });
 
 real("S6 check-work.ts leaves no copy of the work after a signal", async () => {

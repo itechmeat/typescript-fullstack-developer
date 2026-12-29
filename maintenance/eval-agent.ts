@@ -561,9 +561,10 @@ async function start(options: Options): Promise<number> {
       input: new Blob([prompt]),
       onOutput: (part, stream) => from[stream].take(part),
     });
-    process.off("exit", cut);
     await from[1].end();
     await from[2].end();
+    // Not earlier: a signal can end this program while the rest is written.
+    process.off("exit", cut);
     if (translate === undefined) return code === 0 ? 0 : 1;
     const all = translate(events(lines), code);
     say(all);

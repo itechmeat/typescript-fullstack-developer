@@ -556,6 +556,22 @@ real("A8 what Codex did is there when the run is ended from outside", async () =
   });
 });
 
+real("A8 a signal while the rest of the errors is written loses no event", async () => {
+  const { CODEX_HOME } = codexHome(600);
+  // The end of the errors has no line break, so it is written after the end of Codex. It is more than a
+  // pipe holds, and nobody reads it.
+  const program = `
+    const item = { id: "i", type: "command_execution", command: "true", aggregated_output: "", exit_code: 0 };
+    require("node:fs").writeSync(1, JSON.stringify({ type: "item.completed", item }) + "\\n");
+    require("node:fs").writeSync(2, "x".repeat(2_000_000));`;
+  const child = start("codex", program, ["gpt-6.1-terra", workWith("a.txt")], { CODEX_HOME });
+  const all = new Response(child.stdout).text();
+  await child.stderr.getReader().read();
+  child.kill("SIGTERM");
+  expect(await child.exited).toBe(143);
+  expect(await all).toContain('"type":"tool_use"');
+});
+
 const terra = models().find(({ agent }) => agent === "codex");
 if (terra === undefined) throw new Error("no model has the agent codex");
 const message = (id: string, said: string, phase?: string) => ({

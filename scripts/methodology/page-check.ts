@@ -15,7 +15,7 @@
  *                 page sees it fail, and the step during which it came names it.
  *
  * The plan is JSON, from a file or from stdin (-):
- *   answers  what the scripts of the page get in place of the server:
+ *   answers  what the scripts of the page, and a form that is sent with POST, get in place of the server:
  *            { "url": "/api/books?author=woolf", "method", "status": 200, "json" or "text", "delay": ms,
  *            "fail": true, "times": n }. Only "url" is required. The first that fits wins. Without
  *            "method" it fits every method. After "times" uses the next one that fits has its turn.
@@ -47,10 +47,12 @@
  * The browser: CHROME_PATH, else Chrome, Chromium or Edge at the usual places, else one in the cache
  * of Playwright. The first that starts is taken; without its own sandbox only when it does not start
  * with it. Its profile is a new folder in TMPDIR, removed at the end and after a signal; after SIGKILL the
- * browser ends too, but the folder stays.
+ * browser ends too, but the folder stays. On Linux Chromium leaves some entries in a TMPDIR where no
+ * program may be started or whose path is longer than about 40 characters.
  *
- * Not covered: frames, a second tab or window, uploads, WebSockets, requests of workers. What these
- * send does reach the server.
+ * Not covered: uploads, frames, a second tab or window, WebSockets and workers. What a frame of another
+ * site, a second tab or window, a WebSocket, a shared worker or a service worker writes does reach the
+ * server, also without --allow-writes. A write of another worker is held back, but no step names it.
  *
  * Exit codes:
  *   0  every step is ok
@@ -61,7 +63,7 @@
  * Needs: Bun with Bun.WebView (checked with 1.5.0), macOS or Linux.
  */
 
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
@@ -80,6 +82,8 @@ A plan: { "answers": [{ "url": "/api/books", "json": [] }],
                     { "sees": "No books" }, { "asked": "/api/books?author=woolf" }] }
 Answers: url, method, status, json or text, delay, fail, times.
 Steps:   open, type, click, press, reload, wait; the checks sees, not, at, asked, notAsked.
+Not held back without --allow-writes: what a second tab or window, a frame of another site, a
+WebSocket, a shared worker or a service worker sends.
 
 Exit codes: 0 every step ok, 1 a step failed, 2 input error.`;
 
@@ -113,7 +117,10 @@ const isString = (value: unknown): value is string => typeof value === "string";
 const isText = (value: unknown): value is string => isString(value) && value.trim() !== "";
 /** The browser reads "//host" as another server, and "/\\host" and one with a tab in it as well. */
 const isPath = (value: unknown): boolean =>
-  isText(value) && value.startsWith("/") && URL.parse(value, "http://a")?.origin === "http://a";
+  isText(value) &&
+  value.startsWith("/") &&
+  // Two servers, because one of them could be the host in the value.
+  ["http://a", "http://b"].every((base) => URL.parse(value, base)?.origin === base);
 const isAddress = (value: unknown): boolean =>
   isPath(value) || (isText(value) && /^https?:\/\//.test(value) && URL.canParse(value));
 const isWhole = (from: number, to: number) => (value: unknown) =>
@@ -262,39 +269,49 @@ export function shows(text: string, wanted: string): boolean {
 function readPage(): { address: string; text: string } {
   const seen = { opacityProperty: true, visibilityProperty: true };
   let text = "";
-  const read = (node: Node): void => {
+  // Whether a folded box around the node cuts it off. What is positioned can stand outside of that box.
+  const read = (node: Node, cut: { flow: boolean; absolute: boolean; fixed: boolean }): void => {
     if (node instanceof Text) {
+      if (cut.flow) return;
       const parent = node.parentElement;
       const isBox = parent !== null && getComputedStyle(parent).display !== "contents";
       if (!isBox || parent.checkVisibility(seen)) text += node.data.replaceAll(/\s+/g, " ");
     }
     if (!(node instanceof Element) || node.matches("script, style, noscript, template")) return;
-    const { display, overflow } = getComputedStyle(node);
+    const { display, overflow, position, transform, filter } = getComputedStyle(node);
     const { width, height } = node.getBoundingClientRect();
     const isInline = /^(?:inline|contents)$/.test(display);
     // Folded to nothing, or one pixel large for screen readers only. The window clips for the body.
     const isClipped = overflow !== "visible" && !isInline && node !== document.body;
-    if (display === "none" || (isClipped && (width <= 1 || height <= 1))) return;
+    if (display === "none") return;
+    const around = position === "absolute" || position === "fixed" ? cut[position] : cut.flow;
+    const flow = around || (isClipped && (width <= 1 || height <= 1));
+    const holdsFixed = transform !== "none" || filter !== "none";
+    const inner = {
+      flow,
+      absolute: holdsFixed || position !== "static" ? flow : cut.absolute,
+      fixed: holdsFixed ? flow : cut.fixed,
+    };
     const inline = display.startsWith("inline") ? " " : "\n";
     const edge = isInline ? "" : inline;
     if (node.matches("br")) text += "\n";
     text += edge;
     if (node.matches("input, textarea, select")) {
-      if (!node.checkVisibility(seen)) return;
+      if (flow || !node.checkVisibility(seen)) return;
       const secret = "[type=password], [type=checkbox], [type=radio], [type=range], [type=file]";
       if (node instanceof HTMLSelectElement) text += node.selectedOptions[0]?.label ?? "";
       else if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
         text += node.matches(secret) ? "" : node.value || node.placeholder;
     } else {
       const slotted = node instanceof HTMLSlotElement ? node.assignedNodes() : [];
-      const inner = slotted.length > 0 ? slotted : (node.shadowRoot ?? node).childNodes;
+      const children = slotted.length > 0 ? slotted : (node.shadowRoot ?? node).childNodes;
       const isFolded = node.matches("details:not([open])");
-      for (const child of inner)
-        if (!isFolded || (child instanceof Element && child.matches("summary"))) read(child);
+      for (const child of children)
+        if (!isFolded || (child instanceof Element && child.matches("summary"))) read(child, inner);
     }
     text += edge;
   };
-  read(document.body);
+  read(document.body, { flow: false, absolute: false, fixed: false });
   return { address: location.href, text: text.replaceAll(/ *\n\s*/g, "\n").trim() };
 }
 
@@ -304,17 +321,33 @@ type Reached = { readonly x: number; readonly y: number } | { readonly why: stri
 function reach(this: Element): Reached {
   if (this.matches(":disabled")) return { why: "is disabled" };
   if ("readOnly" in this && this.readOnly === true) return { why: "is read-only" };
-  this.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-  const box = [...this.getClientRects()].find(({ width, height }) => width > 0 && height > 0);
-  if (box === undefined) return { why: "has no place on the page" };
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   const root = this.getRootNode();
-  const hit = (root instanceof ShadowRoot ? root : document).elementFromPoint(x, y);
-  if (hit === null) return { why: "lies outside the window" };
-  if (this.contains(hit) || hit.closest("label")?.control === this) return { x, y };
-  // What stands around it gets the click when it is clipped or has `pointer-events: none`.
-  const how = hit.contains(this) ? "does not get the click, it goes to" : "is covered by";
-  return { why: `${how} ${hit.outerHTML.slice(0, 100).split(">", 1).join("")}>` };
+  const labels = "labels" in this && this.labels instanceof NodeList ? [...this.labels] : [];
+  let why = "";
+  // A control that is hidden for the eye is used by its label.
+  for (const target of [this, ...labels]) {
+    if (!(target instanceof Element)) continue;
+    target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    const box = [...target.getClientRects()].find(({ width, height }) => width > 0 && height > 0);
+    if (box === undefined) {
+      why ||= "has no place on the page";
+      continue;
+    }
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const hit = (root instanceof ShadowRoot ? root : document).elementFromPoint(x, y);
+    if (hit === null) {
+      why ||= "lies outside the window";
+      continue;
+    }
+    // A link inside the label keeps the click for itself.
+    const label = hit.closest("a, button, label");
+    if (this.contains(hit) || (label instanceof HTMLLabelElement && label.control === this))
+      return { x, y };
+    // What stands around it gets the click when it is clipped or has `pointer-events: none`.
+    const how = hit.contains(this) ? "does not get the click, it goes to" : "is covered by";
+    why ||= `${how} ${hit.outerHTML.slice(0, 100).split(">", 1).join("")}>`;
+  }
+  return { why };
 }
 
 /** Runs on a field: chooses an option, sets a date, or marks the old text for the new one. */
@@ -429,16 +462,32 @@ async function launch(path: string, argv: string[], profile: string, onConsole: 
     }
 }
 
+/**
+ * Chromium leaves entries in TMPDIR on Linux when it is ended, and Bun 1.5.0 gives it the environment that
+ * Bun was started with, whatever is changed later. So a small program in the profile sets TMPDIR to
+ * the profile and becomes the browser.
+ */
+function inProfile(path: string, profile: string): string {
+  const starter = join(profile, "start");
+  const quoted = `'${resolve(path).replaceAll("'", String.raw`'\''`)}'`;
+  const lines = ["#!/bin/sh", 'export TMPDIR="${0%/*}"', `exec ${quoted} "$@"`, ""];
+  writeFileSync(starter, lines.join("\n"), { mode: 0o700 });
+  return starter;
+}
+
 /** The first browser that starts. */
 async function start(profile: string, onConsole: OnConsole) {
   if (!("WebView" in Bun)) throw new InputError("this Bun has no Bun.WebView: update Bun");
   const found = browsers();
   const always = ["--use-mock-keychain", "--password-store=basic"];
   for (const path of found)
-    for (const argv of [always, [...always, "--no-sandbox"]]) {
-      const views = await launch(path, argv, profile, onConsole);
-      if (views !== undefined) return views;
-    }
+    // By itself only where the starter does not work: no program may be started in TMPDIR, or its path is
+    // so long that a socket in the profile has no room for its name.
+    for (const program of [inProfile(path, profile), path])
+      for (const argv of [always, [...always, "--no-sandbox"]]) {
+        const views = await launch(program, argv, profile, onConsole);
+        if (views !== undefined) return views;
+      }
   const none = found.length === 0 ? "there is no Chrome, Chromium or Edge" : "no browser starts";
   const tried = found.map((path) => `\n  tried: ${path}`).join("");
   throw new InputError(`${none}. This gets one: ${GET_BROWSER}${tried}`);
@@ -563,12 +612,14 @@ async function openPage(
     const requestId = textAt(data, "requestId");
     const [method, address] = [textAt(data, "request.method"), textAt(data, "request.url")];
     const wanted = textAt(data, "request.headers.Access-Control-Request-Method");
-    const isPage = textAt(data, "resourceType") === "Document";
     // The question of the browser before a request to another origin is judged like that request.
     const purpose = wanted || method;
+    const isRead = /^(?:GET|HEAD)$/.test(purpose);
+    // A page comes from the server. A form that is sent without a script gets its answer from the plan.
+    const isPage = isRead && textAt(data, "resourceType") === "Document";
     const index = isPage ? -1 : pick(answers, used, { method: purpose, address });
     const answer = answers[index];
-    if (answer === undefined && (allowWrites || /^(?:GET|HEAD)$/.test(purpose))) {
+    if (answer === undefined && (allowWrites || isRead)) {
       tell("Fetch.continueRequest", { requestId });
       return;
     }

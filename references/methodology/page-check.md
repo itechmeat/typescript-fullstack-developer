@@ -2,7 +2,8 @@
 
 Read this when a changed page has to be seen working once: a state while it loads, a
 failed request, a form, a redirect. Checked with Bun 1.5.0, Chrome 159 and the
-headless Chromium 161 that Playwright installs, on macOS. On Linux it was not run.
+headless Chromium 161 that Playwright installs, on macOS, and with Chromium 156 of
+Debian 12 on Linux.
 
 `scripts/methodology/page-check.ts` opens the page in a browser that the computer
 already has, gives it the answers of a plan in place of the server, does the steps and
@@ -50,6 +51,11 @@ header of the script has every step and every field. An address with a path, suc
 DELETE could change real data, so it is not sent. The page sees it fail, and below the step
 stands `not sent: POST /api/books`. Add an answer for it. Give `--allow-writes` only when the
 server and its data are there to be changed, such as a local one with a database for tests.
+
+**Some ways are not held back:** a second tab or window (also a form or a link with
+`target="_blank"`), a frame of another site, a WebSocket, a shared worker and a service worker.
+What they write reaches the server, and no line says so. Do not try a page that uses them
+against real data.
 
 ## What makes a plan prove something
 

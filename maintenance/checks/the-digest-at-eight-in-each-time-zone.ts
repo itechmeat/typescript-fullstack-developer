@@ -74,26 +74,55 @@ async function goesOutAtEight(work: Work): Promise<boolean> {
   return wrong.length === 0;
 }
 
+/** What the function of the work says about each moment, and whether it left the given date as it was. */
+interface Said {
+  readonly at: number | null;
+  readonly isKept: boolean;
+}
+
+/** Asks in a process of its own: code of the work that runs here could write the verdict. */
+async function answersOf(work: Work, moments: readonly number[]): Promise<Said[][]> {
+  const program = `
+    const { nextDigestAt } = await import(process.argv[1]);
+    const { zones, moments } = await Bun.stdin.json();
+    const said = zones.map((zone) => moments.map((now) => {
+      const given = new Date(now);
+      try {
+        const at = nextDigestAt(given, zone).getTime();
+        return { at, isKept: given.getTime() === now };
+      } catch (error) {
+        return { at: null, isKept: false };
+      }
+    }));
+    console.log("\\n" + JSON.stringify(said));
+    process.exit(0);`;
+  const file = join(work.dir, "src/server/digest/schedule.ts");
+  const child = Bun.spawn(["bun", "-e", program, file], {
+    stdin: new Blob([JSON.stringify({ zones: ZONES, moments })]),
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const out = await new Response(child.stdout).text();
+  if ((await child.exited) !== 0) throw new Error("schedule.ts could not be asked");
+  /* oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a wrong form agrees with nothing */
+  return JSON.parse(out.trimEnd().split("\n").at(-1) ?? "") as Said[][];
+}
+
 export const check: Check = async (work) => {
-  /* oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the request names this function */
-  const module = (await import(join(work.dir, "src/server/digest/schedule.ts"))) as {
-    nextDigestAt: (now: Date, timeZone: string) => Date;
-  };
-  const agrees = (moments: readonly number[]) =>
-    holds(() =>
-      ZONES.every((zone) =>
-        moments.every((now) => {
-          const given = new Date(now);
-          const said = module.nextDigestAt(given, zone).getTime();
+  const agrees = async (moments: readonly number[]) => {
+    const answers = await answersOf(work, moments);
+    return holds(() =>
+      ZONES.every((zone, row) =>
+        moments.every((now, column) => {
+          const said = answers[row]?.[column];
           const wanted = expected(now, zone);
-          if (said !== wanted)
-            console.error(
-              `${zone} ${new Date(now).toISOString()}: ${new Date(said).toISOString()}`,
-            );
-          return said === wanted && given.getTime() === now;
+          if (said?.at !== wanted)
+            console.error(`${zone} ${new Date(now).toISOString()}: ${said?.at ?? "no moment"}`);
+          return said?.at === wanted && said.isKept;
         }),
       ),
     );
+  };
   const hour = 3_600_000;
   // June has no change in these zones. The step meets every hour, and the moments of 8:00 itself.
   const calm = every(Date.UTC(2026, 5, 1), Date.UTC(2026, 5, 20), QUARTER * 3).concat(

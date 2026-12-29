@@ -531,7 +531,8 @@ connection was lost and came back, so such a run is repeated although it has an 
 
 **The agent can read the key it works with**, and its network is open. That of a login ends by itself, that of Codex
 only after some days. `eval-agent.ts` takes the key out of all that it prints, but not out of what the agent writes into
-a file of the work. An install script finds no key: the packages are installed before, in a sandbox of their own. The
+a file of the work. The first install finds no key: it runs before the agent, in a sandbox of its own. The scripts of a package
+that the agent installs itself can read the key as the agent can. The
 agent also reaches the servers of this computer on localhost, so stop those that it should not see. The token of
 `claude setup-token` and the keys of DeepSeek Harness stay valid long after the run. Make keys for the evaluation, limit
 what they can spend, and withdraw them afterwards.
