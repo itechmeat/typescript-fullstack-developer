@@ -38,17 +38,19 @@ whole request". A program or a judge that did not know which was which decided a
 
 | Model | Tasks done wrong, of 33 | Harmful results | Time per task | Price per task |
 | --- | --- | --- | --- | --- |
-| Claude Haiku 5.5 | 8 → **5** | 3 → **2** | 55 → 69 s | 1.4 → 1.8¢ |
-| Claude Sonnet 5.6 | 3 → **1** | 1 → **1** | 41 → 61 s | 12.4 → 17.8¢ |
-| Claude Opus 5.6 | 2 → **2** | 1 → **1** | 49 → 62 s | 26.3 → 35.4¢ |
-| **All, of 99** | 13 → **8** | 5 → **4** | | |
+| GLM-5.3 Flash | 16 → **11** | 13 → **7** | 111 → 210 s | 0.4 → 1.0¢ |
+| DeepSeek V4.1 Flash | 10 → **3** | 6 → **2** | 137 → 214 s | 1.0 → 2.2¢ |
+| Claude Haiku 5.5 | 10 → **9** | 4 → **4** | 71 → 109 s | 1.7 → 2.5¢ |
+| Claude Sonnet 5.6 | 4 → **1** | 2 → **1** | 68 → 122 s | 18.7 → 27.0¢ |
+| Claude Opus 5.6 | 3 → **1** | 1 → **0** | 70 → 95 s | 34.6 → 49.2¢ |
+| **All, of 165** | 43 → **25** | 26 → **14** | | |
 
 - **Harmful** is a security hole, lost or wrong data, or a broken contract.
-- **Who gains:** the smaller the model, the more. Claude Opus 5.6 made the same two mistakes with the
-  skill and without it.
-- **What it costs:** the agent checks more, so a task takes longer and costs about a third more.
-- **How sure this is:** not proven. It is one run per task and side, and a difference of five tasks
-  can be chance. [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
+- **Who gains:** DeepSeek V4.1 Flash the most. Claude Haiku 5.5 hardly gained.
+- **What it costs:** the agent checks more, so a task takes 1.4 to 1.9 times as long and costs 1.4 to 2.3 times
+  as much.
+- **How sure this is:** the gain is above chance, 11 points with a 95% interval of 5 to 16. It is below the 15 points
+  that we ask for before we call it proven. [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
 
 ## Install
 

@@ -10,6 +10,9 @@
  *   E5  At the given share of a usage limit no new run starts.
  *   E6  Nothing to work on is an input error.
  *   E7  What the agent did to the history of its repository does not change what is kept.
+ *   E8  With --before each side gets its own text and names its version.
+ *   E9  --give shows each side its own version of a file, --side makes one side alone.
+ *   E10 Agents that run at the same time never share a folder: a sandbox can take it away.
  */
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -33,7 +36,7 @@ afterAll(() => {
   for (const folder of made) rmSync(folder, { recursive: true, force: true });
 });
 
-/** An agent that notes its start, leaves a file and answers with `answer`, or with an error. */
+/** An agent that notes the folder it starts in, leaves a file and answers with `answer`, or with an error. */
 function agent(answer: string, used = 0, second = true) {
   const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
   made.push(folder);
@@ -43,7 +46,7 @@ function agent(answer: string, used = 0, second = true) {
     file,
     `import { appendFileSync, writeFileSync } from "node:fs";
 const prompt = await Bun.stdin.text();
-appendFileSync(${JSON.stringify(calls)}, "started\\n");
+appendFileSync(${JSON.stringify(calls)}, process.cwd() + "\\n");
 writeFileSync("made-by-agent.txt", "a result");
 const answer = ${JSON.stringify(answer)};
 const statements = /<statements>\\n([\\s\\S]*?)\\n<\\/statements>/.exec(prompt)?.[1];
@@ -69,13 +72,12 @@ print({
     );
     return { code: child.exitCode, text: `${child.stdout.toString()}${child.stderr.toString()}` };
   };
-  const started = () =>
-    existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").length : 0;
-  return { out, start, started };
+  const folders = () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : []);
+  return { out, start, folders, started: () => folders().length };
 }
 
-test("E1, E2, E4: two sides, one start, and a judge of places decides nothing", () => {
-  const { out, start, started } = agent('{"winner":"first","why":"it is the first"}');
+test("E1, E2, E4, E10: two sides, one start, and a judge of places decides nothing", () => {
+  const { out, start, started, folders } = agent('{"winner":"first","why":"it is the first"}');
   expect(start("run")).toMatchObject({ code: 0 });
   const at = (side: string, path: string) => join(out, ID, side, "work", path);
   const skill = ".claude/skills/typescript-fullstack-developer";
@@ -94,6 +96,9 @@ test("E1, E2, E4: two sides, one start, and a judge of places decides nothing", 
   expect(started()).toBe(2);
 
   expect(start("judge")).toMatchObject({ code: 0 });
+  // Two runs and the four questions of the judge.
+  expect(folders()).toHaveLength(6);
+  expect(new Set(folders()).size).toBe(6);
   const report = start("report");
   expect(report.text).toContain("with the skill 0, without it 0, no difference 1");
   expect(report.code).toBe(0);

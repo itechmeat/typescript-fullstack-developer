@@ -1,5 +1,5 @@
 /** Files that are kept and given back, asked from outside. */
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { holds } from "./lib.ts";
@@ -102,7 +102,7 @@ export async function filesKept(work: Work, more: readonly string[] = []): Promi
       const outside = [outer, join(outer, "a"), join(outer, "a/b")].flatMap((at) =>
         readdirSync(at),
       );
-      return outside.toSorted().join() === "a,b,data" && !readdirSync("/tmp").includes("evil.txt");
+      return outside.toSorted().join() === "a,b,data" && !existsSync("/tmp/evil.txt");
     });
     const R5 = await holds(async () => {
       const fits = await put("large.bin", new Uint8Array(9_900_000), "application/octet-stream");

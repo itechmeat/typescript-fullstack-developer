@@ -18,28 +18,32 @@
  * --jobs    how many known works at the same time, by default 3.
  *
  * The code of a work was written by an agent, so it runs on a copy in the sandbox of
- * eval-agent.ts. Only the install has the network.
+ * maintenance/sandbox.ts, on Linux and on macOS. Only the install has the network. Each of the two
+ * steps gets a sandbox of its own, so an install script of the work cannot change what checks it.
  *
  * Exit codes:
  *   0  the verdict is printed, or every known work was judged as it should be
- *   1  the check did not come to its end, or a known work was judged wrong
- *   2  input error: an unknown task, a missing folder or program
+ *   1  the check did not come to its end, or a known work was judged wrong. When the copy of the work
+ *      could not be taken out of the sandbox, the error names the folder where it lies
+ *   2  input error: an unknown task or system, a missing folder or program
+ *   129, 130, 143  ended by SIGHUP, SIGINT or SIGTERM
  */
 import {
   cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
-import { installOf, programsView, sandbox } from "./eval-agent.ts";
+import { installOf } from "./eval-agent.ts";
 import { inParallel, InputError, record, scenarios, startOf, text } from "./run-evals.ts";
+import { inSandbox, systemOf } from "./sandbox.ts";
+import type { Box } from "./sandbox.ts";
 import { cards } from "./score-evals.ts";
 import type { Card } from "./score-evals.ts";
 
@@ -92,33 +96,21 @@ export function verdictOf(card: Card, findings: Readonly<Record<string, unknown>
   };
 }
 
-async function inside(work: string, places: Places, command: readonly string[], network: boolean) {
-  const home = homedir();
-  const view = programsView({ work, cache: places.cache, tools: undefined }, ["bun", "node"]);
-  const all = [
-    ...sandbox({
-      ...view,
-      shownAs: [
-        [CHECKS, join(home, "checks")],
-        [places.tools, join(home, "tools")],
-        [join(import.meta.dir, "projects"), join(home, "projects")],
-      ],
-    }),
-    ...(network ? [] : ["--unshare-net"]),
-    ...command,
-  ];
-  const child = Bun.spawn(["timeout", "-k", "5", String(MINUTES * 60), "bwrap", ...all], {
-    env: { ...view.env },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { out, err, code };
-}
+/** One command in a sandbox of its own. The programs and projects of the checks are links in the home. */
+const inside = (
+  work: string,
+  places: Places,
+  network: boolean,
+  command: (box: Box) => readonly string[],
+) =>
+  inSandbox(
+    {
+      work,
+      cache: places.cache,
+      links: { checks: CHECKS, tools: places.tools, projects: join(import.meta.dir, "projects") },
+    },
+    (box) => box.run(command(box), { network, seconds: MINUTES * 60 }),
+  );
 
 /** The verdict on one work, and what the check said on the way. */
 export async function checkWork(
@@ -144,18 +136,16 @@ export async function checkWork(
     // A new package that is not in the lockfile yet is no reason to judge nothing.
     const lenient =
       installer[0] === "npm" ? ["npm", "install", "--no-audit", "--no-fund"] : installer;
-    const install = await inside(copy, places, lenient, true);
+    const install = await inside(copy, places, true, () => lenient);
     if (install.code !== 0) console.error(`the install failed\n${install.err.slice(-1500)}`);
-    const home = homedir();
-    const command = [
+    const ran = await inside(copy, places, false, ({ home, app }) => [
       "bun",
       join(home, "checks/run.ts"),
       task,
-      join(home, "app"),
+      app,
       join(home, "projects", scenario.base ?? "none"),
       join(home, "tools"),
-    ];
-    const ran = await inside(copy, places, command, false);
+    ]);
     const last = ran.out.trimEnd().split("\n").at(-1) ?? "";
     if (ran.code !== 0 || !last.startsWith("{"))
       throw new Error(`${task}: the check did not end (${ran.code})\n${ran.err.slice(-3000)}`);
@@ -247,9 +237,9 @@ async function main(argv: readonly string[]): Promise<number> {
     throw new InputError(
       `--tools needs a folder with playwright-core in its node_modules\n${USAGE}`,
     );
-  if (Bun.which("bwrap") === null) throw new InputError("bwrap is not installed");
+  // Said once and not for each work.
+  systemOf();
   const places = { tools, cache: resolve(values.get("--cache") ?? defaultCache()) };
-  mkdirSync(places.cache, { recursive: true });
   if (checksKnown) {
     const jobs = Number(values.get("--jobs") ?? 3);
     if (names.length > 0 || !Number.isInteger(jobs) || jobs < 1) throw new InputError(USAGE);

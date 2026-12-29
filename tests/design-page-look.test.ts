@@ -176,7 +176,7 @@ function look(address: string, prepare: (out: string) => void = () => {}, ...fla
   mkdirSync(out);
   prepare(out);
   const command = [process.execPath, SCRIPT, address, "--out", out, "--root", folder, ...flags];
-  const options = { timeout: 4000 };
+  const options = { timeout: 30_000 };
   const { exitCode, stdout, stderr } = Bun.spawnSync(command, options);
   return { exitCode, stdout: stdout.toString(), stderr: stderr.toString(), out };
 }

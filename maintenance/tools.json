@@ -885,7 +885,7 @@
     {
       "name": "Hono MCP middleware",
       "package": "@hono/mcp",
-      "version": "0.4.4",
+      "version": "0.4.5",
       "names": ["`@hono/mcp`"],
       "topics": ["hono"],
       "docs": "https://github.com/honojs/middleware/tree/main/packages/mcp"

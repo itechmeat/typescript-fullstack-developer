@@ -18,7 +18,7 @@
  *   format     the formatter with the configuration the skill ships
  *   lint       the linter with the configuration the skill ships
  *   types      the type check under the strict options the skill ships
- *   laws       every file of tests/, each in its own process
+ *   laws       every file of tests/, each in its own process, with at most a minute for one test
  *
  * --keep  do not delete the temporary project, and print its path.
  *
@@ -68,6 +68,9 @@ const NOT_FORMATTED = [
   // Laid out as a package.json, which it becomes; the formatter treats that name differently.
   "**/package.template.json",
 ];
+
+/** Laws start programs, and on a busy computer the five seconds of the runner are too few for that. */
+const LIMIT = "60000";
 
 class InputError extends Error {}
 
@@ -246,7 +249,7 @@ async function main(argv: readonly string[]): Promise<number> {
       { name: "types", command: [bin("tsc"), "--noEmit"], cwd: project },
       ...laws.map((name) => ({
         name: `laws ${name}`,
-        command: ["bun", "test", `./tests/${name}`],
+        command: ["bun", "test", "--timeout", LIMIT, `./tests/${name}`],
         cwd: project,
       })),
     ];

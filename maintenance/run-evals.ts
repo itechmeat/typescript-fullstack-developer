@@ -529,7 +529,12 @@ async function judge(options: Options): Promise<number> {
         comparison(scenario, right, left),
         grading(expected, left, right),
         grading(expected, right, left),
-      ].map((prompt) => ask(options.command, dir, prompt, options.minutes)),
+      ].map((prompt, index) => {
+        // They run at the same time, and a sandbox can take the folder away for as long as it is open.
+        const own = join(dir, String(index + 1));
+        mkdirSync(own, { recursive: true });
+        return ask(options.command, own, prompt, options.minutes);
+      }),
     );
     const said = answers.map(({ answer }) => objectIn(answer ?? "") ?? {});
     writeFileSync(join(dir, "answers.json"), JSON.stringify(said, null, 2));

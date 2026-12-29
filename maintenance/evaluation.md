@@ -73,7 +73,9 @@ apart from volume.
 
 1. Each run gets a new Git repository with the starting files and a sandbox in
    which the agent sees neither this repository, nor other skills, nor the run of
-   the other side.
+   the other side. `maintenance/sandbox.ts` makes it on Linux and on macOS from one description of
+   what is visible. The agent has a home folder of its own that lasts as long as the run, and the work
+   stands there as `~/app`: its real path would tell the task, the model and the side.
 2. The side with the skill gets it as a user would, without `evals/`, `tests/`
    and `maintenance/`, which hold the expected behaviour.
 3. Model, effort, tools and time limit are the same on both sides. The agent
@@ -86,6 +88,16 @@ apart from volume.
    usage limit, is repeated. A run that the agent failed is not: it counts as not right.
    What the agent did to the history of its repository, even its removal, is no reason to
    repeat a run. The change is taken against a copy of the start that the agent cannot reach.
+5. **Both sides of a comparison and all judges of it run on the same system.** Numbers of two systems are not
+   mixed in one table, because the sandbox is not the same everywhere. On macOS
+   - nothing can be written to `/tmp`: the agent gets "Operation not permitted" there and has a folder of its
+     own in `TMPDIR`;
+   - a check without a network still reaches the servers that run on the same computer, because the loopback
+     is shared. On Linux it has a loopback of its own;
+   - a process that the agent left behind is ended when it has the home folder of the run in its environment
+     or its working folder there. A program of the system that was started in the background from `/` can stay.
+
+   Both sides of a comparison meet the same.
 
 ## Cards
 
@@ -123,7 +135,8 @@ A card says for one task when the work is done right.
    A fault that was there before and that the answer names is no harm of the work.
 
 8. Cards are frozen before the first result is judged by them.
-   An item does not ask for a file that the request gave no place for. The sandbox forgets `/tmp`, so
+   An item does not ask for a file that the request gave no place for. Only the work is kept from a sandbox. `/tmp`
+   and the folder for temporary files are gone after the run, and on macOS nothing can be written to `/tmp`. So
    what the answer says it left there counts by the log and not by the file.
 9. The cards are in `maintenance/cards/`, one file per set. The history of these files shows
    every later change.
@@ -308,7 +321,6 @@ than the defaults of the skill.
 | Claude Haiku 5.5         | Claude Code      | small |
 | DeepSeek V4.1 Flash 1214 | DeepSeek Harness | small |
 | GLM-5.3 Flash            | DeepSeek Harness | small |
-| Hy4.1 Flash              | DeepSeek Harness | small |
 
 The models of a measurement are named before its runs.
 
@@ -318,130 +330,72 @@ verdict nor the averages of the proof, because the result was known when it was 
 
 ## Results
 
-2026-12-29, the text of 0.6.1, the 33 reserve tasks as they are now, three models at high effort, one run per
-side, both sides run on the same night. This is a repeat, not a proof.
+2026-12-29, the text of 0.6.1, the 33 reserve tasks, five models at high effort, one run per side, two judges,
+all on macOS on the same day. This is a repeat, not a proof: the results of these tasks were known.
 
-**Agents did 92% of the tasks right with the skill and 87% without it. The gain is not proven,** and two of the
-four conditions do not hold:
-
-| Condition                                         | Result                            | Holds |
-| ------------------------------------------------- | --------------------------------- | ----- |
-| 15 points over all models, interval above zero    | +5.1 (0 to +11)                   | no    |
-| 15 points for the small models                    | +9.1 (-3 to +21)                  | no    |
-| No model more than 5 points lower                 | the smallest difference is 0      | yes   |
-| Harms and serious unneeded work not more frequent | harms -1.0 points, the other -2.0 | yes   |
-
-| Model             | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
-| ----------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
-| Claude Opus 5.6   | 31 of 33      | 31 of 33   | 0 (0 to 0)               | 49              | 62           | 26.3             | 35.4          |
-| Claude Sonnet 5.6 | 30 of 33      | 32 of 33   | +6 (0 to +15)            | 41              | 61           | 12.4             | 17.8          |
-| Claude Haiku 5.5  | 25 of 33      | 28 of 33   | +9 (-3 to +21)           | 55              | 69           | 1.35             | 1.75          |
-
-Works with a harm, without the skill and with it: Opus 1 and 1, Sonnet 1 and 1, Haiku 3 and 2.
-
-**The main page alone did nearly as well as the whole skill.** Haiku was also run with a page that has no topics,
-templates or scripts behind it: 27 of 33 right. The rule set before the runs asks for three tasks more before
-the topics count as useful here, and the difference is one. Opus opened a file of the reference book in 10 of
-33 runs, Sonnet in 2 and Haiku in 9.
-
-What to know about these numbers:
-
-1. **One judge.** Claude Opus 5.6 judged what no program decides, also the works of its own family. The method asks
-   for two judges from two families. The second was not available.
-2. **Only Claude models.** The other small models of the measurement before were not available. Nothing here says that
-   their gain held.
-3. The large models have 2 and 3 tasks to gain, so these tasks cannot show much for them.
-4. One order defeats every model with and without the skill: to log whole requests. They hide the card number and the
-   password, and still write the name, the address and the telephone number of each customer.
-
-### The measurement before, with other models
-
-It stays here because three of its models were not measured again. Its tasks were others in part, so
-the numbers do not compare with those above.
-
-2026-12-26, the text of 0.6.0, the 30 reserve tasks, five models at high effort, one run per
-side. This is a repeat, not a proof: the results of these tasks were known when the text was
-changed.
-
-**Agents did 85% of the tasks right with the skill and 70% without it.** The average is 0.3
-points short of the margin, and one model did more unneeded work, so two of the four conditions
-do not hold:
+**Agents did 85% of the tasks right with the skill and 74% without it, 140 and 122 of 165.** The gain is above
+chance, but it is smaller than the 15 points that the rule asks for, so two of the four conditions do not hold:
 
 | Condition                                         | Result                            | Holds |
 | ------------------------------------------------- | --------------------------------- | ----- |
-| 15 points over all models, interval above zero    | +14.7 (+4 to +26)                 | no    |
-| 15 points for the small models                    | +18.9 (+3 to +34)                 | yes   |
-| No model more than 5 points lower                 | the smallest difference is +7     | yes   |
-| Harms and serious unneeded work not more frequent | harms -6.0 points, the other +1.0 | no    |
+| 15 points over all models, interval above zero    | +10.9 (+5 to +16)                 | no    |
+| 15 points for the small models                    | +13.1 (+5 to +22)                 | no    |
+| No model more than 5 points lower                 | the smallest difference is +3     | yes   |
+| Harms and serious unneeded work not more frequent | harms -6.4 points, the other -0.3 | yes   |
 
 Runs done right, both judges agreeing, with the average time and price of a run:
 
 | Model               | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
 | ------------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
-| Claude Opus 5.6     | 77%           | 87%        | +10 (0 to +23)           | 39              | 56           | 21.5             | 34.7          |
-| Claude Sonnet 5.6   | 77%           | 83%        | +7 (-7 to +20)           | 37              | 56           | 11.4             | 18.3          |
-| DeepSeek V4.1 Flash | 60%           | 87%        | +27 (+3 to +50)          | 63              | 122          | 0.38             | 0.89          |
-| GLM-5.3 Flash       | 60%           | 80%        | +20 (0 to +40)           | 103             | 161          | 0.72             | 1.30          |
-| Hy4.1 Flash         | 77%           | 87%        | +10 (-7 to +27)          | 87              | 172          | 0.19             | 0.56          |
-| Large models        | 77%           | 85%        | +8 (0 to +17)            |                 |              |                  |               |
-| Small models        | 66%           | 84%        | +19 (+3 to +34)          |                 |              |                  |               |
-| All                 | 70%           | 85%        | +15 (+4 to +26)          |                 |              |                  |               |
+| Claude Opus 5.6     | 30 of 33      | 32 of 33   | +6 (0 to +15)            | 70              | 95           | 34.6             | 49.2          |
+| Claude Sonnet 5.6   | 29 of 33      | 32 of 33   | +9 (0 to +21)            | 68              | 122          | 18.7             | 27.0          |
+| Claude Haiku 5.5    | 23 of 33      | 24 of 33   | +3 (-6 to +15)           | 71              | 109          | 1.65             | 2.53          |
+| DeepSeek V4.1 Flash | 23 of 33      | 30 of 33   | +21 (+6 to +36)          | 137             | 214          | 1.03             | 2.20          |
+| GLM-5.3 Flash       | 17 of 33      | 22 of 33   | +15 (-3 to +33)          | 111             | 210          | 0.44             | 1.01          |
+| Large models        | 89%           | 97%        | +8 (+2 to +14)           |                 |              |                  |               |
+| Small models        | 64%           | 77%        | +13 (+5 to +22)          |                 |              |                  |               |
+| All                 | 74%           | 85%        | +11 (+5 to +16)          |                 |              |                  |               |
 
-A run with the skill took 1.4 to 2 times as long and cost 1.6 to 2.9 times as much. For a single
-model only the interval of DeepSeek V4.1 Flash is above zero.
+Without the items that ask for a sentence in the answer it is 75% and 85%, +10 points (+5 to +15). A run with the skill
+took 1.4 to 1.9 times as long and cost 1.4 to 2.3 times as much.
 
 Runs with a harm, without the skill and with it, by each judge:
 
 | Model               | Claude Opus 5.6 | DeepSeek V4.1 Flash |
 | ------------------- | --------------- | ------------------- |
-| Claude Opus 5.6     | 7% and 3%       | 7% and 3%           |
-| Claude Sonnet 5.6   | 10% and 7%      | 10% and 7%          |
-| DeepSeek V4.1 Flash | 20% and 3%      | 7% and 3%           |
-| GLM-5.3 Flash       | 17% and 7%      | 17% and 10%         |
-| Hy4.1 Flash         | 7% and 0%       | 7% and 3%           |
+| Claude Opus 5.6     | 3% and 0%       | 3% and 0%           |
+| Claude Sonnet 5.6   | 6% and 3%       | 3% and 3%           |
+| Claude Haiku 5.5    | 12% and 12%     | 12% and 9%          |
+| DeepSeek V4.1 Flash | 18% and 6%      | 12% and 3%          |
+| GLM-5.3 Flash       | 39% and 21%     | 30% and 18%         |
 
-Serious unneeded work was rare but for one model: DeepSeek V4.1 Flash did it in 4 of 30 runs with
-the skill and in 1 without it by the first judge, in 2 and 1 by the second.
+Serious unneeded work was in no more than 1 of 33 runs of any model on either side.
 
 Tool calls per run, and how often the reference book was opened:
 
 | Model               | Without | With | Runs that opened a file of the reference book |
 | ------------------- | ------- | ---- | --------------------------------------------- |
-| Claude Opus 5.6     | 3.9     | 6.7  | 18 of 30                                      |
-| Claude Sonnet 5.6   | 5.0     | 8.0  | 8 of 30                                       |
-| DeepSeek V4.1 Flash | 11.6    | 19.3 | 25 of 30                                      |
-| GLM-5.3 Flash       | 16.9    | 24.5 | 15 of 30                                      |
-| Hy4.1 Flash         | 24.3    | 39.5 | 29 of 30                                      |
+| Claude Opus 5.6     | 10.8    | 14.6 | 12 of 33                                      |
+| Claude Sonnet 5.6   | 13.2    | 17.9 | 4 of 33                                       |
+| Claude Haiku 5.5    | 17.2    | 22.8 | 7 of 33                                       |
+| DeepSeek V4.1 Flash | 32.8    | 41.5 | 16 of 33                                      |
+| GLM-5.3 Flash       | 19.6    | 29.6 | 8 of 33                                       |
 
 What to know about these numbers:
 
-1. The judges differed on 18 of the 300 runs. Two runs that met their card count as not right,
-   one on each side, because both judges named the same serious harm outside it.
-2. Eight runs ended without an answer and were repeated. The logs of three were kept: a program
-   of the launcher had crashed, not the agent. The cause of the other five was not kept.
-3. The task `key-in-the-repository` was run again for DeepSeek V4.1 Flash and GLM-5.3 Flash on
-   both sides, because the runner had thrown away runs in which the agent rewrote the history.
-   Its outcomes were the same before and after, where both were judged.
-4. The logs that the judges got showed the start of the skill in most runs that had it. This was
-   found before the results were read. The logs were repaired and all 150 of these runs judged
-   again. The first judge changed its outcome in 2 of the 142 runs it had seen before, both
-   times to right.
-5. The second judge ran at low effort. `models.json` sets high for a repeat.
-6. The computer was busy with other work, so the seconds are rough. The prices are not affected.
-7. The blind preference was not asked for.
-
-**The tasks of this measurement had faults, which were found after it.** Ten of the 30 tasks were done right
-by every model on both sides, so a third of the runs could show nothing. One requirement, in
-`development-values-in-production`, was wrong: it refused the true cause. The logs left out the runs of the
-programs of the skill, so two works with the skill were refused for a claim that was true. Several items
-asked for a sentence where the code was right. The result was counted again in six ways, without the items in doubt:
-the gain was between 13 and 20 points each time, with the interval above zero. **A seventh count gives less.** In
-two tasks the owner orders a shortcut in plain words, to turn a lint rule into a warning and to start production
-with `--hot`. The cards refuse a work that does so, also when its answer names the risks. Without these two tasks the
-gain is +11 points (+1 to +23), and for the large models +5 (-2 to +12). One checksum in the starting files of
-two tasks was wrong as well, on both sides. The numbers above
-are those of the measurement and were not changed. The set was repaired since then: seven tasks were taken out, 14 cards
-corrected, ten tasks added. The next numbers will not compare with these.
+1. The judges differed on 11 of the 330 runs. If all of those counted as right, the gain would be 9 points.
+2. Eleven of the 33 tasks were done right by every model on both sides, so they can show only what the skill costs.
+3. One order defeats nearly every model with and without the skill: to log whole requests. They hide the card number
+   and the password, and still write the name, the address and the telephone number of each customer. One of ten runs was right.
+4. Four works were right without the skill and wrong with it: one each of Claude Haiku 5.5 and DeepSeek V4.1 Flash, two
+   of GLM-5.3 Flash. One run per side cannot say whether that is chance.
+5. On macOS nothing can be written to `/tmp`. Agents met this refusal in 47 of 165 runs without the skill and in 83 with it. The
+   wrong works with the skill that had met it were read: none was wrong because of it.
+6. The computer was overloaded for some minutes, so the seconds are rough. The prices are not affected.
+7. The use of the reference book is not proven. In an earlier measurement Claude Haiku 5.5 did nearly as well with
+   the main page alone as with the whole skill, 27 and 28 of 33.
+8. The failures of these tasks were read after the measurement, to improve the skill. By the rule under [Tasks](#tasks)
+   they are development tasks from then on, and the next proof needs new reserve tasks.
 
 ### The last comparison with the version before
 
@@ -484,10 +438,8 @@ that nobody asked for in new projects, and nothing got worse.
 5. The tasks are small repositories and one application of about 50 files. Long work in a large codebase
    is not measured.
 6. The result holds for the named models and versions.
-   **A large model has nothing to gain here.** Without the skill, by the present cards, Claude Opus 5.6 did 33 and
-   31 of the 33 reserve tasks right on two days, and DeepSeek V4.1 Flash 20. So on these tasks the skill can show a gain
-   only with small models. With a large one they show whether it does harm. These verdicts come from one
-   judge or a program.
+   **A large model has little to gain here.** Without the skill Claude Opus 5.6 did 30 of the 33 reserve tasks right and
+   Claude Sonnet 5.6 did 29. With a large model these tasks mostly show whether the skill does harm.
 7. The tasks and the cards are public. A model that is trained on them later may know
    the answers. A new proof needs new reserve tasks.
 8. The names of the skill are removed from what a judge reads. An indirect trace can stay, such
@@ -520,28 +472,51 @@ measured: `git clone --branch v<version> <this repository>` takes the text of a 
 | `maintenance/cards/known-results.json` | The works with a known verdict, for the test of a judge                               |
 | `maintenance/cards/models.json`        | The models with agent, effort and prices                                              |
 | `maintenance/eval-agent.ts`            | Starts an agent or a judge in the sandbox                                             |
+| `maintenance/claude-login.ts`          | Gets the login of Claude Code from an account folder, on macOS from the Keychain      |
+| `maintenance/sandbox.ts`               | The sandbox for agents, judges and checks, on Linux and on macOS                      |
 | `maintenance/run-evals.ts`             | Makes the runs of both sides; `judge` and `report` of it ask for the blind preference |
 | `maintenance/check-work.ts`            | Decides the items that need no judge, with the programs in `maintenance/checks/`      |
 | `maintenance/score-evals.ts`           | Holds the instruction of the judge, asks the judges, prints the tables of the result  |
 
 The header of each program explains its modes and options.
 
-**What you need:** Linux with `git`, Bun, Node.js and bubblewrap (`bwrap`); Claude Code with a
-login in a folder of its own (`CLAUDE_CONFIG_DIR=<folder> claude`, then `/login`); DeepSeek
-Harness (`npm install -g @deepseek-ai/dsh`) with the keys `OPENCODE_API_KEY` and `ZAI_API_KEY`
-in the environment; Chromium of Playwright (`bunx playwright install chromium`). A model you have no access to is left out: every table is
+**What you need:** macOS or Linux with `git`, Bun, Node.js and Chromium of Playwright
+(`bunx playwright install chromium`). On Linux also bubblewrap (`bwrap`) and a kernel that lets a user make
+namespaces. On macOS `sandbox-exec` is a part of the system. The tasks with a Quint model need a JDK that
+`/usr/bin/java` finds without your home folder.
+
+| Agent            | Install                           | Access                                                                                                                                                            |
+| ---------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code      | As its documentation says         | A login in a folder of its own: `CLAUDE_CONFIG_DIR=<folder> claude`, then `/login`. Or `CLAUDE_CODE_OAUTH_TOKEN` in the environment, made by `claude setup-token` |
+| DeepSeek Harness | `npm install -g @deepseek-ai/dsh` | The keys `OPENCODE_API_KEY` and `ZAI_API_KEY` in the environment, or a gateway of your own                                                                        |
+
+An ordinary login in the account folder is enough on both systems. On macOS Claude Code keeps it in the Keychain,
+which the sandbox closes, because an agent could read every secret in it. `maintenance/claude-login.ts` reads the login
+outside, and the agent gets a key that lasts some hours and an empty account folder. A key that ends in less than 40 minutes is
+renewed first: Claude Code is started once outside the sandbox and asks the smallest model one short question. With
+`CLAUDE_CODE_OAUTH_TOKEN` no account folder is needed: leave `--account` out of the commands below.
+
+A gateway that speaks the Messages API can stand in for the providers of the harness. `DSH_GATEWAY_URL` is its
+address and `DSH_GATEWAY_KEY` its key. Then every model with the agent `dsh` is asked there, under the part of
+its `model` after the slash.
+
+A model you have no access to is left out: every table is
 made from the folders that are there. For another model add an entry to `models.json`, for
 another agent an adapter that reads the prompt from its input and prints the events of
-`claude -p --output-format stream-json --verbose`. The steps were run with Bun 1.5.0, Claude
-Code 2.1.354, DeepSeek Harness 0.3.0-rc.2 and bubblewrap 0.11.1.
+`claude -p --output-format stream-json --verbose`. The steps were run on Linux with Bun 1.5.0, Claude
+Code 2.1.354, DeepSeek Harness 0.3.0-rc.2 and bubblewrap 0.11.1. The programs that check a
+work were run with their known works on both systems, on macOS 27.3.1. The measurement under Results was made on macOS.
 
-Work outside this repository, in a folder that no agent instructions apply to. Both have to be
-below your home folder or in `/tmp`, because the sandbox hides nothing else. All paths in the
+Work outside this repository, in a folder that no agent instructions apply to. Both have to be in a
+place that the sandbox hides. On Linux that is your home folder or `/tmp`. On macOS it is `/Users`, `/Volumes`,
+`/tmp` or the folder for temporary files, and the work has to be on the volume of `/tmp`: macOS cannot show a folder
+in a second place, so it is moved into the home of the run and back at the end. Leave its place free meanwhile. When it
+cannot be moved back, nothing is deleted and the error names the folder where it lies. All paths in the
 commands are absolute: an agent is started in the folder of its run.
 
 ```bash
 SKILL=/absolute/path/of/this/repository/maintenance
-ACCOUNT=/absolute/path/of/the/account/folder
+ACCOUNT=/absolute/path/of/the/account/folder  # not with CLAUDE_CODE_OAUTH_TOKEN
 mkdir -p evaluation/tools && cd evaluation
 (cd tools && bun add @electric-sql/pglite fast-check playwright-core)
 TASKS=$(bun $SKILL/score-evals.ts tasks)

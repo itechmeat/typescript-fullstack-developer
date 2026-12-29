@@ -84,22 +84,6 @@
         "cacheWrite5m": 0.075,
         "cacheWrite1h": 0.075
       }
-    },
-    {
-      "key": "hy4.1-flash",
-      "name": "Hy4.1 Flash",
-      "group": "small",
-      "agent": "dsh",
-      "model": "opencode-go/hy4-flash",
-      "effort": "high",
-      "price": {
-        "id": "tencent/hy4.1-flash",
-        "input": 0.035,
-        "output": 0.1405,
-        "cacheRead": 0.0015,
-        "cacheWrite5m": 0.035,
-        "cacheWrite1h": 0.035
-      }
     }
   ]
 }

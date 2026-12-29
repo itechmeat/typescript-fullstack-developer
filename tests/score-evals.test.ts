@@ -13,9 +13,7 @@
  *   S6  The report needs every run and both judges. A run that one judge refuses is not right.
  *   S7  The interval holds the average, and is the same in every run.
  *   S8  The price is the sum over the kinds of tokens, and nothing is made up without them.
- *   S9  The sandbox hides the home folder before it shows anything of it, and what it hides
- *       in an account comes after the account. No key is in the command line.
- *       A place that the sandbox does not hide is refused.
+ *   S9  The settings of the other agent name the model and the effort and hold no key.
  *   S10 The events of the other agent keep its answer, its calls and all of its tokens.
  */
 import { afterAll, expect, test } from "bun:test";
@@ -625,39 +623,6 @@ test("S8 every kind of token has its price", () => {
   for (const model of score.models())
     for (const value of Object.values(model.price).filter((one) => typeof one === "number"))
       expect(value).toBeGreaterThan(0);
-});
-
-test("S9 the home folder is hidden first, the work is shown last", () => {
-  const args = agent.sandbox({
-    home: "/home/a",
-    work: "/home/a/runs/opus/a-task/with/work",
-    workAt: "/home/a/app",
-    readOnly: ["/home/a/.bun/bin/bun"],
-    writable: [["/home/a/account", "/home/a/account"]],
-    shownAs: [["/data/tools", "/home/a/tools"]],
-    emptyFolders: ["/home/a/account/skills"],
-    emptyFiles: ["/home/a/account/CLAUDE.md"],
-    env: { KEY: "a-secret" },
-  });
-  const at = (path: string) => args.lastIndexOf(path);
-  expect(args[args.indexOf("/home/a") - 1]).toBe("--tmpfs");
-  const home = args.indexOf("/home/a");
-  for (const path of ["/home/a/.bun/bin/bun", "/home/a/account", "/home/a/tools", "/home/a/app"])
-    expect(args.indexOf(path)).toBeGreaterThan(home);
-  expect(at("/home/a/account/skills")).toBeGreaterThan(at("/home/a/account"));
-  expect(args[at("/home/a/account/skills") - 1]).toBe("--tmpfs");
-  expect(args[at("/home/a/account/CLAUDE.md") - 1]).toBe("/dev/null");
-  expect(args.join(" ")).not.toContain("a-secret");
-  // The agent is not told the task, the model or the side by its folder.
-  expect(args[args.indexOf("--chdir") + 1]).toBe("/home/a/app");
-  expect(args.filter((one) => one.includes("a-task")).length).toBe(1);
-});
-
-test("S9 a work outside the hidden folders is refused", () => {
-  const account = temporary();
-  const refused = run(AGENT, ["opus-5.6", "/usr/share", "--account", account, "--print"]);
-  expect(refused.code).toBe(2);
-  expect(refused.out).toBe("");
 });
 
 test("S9 the settings of the harness name the model and hold no key", () => {

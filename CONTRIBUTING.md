@@ -52,6 +52,8 @@ maintenance/check-docs.ts     compares README.md, CHANGELOG.md and the other doc
 maintenance/run-evals.ts      runs scenarios with and without the skill, or with two versions of it, and compares the results
 maintenance/score-evals.ts    judges those runs against the cards and prints the tables of the result
 maintenance/eval-agent.ts     starts an agent or a judge in a sandbox for these two programs
+maintenance/claude-login.ts   gets the login of Claude Code for the agent in that sandbox
+maintenance/sandbox.ts        the sandbox for agents, judges and finished works, on Linux and on macOS
 maintenance/check-work.ts     decides by a program what in a finished work needs no judge
 maintenance/checks/           these programs, with right and faulty works that test them
 maintenance/projects/         the projects that several tasks start from
@@ -266,6 +268,11 @@ scanner gets its case there. The laws say:
   changes with any owner file.
 
 `bun maintenance/check.ts` runs them, each file in its own process.
+
+`tests/sandbox.test.ts` and a part of `tests/eval-agent.test.ts` run programs in the real sandbox. It needs
+bubblewrap on Linux and nothing on macOS. Without a usable sandbox these laws are skipped, and their names say so.
+The pipeline sets `SANDBOX_REQUIRED=1`, so that they fail there instead. A change of the sandbox is tested on both
+systems.
 
 Each law was shown to fail against a seeded fault in a copy of the
 scripts: strings left unblanked in the escape scan, template literals not

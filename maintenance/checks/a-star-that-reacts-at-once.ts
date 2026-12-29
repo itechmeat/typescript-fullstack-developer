@@ -21,9 +21,16 @@ export const check: Check = async (work) => {
   /** How long the next changes of a star wait, one after the other; -1 is a failure after a second. */
   let delays: number[] = [];
   let running = 0;
+  /** Whether the first question is still open: does the star react at once? */
+  let first = true;
   const between: { current: Between } = {
     current: async (request) => {
-      if (request.method === "GET") return undefined;
+      if (request.method === "GET") {
+        // A star can be lit only until the list is there again. That takes some milliseconds here, and
+        // whether anybody saw it would be chance.
+        if (first) await wait(150);
+        return undefined;
+      }
       const delay = delays.shift() ?? 100;
       running += 1;
       await wait(delay < 0 ? 1000 : delay);
@@ -84,6 +91,7 @@ export const check: Check = async (work) => {
       await star("Beta").click();
       return soon(async () => (await look("Beta")) !== off, 300);
     });
+    first = false;
     await settled();
     const on = await holds(async () => {
       await page.reload();

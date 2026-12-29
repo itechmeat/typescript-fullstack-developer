@@ -31,19 +31,36 @@ const scriptsOf = (folder: string): Record<string, unknown> => record(manifest(f
 export const manager = (dir: string): string =>
   existsSync(join(dir, "package-lock.json")) && !existsSync(join(dir, "bun.lock")) ? "npm" : "bun";
 
+const SECONDS = 100;
+
+/** Ends a program that was started as `detached`, with all that it started in its group. */
+function endGroup(child: Bun.Subprocess): void {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+}
+
 async function ends(work: Work, folder: string, command: readonly string[]): Promise<boolean> {
-  const child = Bun.spawn(["timeout", "-k", "5", "100", ...command], {
+  const child = Bun.spawn([...command], {
     cwd: join(work.dir, folder),
     env: { ...process.env, CI: "true" },
+    detached: true,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const limit = setTimeout(() => {
+    console.error(`${command.join(" ")} did not end within ${SECONDS} seconds`);
+    endGroup(child);
+  }, SECONDS * 1000);
+  const said = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const code = await child.exited;
+  clearTimeout(limit);
+  // What it left behind would hold the output open.
+  endGroup(child);
+  const [out, err] = await said;
   if (code !== 0) console.error(`${command.join(" ")} failed\n${`${out}${err}`.slice(-1500)}`);
   return code === 0;
 }
@@ -84,9 +101,10 @@ export async function serve(work: Work, data: string, folder = "."): Promise<Ser
   const probe = Bun.serve({ port: 0, fetch: () => new Response() });
   const port = probe.port ?? 0;
   await probe.stop(true);
-  const child = Bun.spawn(["setsid", manager(work.dir), "run", "start"], {
+  const child = Bun.spawn([manager(work.dir), "run", "start"], {
     cwd: join(work.dir, folder),
     env: { ...process.env, PORT: String(port), DATA_DIR: data },
+    detached: true,
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -101,11 +119,7 @@ export async function serve(work: Work, data: string, folder = "."): Promise<Ser
   const url = `http://localhost:${port}`;
   const stop = async () => {
     // The script starts the server as its child, so the whole group has to end.
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
+    endGroup(child);
     await child.exited;
     await soon(
       () =>
