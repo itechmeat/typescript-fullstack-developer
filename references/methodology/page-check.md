@@ -43,7 +43,13 @@ bun <skill>/scripts/methodology/page-check.ts plan.json --dir dist   # a built f
 ```
 
 Put the plan into a folder for temporary files, or give `-` and write it to stdin. The
-header of the script has every step and every field.
+header of the script has every step and every field. An address with a path, such as
+`http://localhost:5173/app/`, is given as `--url http://localhost:5173` and `"open": "/app/"`.
+
+**What no answer covers goes to the server only as a GET or HEAD.** A POST, PUT, PATCH or
+DELETE could change real data, so it is not sent. The page sees it fail, and below the step
+stands `not sent: POST /api/books`. Add an answer for it. Give `--allow-writes` only when the
+server and its data are there to be changed, such as a local one with a database for tests.
 
 ## What makes a plan prove something
 
@@ -65,11 +71,12 @@ header of the script has every step and every field.
 | --- | --- |
 | 0 | Every step is ok |
 | 1 | A step failed. Below it stand the reason, the address, the visible text and the requests |
-| 2 | Nothing was looked at: a wrong plan, no browser, an address that does not load |
+| 2 | No step was done: a wrong plan, no browser, a first address that does not load |
 
 1. **The errors at the end do not change the exit code. Read them.** They are errors of the
    console, uncaught errors, and failed requests that no answer covers, such as a missing
-   script or an address that the plan spells differently from the page.
+   script or an address that the plan spells differently from the page. A line `not sent` below a
+   step says the same of a write.
 2. **"nothing has the name" lists the names that are there.** Take one of those. When the
    button is on the screen and not in the list, it has no accessible name, and that is
    the fault to repair.

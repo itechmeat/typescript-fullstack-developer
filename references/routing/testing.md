@@ -86,8 +86,9 @@ without a session, as the server does.
 5. An unknown address, also below an existing page: `/subjects/s1/typo`.
 6. A failed load, then "Try again", with a server that works again.
 
-To try one of these by hand in the running app, with the address and the requests it sent:
-[../methodology/page-check.md](../methodology/page-check.md).
+To try 1, 2, 5 or 6 by hand in the running app, with `at`, `asked` and `notAsked` for the
+address and the requests: [../methodology/page-check.md](../methodology/page-check.md). It has
+no step for Back and does not see the focus.
 
 Not worth a test: that each link in the menu works. The compiler has
 checked it.

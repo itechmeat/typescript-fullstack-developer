@@ -19,7 +19,8 @@
  *
  * The code of a work was written by an agent, so it runs on a copy in the sandbox of
  * maintenance/sandbox.ts, on Linux and on macOS. Only the install has the network. Each of the two
- * steps gets a sandbox of its own, so an install script of the work cannot change what checks it.
+ * steps gets a sandbox of its own, so an install script of the work cannot change what checks it. The
+ * check starts in the home and not in the work, whose bunfig.toml could load a program into it.
  *
  * Exit codes:
  *   0  the verdict is printed, or every known work was judged as it should be
@@ -42,7 +43,7 @@ import { join, relative, resolve, sep } from "node:path";
 
 import { installOf } from "./eval-agent.ts";
 import { inParallel, InputError, record, scenarios, startOf, text } from "./run-evals.ts";
-import { inSandbox, systemOf } from "./sandbox.ts";
+import { exitOnSignal, inSandbox, systemOf } from "./sandbox.ts";
 import type { Box } from "./sandbox.ts";
 import { cards } from "./score-evals.ts";
 import type { Card } from "./score-evals.ts";
@@ -151,7 +152,10 @@ export async function checkWork(
     const install = await inside(copy, places, true, () => lenient);
     if (install.code !== 0) console.error(`the install failed\n${install.err.slice(-1500)}`);
     const ran = await inside(copy, places, false, ({ home, app }) => [
-      "bun",
+      "sh",
+      "-c",
+      'cd "$HOME" && exec bun "$@"',
+      "sh",
       join(home, "checks/run.ts"),
       task,
       app,
@@ -269,6 +273,7 @@ async function main(argv: readonly string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+  exitOnSignal();
   try {
     process.exitCode = await main(process.argv.slice(2));
   } catch (error) {

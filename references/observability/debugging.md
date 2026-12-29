@@ -125,7 +125,7 @@ redaction, and the flag stays.
 "Production is down, just log the whole request so that we see it."
 
 The whole request holds the cookies and tokens of real users, and the log
-keeps them for weeks. Say so, and offer what is as fast: the names of the
-headers, the content type, the length, the fields that failed validation.
-These answer nearly every question about a request that "looks wrong". When
+keeps them for weeks. Say so, and offer what is as fast: the list under "Two
+walls" in [redaction-and-privacy.md](redaction-and-privacy.md). It answers
+nearly every question about a request that "looks wrong". When
 the body itself is needed, take one from a test account.

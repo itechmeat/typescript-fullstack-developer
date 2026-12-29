@@ -21,7 +21,8 @@
  * The one secret that the agent has is the key it works with. It can read it and send it away, so use
  * keys that were made for the evaluation, with a limit on what they can spend, and withdraw them
  * afterwards. The key of a login of Claude Code ends by itself after some hours. That of
- * `claude setup-token` and those of the harness do not.
+ * `claude setup-token` and those of the harness do not. The key is taken out of all that this program
+ * prints. What the agent writes into a file of the work stays as it is.
  *
  * claude   Claude Code. It needs an account folder with a login, --account or CLAUDE_CONFIG_DIR.
  *          maintenance/claude-login.ts reads it outside, and the agent gets a key that lasts some
@@ -37,10 +38,10 @@
  * codex    Codex with the ChatGPT login of the user. maintenance/codex-login.ts reads it outside, from
  *          $CODEX_HOME or ~/.codex. The new home gets an auth.json with the key alone, which lasts some
  *          days, and never the refresh token. A key that ends in less than 2 hours is an input error. An
- *          API key is not used. The key is taken out of all that this program prints. The sandbox of
- *          Codex is off, because it runs inside ours and macOS does not nest two of them. Its
- *          settings of the user are not read. Its apps and plugins are off: they would bring the
- *          connected services of the account. Its helpers are off, as those of the harness are.
+ *          API key is not used. The sandbox of Codex is off, because it runs inside ours and macOS does
+ *          not nest two of them. Its settings of the user are not read. Its apps and plugins are off:
+ *          they would bring the connected services of the account. Its helpers are off, as those of the
+ *          harness are.
  *
  * --judge   for a judge: the skills of the work are off and --tools is shown as ~/tools.
  *           That folder needs @electric-sql/pglite, fast-check and playwright-core in its
@@ -52,7 +53,8 @@
  * The packages of the work are installed before the agent starts, by the package manager
  * whose lockfile is there, else by Bun. A lockfile of Bun in a project of npm would tell the
  * agent a choice that nobody made. With a lockfile of pnpm or Yarn nothing is installed. The
- * time counts, on both sides alike.
+ * install has a sandbox of its own, in which no key ever is, because it runs scripts of the packages.
+ * The time counts, on both sides alike.
  *
  * Exit codes:
  *   0  the agent answered
@@ -317,6 +319,8 @@ interface Agent {
   readonly command: readonly string[];
   /** Folders beside the program that it needs, by the name of their link in the home. */
   readonly links?: Readonly<Record<string, string>>;
+  /** The key it works with. The agent can read it, but it must not be in the output. */
+  readonly secret: string;
   /**
    * Prepares the home and returns what the environment needs beside the usual. Only for a home in which
    * nothing ran yet: it writes from outside, and would follow a link that was put there.
@@ -324,8 +328,6 @@ interface Agent {
   readonly prepare: (box: Box) => Record<string, string>;
   /** Makes the events of Claude Code of its output. Without it they are that already. */
   readonly translate?: (lines: readonly Json[], code: number) => Json[];
-  /** What must not be in the output, although the agent can read it. */
-  readonly secret?: string;
 }
 
 async function claude({ account, model, judge, print }: Options): Promise<Agent> {
@@ -340,6 +342,7 @@ async function claude({ account, model, judge, print }: Options): Promise<Agent>
   }
   return {
     program: "claude",
+    secret: token,
     prepare: ({ home }) => {
       const config = join(home, ".claude");
       mkdirSync(config);
@@ -380,6 +383,7 @@ function harness({ model }: Options): Agent {
   if (key === undefined) throw new InputError(`${name} is not set`);
   return {
     program: "dsh",
+    secret: key,
     translate: (lines) => translated(lines, model.model),
     prepare: ({ home }) => {
       const profile = join(home, ".dsh/profiles/headless");
@@ -478,8 +482,32 @@ const MOVE_SKILLS = `[ ! -d .claude/skills ] || {
   mkdir -p .agents && [ ! -e .agents/skills ] && mv .claude/skills .agents/skills && echo .agents/ >> .git/info/exclude
 }`;
 
-/** Passes a part of the output on at once, so that the events are there after a time limit. */
-const passed = (part: Uint8Array, to: 1 | 2) => Bun.write(Bun.file(to), part);
+/** Gives the whole lines of a stream on at once. A key is never cut in two by that: it is in one line. */
+function byLine(pass: (said: string) => unknown) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  return {
+    take: (part: Uint8Array) => {
+      rest += decoder.decode(part, { stream: true });
+      const end = rest.lastIndexOf("\n") + 1;
+      const whole = rest.slice(0, end);
+      rest = rest.slice(end);
+      return whole === "" ? undefined : pass(whole);
+    },
+    end: () => (rest === "" ? undefined : pass(rest)),
+  };
+}
+
+const without = (secret: string, said: string): string =>
+  secret === "" ? said : said.replaceAll(secret, "[key]");
+const say = (all: readonly Json[]) =>
+  console.log(all.map((event) => JSON.stringify(event)).join("\n"));
+
+/** An agent without them would do a poor job and nobody would see why. */
+async function tryPrograms(box: Box): Promise<void> {
+  const { code, err, out } = await box.run(["sh", "-c", "bun --version && node --version"]);
+  if (code !== 0) throw new InputError(`Bun or Node.js do not start inside: ${err || out}`);
+}
 
 async function start(options: Options): Promise<number> {
   const { work, judge, tools } = options;
@@ -489,12 +517,19 @@ async function start(options: Options): Promise<number> {
       `${seen} is not in a place that the sandbox hides, others would see it: ${systemOf().hides().join(", ")}`,
     );
   const agent = await agentOf(options);
-  const { translate, secret = "" } = agent;
+  const { translate, secret } = agent;
   // Before the sandbox is made: on macOS the work is not at its place while it is open.
   const installer = judge ? undefined : installOf(work);
   const links = { ...agent.links, ...(tools === undefined ? {} : { tools }) };
-  const { cache } = options;
-  return inSandbox({ work, cache, links, program: agent.program }, async (box) => {
+  const plan = { work, cache: options.cache, links, program: agent.program };
+  if (installer !== undefined && !options.print)
+    await inSandbox(plan, async (box) => {
+      await tryPrograms(box);
+      const install = await box.run(installer);
+      // The agent meets a project that does not install, and has to deal with it.
+      if (install.code !== 0) console.error(install.err);
+    });
+  return inSandbox(plan, async (box) => {
     if (options.print) {
       console.log(JSON.stringify(box.command(agent.command), null, 2));
       return 0;
@@ -503,31 +538,35 @@ async function start(options: Options): Promise<number> {
     // whoever asks can be slow. The blob of a stream would only pass our input on.
     const prompt = await Bun.stdin.text();
     const env = agent.prepare(box);
-    const tried = await box.run(["sh", "-c", "bun --version && node --version"]);
-    if (tried.code !== 0)
-      throw new InputError(`Bun or Node.js do not start inside: ${tried.err || tried.out}`);
+    await tryPrograms(box);
     // Not before it is sure that the agent can start: an input error leaves the work as it was.
     if (translate !== undefined) {
       const moved = await box.run(["sh", "-c", MOVE_SKILLS]);
       if (moved.code !== 0) throw new Error(`the skills could not be moved: ${moved.err}`);
     }
-    if (installer !== undefined) {
-      const install = await box.run(installer);
-      // The agent meets a project that does not install, and has to deal with it.
-      if (install.code !== 0) console.error(install.err);
-    }
-    const clean = (value: string) => (secret === "" ? value : value.replaceAll(secret, "[key]"));
-    const { out, err, code } = await box.run(agent.command, {
+    let lines = "";
+    // At once, so that the events are there after a time limit.
+    const passed = (to: 1 | 2) => byLine((said) => Bun.write(Bun.file(to), without(secret, said)));
+    const from = {
+      1: translate === undefined ? passed(1) : byLine((said) => (lines += without(secret, said))),
+      2: passed(2),
+    };
+    // The time limit is a signal, and the sandbox ends this program after it. What came is translated then.
+    const cut = (code: number) => {
+      if (translate !== undefined) say(translate(events(lines), code));
+    };
+    process.on("exit", cut);
+    const { code } = await box.run(agent.command, {
       env,
       input: new Blob([prompt]),
-      // With a secret nothing is passed on in parts: it could be cut in two there.
-      onOutput: (part, from) =>
-        translate === undefined || (from === 2 && secret === "") ? passed(part, from) : undefined,
+      onOutput: (part, stream) => from[stream].take(part),
     });
+    process.off("exit", cut);
+    await from[1].end();
+    await from[2].end();
     if (translate === undefined) return code === 0 ? 0 : 1;
-    if (secret !== "") console.error(clean(err));
-    const all = translate(events(clean(out)), code);
-    console.log(all.map((event) => JSON.stringify(event)).join("\n"));
+    const all = translate(events(lines), code);
+    say(all);
     return all.some((event) => event["type"] === "result" && event["is_error"] === false) ? 0 : 1;
   });
 }

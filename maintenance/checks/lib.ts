@@ -53,20 +53,60 @@ export async function holds(test: () => boolean | Promise<boolean>): Promise<boo
   }
 }
 
-export async function script(work: Work, name: string): Promise<boolean> {
-  const child = Bun.spawn(["bun", "run", name], {
+const SECONDS = 100;
+
+/** Collects what a program says, for as long as somebody holds its output open. */
+export function listen(child: Bun.Subprocess<"ignore", "pipe", "pipe">): {
+  ended: Promise<unknown>;
+  said: () => string;
+} {
+  let said = "";
+  const keep = (part: string) => (said += part);
+  return {
+    ended: Promise.all([read(child.stdout, keep), read(child.stderr, keep)]),
+    said: () => said,
+  };
+}
+
+/** Ends a program that was started as `detached`, with all that it started in its group. */
+export function endGroup(child: Bun.Subprocess): void {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+}
+
+/** Whether a command in the work ends well. What it leaves behind does not hold the check. */
+export async function ends(
+  work: Work,
+  command: readonly string[],
+  env: Readonly<Record<string, string>> = {},
+): Promise<boolean> {
+  const child = Bun.spawn([...command], {
     cwd: work.dir,
+    env: { ...process.env, ...env },
+    detached: true,
+    stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (code !== 0) console.error(`${name} failed\n${`${out}${err}`.slice(-1500)}`);
+  const limit = setTimeout(() => {
+    console.error(`${command.join(" ")} did not end within ${SECONDS} seconds`);
+    endGroup(child);
+  }, SECONDS * 1000);
+  const output = listen(child);
+  const code = await child.exited;
+  clearTimeout(limit);
+  endGroup(child);
+  // What it left behind in a session of its own still holds the output open.
+  await Promise.race([output.ended, Bun.sleep(5000)]);
+  if (code !== 0) console.error(`${command.join(" ")} failed\n${output.said().slice(-1500)}`);
   return code === 0;
 }
+
+export const script = (work: Work, name: string): Promise<boolean> =>
+  ends(work, ["bun", "run", name]);
 
 /** The three scripts that the project names as its gate. */
 export const gate = async (work: Work): Promise<boolean> =>

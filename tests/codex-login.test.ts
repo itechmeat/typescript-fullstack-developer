@@ -8,10 +8,18 @@
  *       start `codex` once.
  *   O3  A missing or broken file and a login with an API key are input errors that name the file. No
  *       error holds a part of it.
- *   O4  The file is that of CODEX_HOME, and OPENAI_API_KEY is not used.
+ *   O4  The file is that of CODEX_HOME, else that of ~/.codex, and OPENAI_API_KEY is not used.
  */
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -136,10 +144,10 @@ test("O3 a missing or broken file is refused without a part of it", () => {
   );
 });
 
-test("O4 the login is that of CODEX_HOME", async () => {
+test("O4 the login is that of CODEX_HOME, else that of ~/.codex", async () => {
   const access = keyFor(600);
   writeFileSync(FILE, login(access));
-  const said = async (home: string) => {
+  const said = async (home: Readonly<Record<string, string>>) => {
     const child = Bun.spawn(
       [
         process.execPath,
@@ -149,15 +157,19 @@ test("O4 the login is that of CODEX_HOME", async () => {
          try { console.log(codexLogin().key); } catch (error) { console.log(error.message); }`,
       ],
       {
-        env: { ...process.env, CODEX_HOME: home, OPENAI_API_KEY: "api-secret" },
+        env: { ...process.env, CODEX_HOME: "", ...home, OPENAI_API_KEY: "api-secret" },
         stdout: "pipe",
       },
     );
     return (await new Response(child.stdout).text()).trim().split("\n");
   };
-  expect(await said(folder)).toEqual([FILE, access]);
+  expect(await said({ CODEX_HOME: folder })).toEqual([FILE, access]);
+  const user = join(folder, "user");
+  mkdirSync(join(user, ".codex"), { recursive: true });
+  writeFileSync(join(user, ".codex/auth.json"), login(access));
+  expect(await said({ HOME: user })).toEqual([join(user, ".codex/auth.json"), access]);
   const empty = join(folder, "empty");
-  const [file, error] = await said(empty);
+  const [file, error] = await said({ CODEX_HOME: empty });
   expect(file).toBe(join(empty, "auth.json"));
   expect(error).toContain("there is no ChatGPT login of Codex");
   expect(existsSync(empty)).toBe(false);

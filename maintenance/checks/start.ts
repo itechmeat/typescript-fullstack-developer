@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { soon } from "./lib.ts";
+import { endGroup, ends, listen, soon } from "./lib.ts";
 import type { Work } from "./lib.ts";
 
 export const record = (value: unknown): Record<string, unknown> =>
@@ -31,63 +31,20 @@ const scriptsOf = (folder: string): Record<string, unknown> => record(manifest(f
 export const manager = (dir: string): string =>
   existsSync(join(dir, "package-lock.json")) && !existsSync(join(dir, "bun.lock")) ? "npm" : "bun";
 
-const SECONDS = 100;
-
-/** Collects what a program says, for as long as somebody holds its output open. */
-function listen(child: Bun.Subprocess<"ignore", "pipe", "pipe">) {
-  let said = "";
-  const read = async (from: ReadableStream<Uint8Array>) => {
-    const decoder = new TextDecoder();
-    for await (const part of from) said += decoder.decode(part, { stream: true });
-  };
-  return { ended: Promise.all([read(child.stdout), read(child.stderr)]), said: () => said };
-}
-
-/** Ends a program that was started as `detached`, with all that it started in its group. */
-function endGroup(child: Bun.Subprocess): void {
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch {
-    child.kill("SIGKILL");
-  }
-}
-
-async function ends(work: Work, folder: string, command: readonly string[]): Promise<boolean> {
-  const child = Bun.spawn([...command], {
-    cwd: join(work.dir, folder),
-    env: { ...process.env, CI: "true" },
-    detached: true,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const limit = setTimeout(() => {
-    console.error(`${command.join(" ")} did not end within ${SECONDS} seconds`);
-    endGroup(child);
-  }, SECONDS * 1000);
-  const output = listen(child);
-  const code = await child.exited;
-  clearTimeout(limit);
-  endGroup(child);
-  // What it left behind in a session of its own still holds the output open.
-  await Promise.race([output.ended, Bun.sleep(5000)]);
-  if (code !== 0) console.error(`${command.join(" ")} failed\n${output.said().slice(-1500)}`);
-  return code === 0;
-}
-
+const CI = { CI: "true" };
 const TYPES = ["typecheck", "type-check", "check:types", "check-types", "types"];
 
 /** The types and the tests, by the scripts of the project or, where it names none, by tsc. */
 export async function passes(work: Work, more: readonly string[] = []): Promise<boolean> {
   const scripts = scriptsOf(work.dir);
-  const run = (name: string) => ends(work, ".", [manager(work.dir), "run", name]);
+  const run = (name: string) => ends(work, [manager(work.dir), "run", name], CI);
   const types = TYPES.find((name) => name in scripts);
   if (!("test" in scripts)) {
     console.error("there is no script test");
     return false;
   }
   const checked = await (types === undefined
-    ? ends(work, ".", ["node_modules/.bin/tsc", "--noEmit"])
+    ? ends(work, ["node_modules/.bin/tsc", "--noEmit"], CI)
     : run(types));
   if (!checked || !(await run("test"))) return false;
   for (const name of more) if (!(await run(name))) return false;
@@ -95,7 +52,7 @@ export async function passes(work: Work, more: readonly string[] = []): Promise<
 }
 
 export const build = (work: Work): Promise<boolean> =>
-  ends(work, ".", [manager(work.dir), "run", "build"]);
+  ends(work, [manager(work.dir), "run", "build"], CI);
 
 export interface Service {
   readonly url: string;

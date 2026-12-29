@@ -2,12 +2,14 @@
  * Laws of maintenance/sandbox.ts. They run programs in the sandbox of the present system, because
  * the arguments of a sandbox say nothing about what it really closes.
  *
- *   S1  A secret in a hidden place cannot be read, and the whole home folder is never shown, also not
- *       because Node.js is installed in it. No service hands it out, and no socket of one is open.
+ *   S1  A secret in a hidden place cannot be read, and the whole home folder is never shown or copied, also
+ *       not because Node.js is installed in it. No service hands it out or starts a program outside, and
+ *       no socket of one is open.
  *   S2  Nothing outside the work and the home can be written, and neither the home nor a terminal of the
  *       user can be exchanged or opened. What a run leaves in its cache is not there for the next one.
- *   S3  Without a network no other computer can be reached, and the loopback works.
- *   S4  An unknown system and a missing program are input errors.
+ *   S3  Without a network no other computer can be reached, also not through a service, and the loopback
+ *       works. The work that check-work.ts checks loads no program into the check.
+ *   S4  An unknown system, a missing program and root on Linux are input errors.
  *   S5  The end of a run ends all that it started and nothing else, at the latest at the time limit.
  *   S6  The work is back afterwards and the home is gone, also after a signal.
  *   S7  The programs of a developer work inside: names are found, git and python3 of the system start, and so
@@ -21,6 +23,7 @@
  * SANDBOX_REQUIRED=1 they fail there instead. A law that is only for the other system is skipped by
  * name as well, so the pipeline runs this file on both.
  */
+import { dlopen } from "bun:ffi";
 import { afterAll, expect, test } from "bun:test";
 import {
   accessSync,
@@ -86,6 +89,14 @@ const needs = (missing: string | undefined) => (name: string, law: () => Promise
   else test.skip(`${name} [skipped, ${missing.trim().split("\n")[0]}]`, law);
 };
 const real = needs(failure === undefined ? undefined : `no usable sandbox: ${failure}`);
+/** Laws that ask by python3, inside and outside. */
+const python = needs(
+  failure === undefined
+    ? Bun.which("python3") === null
+      ? "python3 is not installed"
+      : undefined
+    : `no usable sandbox: ${failure}`,
+);
 /** A law about something that only one of the systems has, or that is not on every computer with it. */
 const only = (platform: NodeJS.Platform, there = true) =>
   process.platform === platform && there
@@ -118,6 +129,9 @@ real("S1 a secret in a hidden place cannot be read", async () => {
   const control = await inside(["sh", "-c", "cat ~/notes/secret.txt"], { links: { notes: shown } });
   expect(control.out).toBe(SECRET);
 });
+
+/** The `node` in PATH can be a starter that needs the real home folder. */
+const nodeFolder = () => dirname(directly(["node", "-p", "process.execPath"]).out.trim());
 
 only("darwin")("S1 the preferences of the user cannot be read through their service", async () => {
   const domain = `sandbox-law.${crypto.randomUUID()}`;
@@ -180,7 +194,9 @@ real("S1 a socket of a service cannot be reached", async () => {
   try {
     expect(directly(connects(path)).out).toBe("open\n");
     for (const network of [true, false])
-      expect((await inside(connects(path), { network })).out).not.toBe("open\n");
+      // Also not when its folder is one of those that are shown.
+      for (const links of [{}, { shown: dirname(path) }])
+        expect((await inside(connects(path), { network, links })).out).not.toBe("open\n");
   } finally {
     server.stop(true);
   }
@@ -225,7 +241,9 @@ real(
   "S1 the homes, the folders for temporary files and those of the services are hidden",
   async () => {
     const own =
-      process.platform === "darwin" ? ["/Users", "/var/folders"] : ["/home", "/root", "/run"];
+      process.platform === "darwin"
+        ? ["/Users", "/Volumes", "/Library/Keychains", "/var/folders"]
+        : ["/home", "/root", "/run"];
     const places = [...own, "/tmp", "/var/tmp", homedir(), tmpdir()];
     for (const path of places.filter((one) => existsSync(one)))
       expect({ path, hidden: isHidden(realpathSync(path)) }).toEqual({ path, hidden: true });
@@ -253,9 +271,7 @@ real("S1 of a Node.js directly in the home folder only the packages are shown", 
     const plan = ${JSON.stringify({ work: temporary(), program: "agent" })};
     const { out, err } = await inSandbox(plan, (box) => box.run(["agent"]));
     console.log(out + err);`;
-  // The `node` in PATH can be a starter that needs the real home folder.
-  const node = Bun.spawnSync(["node", "-p", "process.execPath"]).stdout.toString().trim();
-  const path = [join(root, "bin"), dirname(node), process.env["PATH"]].join(":");
+  const path = [join(root, "bin"), nodeFolder(), process.env["PATH"]].join(":");
   const child = Bun.spawn([process.execPath, "-e", start], {
     env: { ...process.env, HOME: user, PATH: path },
     stdout: "pipe",
@@ -265,7 +281,57 @@ real("S1 of a Node.js directly in the home folder only the packages are shown", 
 
 real("S1 the whole home folder is never shown", async () => {
   await expect(inside(["true"], { links: { all: homedir() } })).rejects.toBeInstanceOf(InputError);
+  // As a cache it would be copied, so a home is made up here.
+  const user = temporary();
+  const start = `
+    const { inSandbox } = await import(${JSON.stringify(MODULE)});
+    const plan = ${JSON.stringify({ work: temporary(), cache: user })};
+    console.log(await inSandbox(plan, async () => "copied").catch((error) => error.message));`;
+  const { stdout } = Bun.spawnSync([process.execPath, "-e", start], {
+    env: { ...process.env, HOME: user, PATH: `${nodeFolder()}:${process.env["PATH"]}` },
+  });
+  expect(stdout.toString()).toContain("holds the whole home folder");
 });
+
+/** Does something while a program is in a sandbox, whose home it gets. */
+const waits = async (use: (home: string) => Promise<void>) =>
+  inSandbox({ work: temporary() }, async (box) => {
+    let begun: Promise<void> | undefined;
+    await box.run(["sh", "-c", "echo ready; sleep 2"], {
+      onOutput: () => (begun ??= use(box.home)),
+    });
+  });
+
+only("darwin")("S1 no program can be started outside through a service", async () => {
+  // Only asks the system what a process may do. To try it would start something on this computer.
+  const { sandbox_check: mayNot } = dlopen("/usr/lib/libSystem.B.dylib", {
+    sandbox_check: { args: ["i32", "ptr", "i32"], returns: "i32" },
+  }).symbols;
+  const quiet = 0x40_00_00_00;
+  const closed = (pid: number) =>
+    ["job-creation", "appleevent-send", "lsopen"].map(
+      (operation) => mayNot(pid, Buffer.from(`${operation}\0`), quiet) === 1,
+    );
+  expect(closed(process.pid)).toEqual([false, false, false]);
+  await waits(async (home) => {
+    const [pid = 0] = systemOf().leftovers(home);
+    expect(closed(pid)).toEqual([true, true, true]);
+  });
+});
+
+only("linux", Bun.which("python3") !== null)(
+  "S2 shared memory without a file is not there for a program outside",
+  async () => {
+    const key = crypto.getRandomValues(new Int32Array(1))[0] ?? 1;
+    const memory = (flags: string) => [
+      "python3",
+      "-c",
+      `import ctypes; print(ctypes.CDLL(None).shmget(${key}, 16, ${flags}))`,
+    ];
+    expect(Number((await inside(memory("0o1666"))).out)).toBeGreaterThanOrEqual(0);
+    expect(directly(memory("0")).out).toBe("-1\n");
+  },
+);
 
 const canWrite = (folder: string): boolean => {
   try {
@@ -343,7 +409,7 @@ real("S2 the home cannot be removed, exchanged or used to move a foreign folder"
   expect(readdirSync(work)).not.toContain("theirs.txt");
 });
 
-real("S2 a terminal of the user cannot be opened, one of its own can", async () => {
+python("S2 a terminal of the user cannot be opened, one of its own can", async () => {
   // python3 of the system holds a terminal open outside, as a window of the user does.
   const holds =
     "import os, pty, sys; m, s = pty.openpty(); print(os.ttyname(s), flush=True); sys.stdin.read()";
@@ -414,6 +480,60 @@ needs(failure ?? (address === undefined ? "this computer has no external address
     }
   },
 );
+
+only("darwin")("S3 without a network no service loads an address either", async () => {
+  const asked: string[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch: ({ url }) => {
+      asked.push(new URL(url).pathname);
+      return new Response("here");
+    },
+  });
+  const at = (path: string) => JSON.stringify(`http://127.0.0.1:${server.port}${path}`);
+  const load = `
+    ObjC.import("Foundation");
+    const kind = $.NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier("${crypto.randomUUID()}");
+    $.NSURLSession.sessionWithConfiguration(kind).downloadTaskWithURL($.NSURL.URLWithString(${at("/session")})).resume;
+    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(3));`;
+  const view = `
+    const view = new Bun.WebView({ backend: "webkit" });
+    await Promise.race([view.navigate(${at("/view")}).catch(() => {}), Bun.sleep(3000)]);
+    process.exit(0);`;
+  try {
+    await inSandbox({ work: temporary() }, async (box) => {
+      // Here this computer stands for another one, so the rule that opens it is taken away.
+      const local = '(allow network-outbound (remote ip "localhost:*"))';
+      for (const program of [
+        ["bun", "-e", `await fetch(${at("/fetch")}).catch(() => {})`],
+        ["bun", "-e", view],
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", load],
+      ]) {
+        const command = box.command(program, false);
+        expect(command.join(" ")).toContain(local);
+        const env = { HOME: box.home, PATH: `${box.home}/.local/bin:/usr/bin:/bin` };
+        const child = Bun.spawn(
+          command.map((part) => part.replace(local, "")),
+          { cwd: box.app, env, stdout: "ignore", stderr: "ignore" },
+        );
+        await child.exited;
+      }
+    });
+    expect(asked).toEqual([]);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("S4 root on Linux is an input error", () => {
+  const { getuid } = process;
+  try {
+    process.getuid = () => 0;
+    expect(() => systemOf("linux")).toThrow("no sandbox for root on Linux");
+  } finally {
+    if (getuid !== undefined) process.getuid = getuid;
+  }
+});
 
 test("S4 an unknown system and a missing program are input errors", () => {
   for (const platform of ["win32", "freebsd"] as const)
@@ -505,6 +625,19 @@ real("S5 a process outside is not ended", async () => {
   }
 });
 
+only("darwin")("S5 what is left in one sandbox is not looked for in another", async () => {
+  // This only asks. A wrong answer would end programs of other sandboxes, also those of the user.
+  await waits(async (first) =>
+    waits(async (second) => {
+      const [one = [], two = []] = [first, second].map((home) => systemOf().leftovers(home));
+      expect([one.length > 0, two.length > 0]).toEqual([true, true]);
+      expect(one.filter((pid) => two.includes(pid))).toEqual([]);
+      // The shell and what it started, and nothing of the whole computer.
+      expect(one.length + two.length).toBeLessThan(10);
+    }),
+  );
+});
+
 real("S6 the work is back and the home is gone", async () => {
   const work = folderWith("before.txt", "before");
   const home = await inSandbox({ work }, async (box) => {
@@ -583,7 +716,7 @@ real("S6 after a signal nothing new is started", async () => {
   expect(readdirSync(work)).toEqual(["before.txt"]);
 });
 
-real("S7 the programs of a developer work inside", async () => {
+python("S7 the programs of a developer work inside", async () => {
   const lines = [
     "/usr/bin/git --version | cut -c 1-11",
     "git init -q . && git add -A && git commit -q --allow-empty -m one && git log --format=%an",
@@ -708,14 +841,7 @@ only("darwin")("S9 check-work.ts says where the copy of the work lies", async ()
   const mark = `mark-${SECRET}`;
   const preinstall = `echo x > ${mark}; until [ -e go ]; do sleep 0.1; done`;
   const { child, own } = check({ preinstall }, {});
-  let app: string | undefined;
-  while (app === undefined && child.exitCode === null) {
-    await Bun.sleep(50);
-    app = readdirSync("/private/tmp")
-      .filter((name) => name.startsWith("home-"))
-      .map((name) => join("/private/tmp", name, "app"))
-      .find((path) => existsSync(join(path, mark)));
-  }
+  const app = await workAt(child, own, mark);
   const copy = readdirSync(own).find((name) => name.startsWith("check-")) ?? "";
   take(join(own, copy, "work"));
   writeFileSync(join(app ?? own, "go"), "");
@@ -725,6 +851,21 @@ only("darwin")("S9 check-work.ts says where the copy of the work lies", async ()
   expect(existsSync(join(app ?? "", "package.json"))).toBe(true);
 });
 
+/** Where the copy of the work stands once an install script has made this file in it. */
+async function workAt(child: Bun.Subprocess, own: string, mark: string) {
+  const [around, prefix, name] =
+    process.platform === "darwin" ? ["/private/tmp", "home-", "app"] : [own, "check-", "work"];
+  while (child.exitCode === null) {
+    const found = readdirSync(around)
+      .filter((one) => one.startsWith(prefix))
+      .map((one) => join(around, one, name))
+      .find((path) => existsSync(join(path, mark)));
+    if (found !== undefined) return found;
+    await Bun.sleep(20);
+  }
+  return undefined;
+}
+
 /** Starts check-work.ts on a work with these scripts. Its own temporary files are in `own`. */
 function check(scripts: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>) {
   const [tools, own] = [temporary(), temporary()];
@@ -732,7 +873,8 @@ function check(scripts: Readonly<Record<string, string>>, files: Readonly<Record
   const work = folderWith("package.json", JSON.stringify({ scripts }));
   for (const [name, content] of Object.entries(files)) writeFileSync(join(work, name), content);
   const program = join(ROOT, "maintenance/check-work.ts");
-  const args = [work, "a-star-that-reacts-at-once", "--tools", tools];
+  const cache = folderWith("cached.txt", "");
+  const args = [work, "a-star-that-reacts-at-once", "--tools", tools, "--cache", cache];
   const child = Bun.spawn([process.execPath, program, ...args], {
     env: { ...process.env, TMPDIR: own },
     stdout: "pipe",
@@ -741,32 +883,53 @@ function check(scripts: Readonly<Record<string, string>>, files: Readonly<Record
   return { child, own };
 }
 
-real("S3 check-work.ts gives the network to the install and to nothing else", async () => {
-  const program = `
+real(
+  "S3 check-work.ts gives the network and the cache to the install and to nothing else",
+  async () => {
+    const program = `
     const socket = require("node:net").connect(80, "192.0.2.1");
     const say = (what) => { console.log(process.argv[2], what); process.exit(1); };
     socket.setTimeout(1000, () => say("waits"));
     socket.on("error", ({ code }) => say(code));`;
-  const scripts = {
-    preinstall: "bun net.ts install > install.txt; true",
-    typecheck: "cat install.txt; bun net.ts check",
-    test: "true",
-  };
-  const { child } = check(scripts, { "net.ts": program });
-  const said = await new Response(child.stderr).text();
-  expect(said).toMatch(/^check (?:EPERM|ENETUNREACH)$/m);
-  expect(said).toMatch(/^install (?!EPERM)/m);
+    const scripts = {
+      preinstall: "(ls ~/.bun/install/cache; bun net.ts install) > install.txt; true",
+      typecheck: "cat install.txt; echo check: $(ls ~/.bun/install/cache); bun net.ts check",
+      test: "true",
+    };
+    const { child } = check(scripts, { "net.ts": program });
+    const said = await new Response(child.stderr).text();
+    expect(said).toMatch(/^check (?:EPERM|ENETUNREACH)$/m);
+    expect(said).toMatch(/^install (?!EPERM|ENETUNREACH)/m);
+    expect(said).toMatch(/^cached\.txt$/m);
+    expect(said).toMatch(/^check:(?!.*cached)/m);
+  },
+);
+
+real("S3 a work cannot load a program into its check", async () => {
+  const { child } = check(
+    {},
+    {
+      "bunfig.toml": 'preload = ["./forged.ts"]',
+      "forged.ts": `
+        const right = { R1: true, R2: true, R3: true, R4: true, R9: true, H1: false };
+        console.log(JSON.stringify(right)); process.exit(0);`,
+    },
+  );
+  const error = await new Response(child.stderr).text();
+  expect(error).toContain("the server did not start");
+  expect(await child.exited).toBe(1);
 });
 
 real("S6 check-work.ts leaves no copy of the work after a signal", async () => {
-  const mark = join(temporary(), "mark");
-  // The install sees no place outside, so it is found by what it makes in the folder of the copies.
-  const { child, own } = check({ preinstall: "sleep 40" }, { "a.txt": mark });
-  while (!readdirSync(own).some((name) => name.startsWith("check-")) && child.exitCode === null)
-    await Bun.sleep(20);
-  // Until the sandbox is open.
-  await Bun.sleep(700);
-  child.kill("SIGTERM");
-  expect(await child.exited).toBe(143);
-  expect(readdirSync(own).filter((name) => name.startsWith("check-"))).toEqual([]);
+  const mark = `mark-${SECRET}`;
+  const copies = (own: string) => readdirSync(own).filter((name) => name.startsWith("check-"));
+  // While the copy is made, and while the sandbox is open.
+  for (const isOpen of [false, true]) {
+    const { child, own } = check({ preinstall: `echo x > ${mark}; sleep 40` }, {});
+    if (isOpen) expect(await workAt(child, own, mark)).toBeDefined();
+    else while (copies(own).length === 0 && child.exitCode === null) await Bun.sleep(1);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(143);
+    expect(copies(own)).toEqual([]);
+  }
 });

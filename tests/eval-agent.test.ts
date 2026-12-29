@@ -9,16 +9,18 @@
  *   A4  Claude Code gets the prompt, its token and an empty account folder. Of the real one it sees
  *       nothing. Its events are there
  *       as soon as they are made, also when the run is ended from outside.
- *       Nothing of our own environment is there, and --print does not show the token. The agent does
- *       not start before the whole prompt is there.
- *   A5  The harness finds its settings in the new home and its key only in the environment. An install
- *       script of the work cannot lead what is written there to a file of the user.
+ *       Nothing of our own environment is there, and neither --print nor the output of the agent shows
+ *       the token. Servers of tools and settings of the user are off. The agent does not start before the
+ *       whole prompt is there.
+ *   A5  The harness finds its settings in the new home and its key only in the environment. The key is in
+ *       no output. An install script of the work cannot lead what is written there to a file of the user.
  *   A6  When the work cannot be put back, the error names the folder where it lies.
  *   A7  A judge has no skills and sees its tools, and nothing is installed in what it judges.
  *   A8  Codex finds the skills and a login in its new home that holds the key alone. The refresh token of
  *       the user is nowhere inside. The key is in no output, also not in that of the agent. An
  *       expired login is an input error, and --print needs none. A judge is not told of skills. The shell
- *       that Codex uses can read a here-document.
+ *       that Codex uses can read a here-document. The services of the account are off. An install script
+ *       finds no key. What was done before the time limit is there after it.
  *   A9  The events of Codex keep each step once and in order, its commands with their output, the
  *       answer and the tokens. One that failed, was cut off or has no answer ends with one result
  *       that is an error.
@@ -243,12 +245,21 @@ const SAYS = `
   console.log(JSON.stringify({
     prompt: await Bun.stdin.text(),
     token: CLAUDE_CODE_OAUTH_TOKEN,
+    spelled: CLAUDE_CODE_OAUTH_TOKEN.replaceAll("", " "),
     own: CLAUDE_CONFIG_DIR.startsWith(HOME + "/"),
     account: readdirSync(CLAUDE_CONFIG_DIR),
     ours: process.env.OURS,
   }));`;
 const TOKEN = { CLAUDE_CODE_OAUTH_TOKEN: "the-token" };
-const SAID = { prompt: "the prompt", token: "the-token", own: true, account: [] };
+/** So that it is seen that the agent has the key, which is taken out of what it says. */
+const spelled = (key: string) => key.replaceAll("", " ");
+const SAID = {
+  prompt: "the prompt",
+  token: "[key]",
+  spelled: spelled("the-token"),
+  own: true,
+  account: [],
+};
 
 real("A4 Claude Code gets the prompt, the token and an empty account", async () => {
   const work = workWith("a.txt");
@@ -259,7 +270,9 @@ real("A4 Claude Code gets the prompt, the token and an empty account", async () 
   const failed = start("claude", "process.exit(3)", ["opus-5.6", work], TOKEN);
   expect((await ended(failed)).code).toBe(1);
   const printed = await ended(start("claude", SAYS, ["opus-5.6", work, "--print"], TOKEN));
-  expect(printed.out).toContain("bypassPermissions");
+  expect(JSON.parse(printed.out)).toEqual(
+    expect.arrayContaining(["bypassPermissions", "--setting-sources", "--strict-mcp-config"]),
+  );
   expect(printed.out + printed.err).not.toContain("the-token");
 });
 
@@ -325,6 +338,7 @@ real("A5 the harness finds its settings and its key", async () => {
     const text = JSON.stringify({
       prompt: await Bun.stdin.text(),
       key: process.env.DSH_GATEWAY_KEY,
+      spelled: process.env.DSH_GATEWAY_KEY.replaceAll("", " "),
       inFile: patch.includes("the-key"),
       gateway: patch.includes("https://gateway.example"),
       skills: require("node:fs").readdirSync(".agents/skills"),
@@ -341,7 +355,8 @@ real("A5 the harness finds its settings and its key", async () => {
   );
   expect(code).toBe(0);
   const last: unknown = JSON.parse(out.trim().split("\n").at(-1) ?? "");
-  const said = { prompt: "the prompt", key: "the-key", inFile: false, gateway: true };
+  const key = { key: "[key]", spelled: spelled("the-key") };
+  const said = { prompt: "the prompt", ...key, inFile: false, gateway: true };
   expect(last).toMatchObject({
     type: "result",
     is_error: false,
@@ -416,6 +431,7 @@ const CODEX = `
     told: !process.argv.includes("skills.include_instructions=false"),
     shell: Bun.spawnSync([existsSync("/bin/zsh") ? "/bin/zsh" : "sh", "-c", "cat <<E\\nhere\\nE"]).stdout.toString(),
     key: tokens.access_token,
+    certificates: existsSync(process.env.CODEX_CA_CERTIFICATE ?? ""),
   });
   const say = (event) => console.log(JSON.stringify(event));
   say({ type: "item.completed", item: { id: "item_0", type: "agent_message", text } });
@@ -447,6 +463,7 @@ real("A8 Codex gets the key alone, and the key is in no output", async () => {
     told: true,
     shell: "here\n",
     key: "[key]",
+    certificates: process.platform === "darwin",
   });
   expect(readFileSync(join(CODEX_HOME, "auth.json"), "utf8")).toBe(before);
 
@@ -469,6 +486,15 @@ real("A8 an expired login is an input error, and a failed turn a failure", async
   const printed = await ended(start("codex", CODEX, [...args, "--print"], old));
   expect(printed.code).toBe(0);
   expect(printed.out + printed.err).not.toContain(key);
+  const command: unknown = JSON.parse(printed.out);
+  for (const off of [
+    "--ignore-user-config",
+    "agents.enabled=false",
+    "--disable",
+    "apps",
+    "plugins",
+  ])
+    expect(command).toContain(off);
 
   const { CODEX_HOME } = codexHome(600);
   const done = `console.log('{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"done"}}');
@@ -485,6 +511,49 @@ real("A8 an expired login is an input error, and a failed turn a failure", async
       is_error: true,
     });
   }
+});
+
+real("A8 an install script finds no key", async () => {
+  const { CODEX_HOME, key } = codexHome(600);
+  const work = workWith("a.txt");
+  const preinstall =
+    "ls -a ~ > seen.txt; cat ~/.codex/auth.json; env; cat ~/.codex/auth.json >&2; exit 1";
+  writeFileSync(join(work, "package.json"), JSON.stringify({ scripts: { preinstall } }));
+  const { out, err } = await ended(start("codex", CODEX, ["gpt-6.1-terra", work], { CODEX_HOME }));
+  expect(readFileSync(join(work, "seen.txt"), "utf8")).not.toContain(".codex");
+  expect(err).toContain("preinstall");
+  expect(out + err).not.toContain(key);
+});
+
+real("A8 what Codex did is there when the run is ended from outside", async () => {
+  const { CODEX_HOME, key } = codexHome(600);
+  const program = `
+    const { tokens } = JSON.parse(require("node:fs").readFileSync(process.env.HOME + "/.codex/auth.json", "utf8"));
+    const item = { id: "i", type: "command_execution", command: "env", aggregated_output: tokens.access_token, exit_code: 0 };
+    console.log(JSON.stringify({ type: "item.completed", item }));
+    // More than a pipe holds.
+    for (let n = 0; n < 200; n += 1)
+      console.log(JSON.stringify({ type: "item.completed", item: { ...item, id: "n" + n, aggregated_output: "x".repeat(2000) } }));
+    setTimeout(() => console.error("ready"), 300);
+    setInterval(() => {}, 1000);`;
+  const child = start("codex", program, ["gpt-6.1-terra", workWith("a.txt")], { CODEX_HOME });
+  const all = new Response(child.stdout).text();
+  expect(new TextDecoder().decode((await child.stderr.getReader().read()).value)).toBe("ready\n");
+  child.kill("SIGTERM");
+  expect(await child.exited).toBe(143);
+  const out = await all;
+  expect(out).not.toContain(key);
+  const lines = out
+    .trim()
+    .split("\n")
+    .map((line) => record(JSON.parse(line)));
+  expect(partsOf(lines).filter((part) => part["type"] === "tool_use")).toHaveLength(201);
+  expect(partsOf(lines)[1]).toMatchObject({ type: "tool_result", content: "[key]" });
+  expect(lines.at(-1)).toMatchObject({
+    type: "result",
+    is_error: true,
+    result: "Codex ended with the exit code 143",
+  });
 });
 
 const terra = models().find(({ agent }) => agent === "codex");

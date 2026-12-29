@@ -30,7 +30,8 @@
  *     started is ended, the work is back at its place and the home is removed.
  *
  * What is not promised: whatever the caller gives to a program, such as a key in its environment, can
- * be read by all that runs there, and sent away while the network is open.
+ * be read by all that runs there, and sent away while the network is open. An open network also reaches
+ * the servers of this computer on localhost, on both systems: stop what should not be asked there.
  *
  * What differs:
  *   - Linux mounts the work into the home. macOS has no such mounts, so the folder is moved there
@@ -42,12 +43,18 @@
  *   - On Linux /tmp is empty and can be written. On macOS writing there is not permitted.
  *   - Without a network, Linux has a loopback of its own. macOS shares it: the servers of this
  *     computer can be reached, on localhost and on its other addresses. Its rules know no smaller
- *     circle.
+ *     circle. Services of macOS that load an address for a program are closed by their names. The list
+ *     holds those that are known.
  *   - With a network, Linux also leaves the sockets open that have a name and no file (abstract ones).
  *     The X server of a desktop has one. Use a computer without a desktop session for work you do not
  *     trust.
  *   - Linux ends what is left with its process namespace. On macOS the system is asked for each
- *     process whether it is in this sandbox, so its session, folder and environment do not matter.
+ *     process whether it is in this sandbox, so its session, folder and environment do not matter. One
+ *     that only forks and ends, again and again, can be gone at each look and outlive the run. It stays
+ *     in its sandbox.
+ *   - Shared memory and semaphores without a file are those of the run on Linux. macOS has one set for
+ *     the whole computer, so a program can leave something there for a later run.
+ *   - Linux does not start it as root: bubblewrap would leave the rights of root to the program.
  *   - Services of macOS hand out data that is not in a visible file. The Keychain, the clipboard,
  *     the preferences of the user and the command lines of other programs are closed.
  */
@@ -145,16 +152,25 @@ function copied(...command: readonly string[]): void {
 
 /** The real paths of those that exist. */
 const real = (paths: readonly string[]): string[] =>
-  paths.filter((path) => existsSync(path)).map((path) => realpathSync(path));
+  paths.flatMap((path) => {
+    try {
+      return [realpathSync(path)];
+    } catch {
+      // It is not there, or not any more: a socket of another program lives as long as that one.
+      return [];
+    }
+  });
 
 /**
- * The sockets of services outside the hidden places. A read-only mount does not keep anybody from
- * talking to them.
+ * The sockets of services outside the hidden places and in the folders that are shown. A read-only
+ * mount does not keep anybody from talking to them.
  */
-const sockets = (): string[] => {
+const sockets = (shown: readonly string[]): string[] => {
   const named = readFileSync("/proc/net/unix", "utf8").match(/(?<= )\/.*$/gm) ?? [];
   return [...new Set(real(named))].filter(
-    (path) => statSync(path, { throwIfNoEntry: false })?.isSocket() === true && !isHidden(path),
+    (path) =>
+      statSync(path, { throwIfNoEntry: false })?.isSocket() === true &&
+      (!isHidden(path) || shown.some((folder) => within(path, folder))),
   );
 };
 
@@ -173,7 +189,7 @@ const linux: System = {
       path,
       path,
     ]),
-    ...sockets().flatMap((path) => ["--ro-bind", "/dev/null", path]),
+    ...sockets(view.shown).flatMap((path) => ["--ro-bind", "/dev/null", path]),
     "--bind",
     view.home,
     view.home,
@@ -183,6 +199,7 @@ const linux: System = {
     "--chdir",
     view.app,
     "--unshare-pid",
+    "--unshare-ipc",
     "--die-with-parent",
     ...(view.network ? [] : ["--unshare-net"]),
   ],
@@ -209,6 +226,10 @@ const SERVICES = [
   "com.apple.cfprefsd.agent",
   "com.apple.cfprefsd.daemon",
 ];
+
+/** Services of macOS that load an address for whoever asks, with a network of their own. */
+const LOADERS =
+  '(global-name-prefix "com.apple.nsurlsessiond") (global-name-prefix "com.apple.WebKit") (xpc-service-name-prefix "com.apple.WebKit")';
 
 /** The devices that programs need. The others are the terminals and the ports of the user. */
 const DEVICES = [
@@ -260,7 +281,9 @@ function insideOf(home: string): number[] {
     throw new Error("macOS does not say which processes are in the sandbox, so none is ended");
   const all = new Int32Array(100_000);
   loaded ??= kernel();
-  const pids = [...all.subarray(0, loaded.proc_listallpids(all, all.byteLength))];
+  const count = loaded.proc_listallpids(all, all.byteLength);
+  if (count <= 0) throw new Error("macOS does not list the processes, so none is ended");
+  const pids = [...all.subarray(0, count)];
   return pids.filter((pid) => pid > 1 && mayRead(pid, home) && !mayRead(pid, around));
 }
 
@@ -319,7 +342,11 @@ const macos: System = {
               "(deny network-outbound (remote unix-socket))",
               '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
             ]
-          : ["(deny network-outbound)", '(allow network-outbound (remote ip "localhost:*"))']),
+          : [
+              "(deny network-outbound)",
+              '(allow network-outbound (remote ip "localhost:*"))',
+              `(deny mach-lookup ${LOADERS})`,
+            ]),
         `(allow network-outbound (remote unix-socket ${quoted("subpath", [view.home])}))`,
       ].join("\n"),
     ];
@@ -370,6 +397,8 @@ export function systemOf(platform: NodeJS.Platform = process.platform): System {
   const system = SYSTEMS[platform];
   if (system === undefined)
     throw new InputError(`there is no sandbox for ${platform}, only for Linux and macOS`);
+  if (platform === "linux" && process.getuid?.() === 0)
+    throw new InputError("there is no sandbox for root on Linux, start this as another user");
   if (Bun.which(system.program) === null)
     throw new InputError(`${system.program} is not installed, so there is no sandbox`);
   return system;
@@ -469,6 +498,15 @@ function leave(signal: NodeJS.Signals): void {
   });
 }
 
+/**
+ * For a program that removes more than its sandboxes when it exits: from now on a signal ends it by
+ * `leave`, also while no sandbox is open.
+ */
+export function exitOnSignal(): void {
+  if (open.size === 0) for (const signal of SIGNALS) process.on(signal, leave);
+  open.add(async () => {});
+}
+
 /** Makes a sandbox around a work, gives it to `use` and closes it, whatever happens there. */
 export async function inSandbox<Result>(
   plan: Plan,
@@ -495,7 +533,8 @@ export async function inSandbox<Result>(
   // Not a link either: the copy would be one, and lead out of the sandbox.
   if (cache !== undefined && kind(cache)?.isDirectory() !== true)
     throw new InputError(`the cache ${cache} is not a folder`);
-  const whole = shown.find((path) => within(user, path));
+  const seen = cache === undefined ? shown : [...shown, realpathSync(cache)];
+  const whole = seen.find((path) => within(user, path));
   if (whole !== undefined)
     throw new InputError(`${whole} holds the whole home folder, it cannot be shown in a sandbox`);
 

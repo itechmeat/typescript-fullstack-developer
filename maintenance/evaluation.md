@@ -518,7 +518,9 @@ out from the tokens by the list in `models.json`. An `error` event of Codex make
 connection was lost and came back, so such a run is repeated although it has an answer.
 
 **The agent can read the key it works with**, and its network is open. That of a login ends by itself, that of Codex
-only after some days. `eval-agent.ts` takes the key of Codex out of all that it prints. The token of
+only after some days. `eval-agent.ts` takes the key out of all that it prints, but not out of what the agent writes into
+a file of the work. An install script finds no key: the packages are installed before, in a sandbox of their own. The
+agent also reaches the servers of this computer on localhost, so stop those that it should not see. The token of
 `claude setup-token` and the keys of DeepSeek Harness stay valid long after the run. Make keys for the evaluation, limit
 what they can spend, and withdraw them afterwards.
 
@@ -527,8 +529,9 @@ address and `DSH_GATEWAY_KEY` its key. Then every model with the agent `dsh` is 
 its `model` after the slash.
 
 Each run begins with an empty cache of Bun. To save some seconds of each install, fill one before the runs, with
-`BUN_INSTALL_CACHE_DIR=<folder> bun install --ignore-scripts` in copies of the projects, and give `eval-agent.ts` and
-`check-work.ts` the option `--cache <folder>`. Each run then gets a copy. Give both sides the same.
+`BUN_INSTALL_CACHE_DIR=<folder> bun install --ignore-scripts` in copies of the projects, and give `eval-agent.ts` the
+option `--cache <folder>`. Each run then gets a copy. Give both sides the same. `check-work.ts` has the option too, for a call by
+hand such as `--known`. `score-evals.ts check` does not pass it on, so its installs begin with an empty cache.
 
 A model you have no access to is left out: every table is
 made from the folders that are there. For another model add an entry to `models.json`, for

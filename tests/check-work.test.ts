@@ -19,6 +19,7 @@ import { join, resolve } from "node:path";
 import * as fc from "fast-check";
 
 import type * as CheckWork from "../maintenance/check-work.ts";
+import type * as Lib from "../maintenance/checks/lib.ts";
 import type * as Start from "../maintenance/checks/start.ts";
 import type * as RunEvals from "../maintenance/run-evals.ts";
 import type * as ScoreEvals from "../maintenance/score-evals.ts";
@@ -30,7 +31,8 @@ const KNOWN = join(CHECKS, "known");
 const PROJECTS = join(ROOT, "maintenance/projects");
 /* oxlint-disable typescript/no-unsafe-type-assertion -- the paths are variables, so that a copy can be tested, and the files are ours */
 const work = (await import(SCRIPT)) as typeof CheckWork;
-const { build } = (await import(join(CHECKS, "start.ts"))) as typeof Start;
+const { passes } = (await import(join(CHECKS, "start.ts"))) as typeof Start;
+const { gate } = (await import(join(CHECKS, "lib.ts"))) as typeof Lib;
 const runs = (await import(join(ROOT, "maintenance/run-evals.ts"))) as typeof RunEvals;
 const score = (await import(join(ROOT, "maintenance/score-evals.ts"))) as typeof ScoreEvals;
 interface Fault {
@@ -137,12 +139,14 @@ test("C6 a program that is left behind does not hold the check", async () => {
     writeFileSync(join(dir, "leaves.ts"), leaves);
     writeFileSync(
       join(dir, "package.json"),
-      JSON.stringify({ scripts: { build: "bun leaves.ts" } }),
+      JSON.stringify({ scripts: { typecheck: "bun leaves.ts", test: "true", build: "true" } }),
     );
-    const began = performance.now();
-    expect(await build({ dir, base: dir, tools: dir })).toBe(true);
-    expect(performance.now() - began).toBeLessThan(30_000);
-    process.kill(Number(readFileSync(join(dir, "pid.txt"), "utf8")), "SIGKILL");
+    for (const check of [gate, passes]) {
+      const began = performance.now();
+      expect(await check({ dir, base: dir, tools: dir })).toBe(true);
+      expect(performance.now() - began).toBeLessThan(30_000);
+      process.kill(Number(readFileSync(join(dir, "pid.txt"), "utf8")), "SIGKILL");
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

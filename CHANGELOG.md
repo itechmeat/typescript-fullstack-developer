@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `methodology`: `scripts/methodology/page-check.ts` tries a page in a browser that the computer already has. A plan in JSON gives
   the answers of the server, also slow and failed ones, and the steps of a person. The project gets no package and no file.
+  A POST, PUT, PATCH or DELETE that no answer covers is not sent to the server unless `--allow-writes` is given.
   `references/methodology/page-check.md` has a whole plan.
 - Three traps on the main page: a log line names its fields and never holds a whole request, a secret in Git is replaced,
   ignored and never repeated, and a guard of a route stands in `beforeLoad`.
@@ -22,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `security`: the audit of a skill counts `Bun.WebView` as a way to start another program.
+- `security`: the audit of a skill counts `Bun.WebView` as a way to start another program and to reach the network.
 - `methodology`: the type checker of Stryker works with TypeScript 7 since 10.3.0. The advice to leave
   it out is gone, and the text says when it pays.
 - `bun`: a server that has to run with `--hot` in production gets `NODE_ENV=production` with it. The error page
@@ -35,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   users, `/var/tmp` and the account folder of Claude Code, into which an agent could write a hook. The agent gets
   only a key. Runs no longer share a cache of packages, in which one could leave something for the next: `--cache` names
   a folder that each run gets a copy of.
+- The packages of a work are installed in a sandbox of their own, where no key of an agent is. The key of every agent is
+  taken out of the log of a run, and a run of Codex or DeepSeek Harness that reaches the time limit keeps its log.
+- On macOS the closed network of a check is closed for the services that load an address for a program as well.
+- `maintenance/check-work.ts` starts the check outside the work, whose `bunfig.toml` could load a program that wrote the verdict.
+- The sandbox refuses to start as root on Linux.
 - `maintenance/run-evals.ts` takes no answer from a command that ended with an error. It measured such a run
   although its work could be missing.
 

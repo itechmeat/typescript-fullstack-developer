@@ -6,14 +6,18 @@
  *   P3  The answers are given in their order, each one as often as its `times` says.
  *   P4  A wrong plan is refused with the name of the field, and the example in the error is right.
  *   P5  Without a plan, a check or a browser that starts, and for an address that does not load, the
- *       exit code is 2 and nothing is on stdout.
+ *       exit code is 2 and nothing is on stdout. What does not load later is a failed step.
  *   P6  A right page passes. Each seeded fault of it is found, and by the step that asks for it.
  *   P7  A control that a person could not use ends the run with its reason, and so does a page that hangs.
  *   P8  Errors, uncaught errors and failed requests are listed, also when every step is ok.
- *   P9  No typed text, cookie or header is printed, and a long text is cut and says so.
- *   P10 No process and no file is left behind, also after a signal.
+ *   P9  No typed text, cookie or header is printed, and a long text or list is cut and says so.
+ *   P10 No process and no file is left behind, also after a signal, and no download is saved.
+ *   P11 A write that no answer covers does not reach a server, and its step names it. With
+ *       --allow-writes it does.
+ *   P12 No dialog holds the run. Each is accepted and listed.
+ *   P13 A browser is first started with its own sandbox.
  *
- * P6 to P10 need a browser. Without one they are skipped, and their names say so. With
+ * P6 to P12 need a browser. Without one they are skipped, and their names say so. With
  * SANDBOX_REQUIRED=1, as in the pipeline, they fail there instead.
  */
 import { afterAll, expect, test } from "bun:test";
@@ -24,9 +28,10 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 import * as fc from "fast-check";
@@ -110,6 +115,11 @@ test("P2 a text is found without case and white space, a number only as a whole"
       expect(shows(page, `${count} items`)).toBe(true);
       expect(shows(`${digit}${count} items`, `${count} items`)).toBe(false);
       expect(shows(`page ${count}${digit}`, `page ${count}`)).toBe(false);
+      for (const mark of [",", "."]) {
+        expect(shows(`${digit}${mark}${count} items`, `${count} items`)).toBe(false);
+        expect(shows(`page ${count}${mark}${digit}`, `page ${count}`)).toBe(false);
+        expect(shows(`page ${count}${mark} ${digit}`, `page ${count}`)).toBe(true);
+      }
       expect(shows(page, `${a}.${b}`)).toBe(false);
     }),
   );
@@ -151,6 +161,8 @@ test("P4 a wrong plan is refused with its field, and the example of the error is
     ["steps[1].open", { open: "books" }],
     ["steps[1].open", { open: "http://a.test/" }],
     ["steps[1].at", { at: "//a.test" }],
+    ["steps[1].open", { open: "/\\a.test/" }],
+    ["steps[1].open", { open: "/\t/a.test/" }],
     ["steps[1].asked", { asked: "api" }],
     ["steps[1].notAsked", { notAsked: 1 }],
     ["steps[1].type", { type: "woolf" }],
@@ -222,6 +234,7 @@ test("P5 a run that proves nothing is an input error", async () => {
     ["either --url or --dir", good, []],
     ["either --url or --dir", good, [...dir, "--url", "http://127.0.0.1"]],
     ["--url needs an address", good, ["--url", "localhost:5173"]],
+    ["--url takes no path", good, ["--url", "http://localhost:5173/app"]],
     ["--dir needs a value", good, ["--dir"]],
     ["unknown argument", good, [...dir, "--headed"]],
   ];
@@ -233,6 +246,17 @@ test("P5 a run that proves nothing is an input error", async () => {
   const help = Bun.spawnSync([process.execPath, SCRIPT, "--help"]);
   expect(help.exitCode).toBe(0);
   expect(help.stdout.toString()).toContain("Usage:");
+});
+
+test("P13 a browser is first started with its own sandbox", async () => {
+  const root = folder({ browser: '#!/bin/sh\necho "start $*" >> "$0.txt"\nexit 1\n' });
+  const browser = join(root, "browser");
+  chmodSync(browser, 0o755);
+  const plan = { steps: [OPEN, { sees: "Hello" }] };
+  expect((await check(plan, ["--dir", SITE], { CHROME_PATH: browser })).code).toBe(2);
+  const starts = readFileSync(`${browser}.txt`, "utf8").trim().split("\n");
+  expect(starts[0]).not.toContain("--no-sandbox");
+  expect(starts.at(-1)).toContain("--no-sandbox");
 });
 
 // --- with a browser ------------------------------------------------------------------------------
@@ -278,8 +302,8 @@ const books = () => {
       const rows = await get("/api/books" + (field.value === "" ? "" : "?author=" + field.value));
       line.textContent = rows.length === 0 ? "No books" : rows.length + " books";
       for (const { name } of rows) list.append(Object.assign(document.createElement("li"), { textContent: name }));
-    } catch {
-      line.textContent = "Could not load";
+    } catch (error) {
+      line.textContent = "Could not load" + (error instanceof TypeError ? ": no connection" : "");
     }
   };
   field.oninput = load;
@@ -316,6 +340,28 @@ const SEARCH = {
     { asked: "/api/books?author=woolf" },
   ],
 };
+/** Each kind of answer, and the state while one is on its way. */
+const KINDS = {
+  answers: [
+    { url: "/api/books?author=slow", json: [], delay: 1500 },
+    { url: "/api/books?author=lost", fail: true },
+    { url: "/api/books?author=text", text: "[1, 2, 3]" },
+    { url: "/api/books", json: [1] },
+  ],
+  steps: [
+    { open: "/books" },
+    { sees: "1 books" },
+    { type: { Author: "slow" } },
+    { wait: 300 },
+    { sees: "Loading" },
+    { not: "No books" },
+    { sees: "No books" },
+    { type: { Author: "lost" } },
+    { sees: "Could not load: no connection" },
+    { type: { Author: "text" } },
+    { sees: "3 books" },
+  ],
+};
 const GUARD = {
   steps: [
     { open: "/account" },
@@ -342,6 +388,7 @@ real("P6 a right page passes and each seeded fault is found by its step", async 
     ["the plan of the reference", shown, app(), 0],
     ["a right search", SEARCH, app(), 0],
     ["a right guard", GUARD, app(), 0],
+    ["each kind of answer", KINDS, app(), 0],
     ['FAILED  4  sees "2 books"', SEARCH, app("rows.length +", "rows.length + 1 +"), 1],
     ['FAILED  6  not "No books"', SEARCH, app('"Loading"', '"No books"'), 1],
     [
@@ -366,6 +413,8 @@ real("P6 a right page passes and each seeded fault is found by its step", async 
     expect({ wanted, code, err, out }).toMatchObject({ wanted, code: exit, err: "" });
     if (exit === 1) expect(out).toContain(wanted ?? "");
     if (exit === 0) expect(out).not.toContain("FAILED");
+    // The answer 500 of the plan is wanted, so it is no error.
+    if (wanted === "a right search") expect(out).toContain("\nno errors\n");
   }
 });
 
@@ -383,12 +432,191 @@ real("P5 an address that does not load is an input error, a running server is us
   expect(err).toContain("does not load: net::ERR_CONNECTION_REFUSED");
 });
 
+const page = (html: string) =>
+  new Response(`<!doctype html>${html}`, { headers: { "content-type": "text/html" } });
+
+real("P5 only the first address that does not load is an input error", async () => {
+  const silence = Promise.withResolvers<Response>();
+  const server = Bun.serve({
+    port: 0,
+    fetch: async ({ url }) => (url.endsWith("/hangs") ? silence.promise : page("<h1>Hello</h1>")),
+  });
+  const [hangs, sees] = [{ open: "/hangs" }, { sees: "Hello" }];
+  const [first, later] = await each(
+    [
+      [hangs, sees],
+      [OPEN, sees, hangs],
+    ],
+    async (steps) => check({ steps }, ["--url", server.url.origin]),
+  );
+  await server.stop(true);
+  expect(first).toMatchObject({ code: 2, out: "" });
+  expect(first?.err).toContain("/hangs does not load: nothing came in 10 s");
+  expect(later).toMatchObject({ code: 1, err: "" });
+  expect(later?.out).toContain('ok      2  sees "Hello"\nFAILED  3  open "/hangs"\n  why: http');
+});
+
+const WRITES = `<h1>Writes</h1><output></output>
+<button onclick="send('POST', '/api/books')">Add</button>
+<button onclick="send('PUT', other + '/api/far')">Far</button>
+<button onclick="navigator.sendBeacon('/api/beacon', 'x')">Beacon</button>
+<form method="post" action="/api/form"><button>Send</button></form>
+<script>
+const other = "OTHER";
+const send = (method, path) =>
+  fetch(path, { method }).then(({ status }) => status, () => "failed")
+    .then((text) => { document.querySelector("output").textContent = method + " " + text; });
+</script>`;
+
+real("P11 a write without an answer reaches a server only with --allow-writes", async () => {
+  const got: string[] = [];
+  const far = Bun.serve({
+    port: 0,
+    fetch({ method, url }) {
+      got.push(`${method} ${new URL(url).pathname}`);
+      const allow = { "access-control-allow-origin": "*", "access-control-allow-methods": "PUT" };
+      return new Response("", { headers: url.endsWith("/closed") ? {} : allow });
+    },
+  });
+  const near = Bun.serve({
+    port: 0,
+    fetch({ method, url }) {
+      const { pathname } = new URL(url);
+      if (pathname.startsWith("/api")) got.push(`${method} ${pathname}`);
+      return page(WRITES.replace("OTHER", far.url.origin));
+    },
+  });
+  const args = ["--url", near.url.origin];
+  try {
+    const answers = [
+      { url: "/api/books", method: "POST", status: 201, times: 1 },
+      { url: "/api/far", method: "GET" },
+    ];
+    const steps = [
+      OPEN,
+      { click: "Add" },
+      { sees: "POST 201" },
+      { click: "Add" },
+      { sees: "POST failed" },
+      { click: "Far" },
+      { sees: "PUT failed" },
+      { click: "Beacon" },
+      { click: "Send" },
+      { wait: 300 },
+      { sees: "Writes" },
+    ];
+    const kept = await check({ answers, steps }, args);
+    expect(kept).toMatchObject({ code: 0, err: "" });
+    expect(got).toEqual([]);
+    const lines = kept.out.split("\n");
+    for (const [step, request] of [
+      ["4  click", "POST /api/books"],
+      ["6  click", `PUT ${far.url.origin}/api/far`],
+      ["8  click", "POST /api/beacon"],
+    ] as const) {
+      const index = lines.findIndex((line) => line.startsWith(`ok      ${step}`));
+      expect(lines[index + 1]).toStartWith(`  not sent: ${request}, no answer`);
+    }
+    // The browser sends a form a moment after the click, so a later step can be the one that names it.
+    expect(kept.out).toContain("  not sent: POST /api/form, no answer");
+    expect(lines.filter((line) => line.includes("not sent"))).toHaveLength(4);
+    const json = await check({ steps: [OPEN, { click: "Add" }, { sees: "failed" }] }, [
+      ...args,
+      "--json",
+    ]);
+    expect(JSON.parse(json.out)).toMatchObject({
+      steps: [{ notSent: [] }, { notSent: ["POST /api/books"] }, { notSent: [] }],
+    });
+    expect(got).toEqual([]);
+
+    const sent = await check(
+      {
+        answers: [{ url: "/api/far", method: "GET" }],
+        steps: [
+          OPEN,
+          { click: "Add" },
+          { sees: "POST 200" },
+          { click: "Far" },
+          { sees: "PUT 200" },
+        ],
+      },
+      [...args, "--allow-writes"],
+    );
+    expect(sent).toMatchObject({ code: 0, err: "" });
+    expect(sent.out).not.toContain("not sent");
+    // The other server is asked for its permission, the script does not give it in its place.
+    expect(got).toEqual(["POST /api/books", "OPTIONS /api/far", "PUT /api/far"]);
+  } finally {
+    await Promise.all([near.stop(true), far.stop(true)]);
+  }
+});
+
+real("P11 a service worker is no way around it", async () => {
+  const got: string[] = [];
+  const files: Readonly<Record<string, string>> = {
+    "/worker.js": `addEventListener("install", () => skipWaiting());
+      addEventListener("activate", (event) => event.waitUntil(clients.claim()));
+      addEventListener("fetch", (event) => event.respondWith(fetch(event.request)));`,
+    "/": `<!doctype html><output></output><script>
+      const say = (text) => { document.querySelector("output").textContent = text; };
+      navigator.serviceWorker.register("/worker.js")
+        .then(() => navigator.serviceWorker.ready).then(() => say("Ready"));
+    </script><button onclick="fetch('/api/a', { method: 'POST' }).catch(() => say('Lost'))">Add</button>`,
+  };
+  const server = Bun.serve({
+    port: 0,
+    fetch({ method, url }) {
+      const { pathname } = new URL(url);
+      if (method === "POST") got.push(pathname);
+      const type = pathname === "/" ? "text/html" : "text/javascript";
+      return new Response(files[pathname] ?? "", { headers: { "content-type": type } });
+    },
+  });
+  const steps = [OPEN, { sees: "Ready" }, { reload: true }, { click: "Add" }, { sees: "Lost" }];
+  const { code, out } = await check({ steps }, ["--url", server.url.origin]);
+  await server.stop(true);
+  expect({ code, got, out }).toMatchObject({ code: 0, got: [] });
+});
+
+real("P12 no dialog holds the run, and each is listed", async () => {
+  const dir = folder({
+    "index.html": `<h1>Dialogs</h1><output></output>
+      <label>Size<select onchange="say(confirm('Change?') ? 'changed' : 'kept')"><option>S<option>M</select></label>
+      <button onclick="say(prompt('Name?', 'Ann'))">Ask</button>
+      <button onclick="window.addEventListener('beforeunload', (event) => event.preventDefault())">Edit</button>
+      <script>
+        const say = (text) => { document.querySelector("output").textContent = text; };
+        alert("Welcome");
+      </script>`,
+  });
+  const steps = [
+    OPEN,
+    { type: { Size: "M" } },
+    { sees: "changed" },
+    { click: "Ask" },
+    { sees: "Ann" },
+    { click: "Edit" },
+    { reload: true },
+    { not: "Ann" },
+    { click: "Edit" },
+    { open: "/two" },
+    { at: "/two" },
+  ];
+  const { code, out, err } = await check({ steps }, ["--dir", dir]);
+  expect({ code, err, out }).toMatchObject({ code: 0, err: "" });
+  for (const said of ["alert was accepted: Welcome", "confirm was accepted: Change?"])
+    expect(out).toContain(said);
+  for (const said of ["prompt was accepted: Name?", "beforeunload was accepted"])
+    expect(out).toContain(said);
+});
+
 const HARD = `<!doctype html><title>Hard</title><h1>Hard page</h1>
 <style>.small { position: absolute; width: 1px; height: 1px; overflow: hidden }</style>
 <p class="small">For readers only</p><p style="opacity:0">Transparent</p><p hidden>Hidden text</p>
+<div style="height:0;overflow:hidden">Collapsed text</div><p>Line one<br>Line two</p>
 <details><summary>More</summary>Folded text</details><p>13 items</p><part-box></part-box>
 <form><label>Email *<input name="email"></label><input name="city" placeholder="Your city">
-<label>Kind<select name="kind"><option>One<option>Two</select></label>
+<label>Kind<select name="kind"><option>One<option>Two<option disabled>Sold out</select></label>
 <label>Day<input type="date" name="day"></label><label>Password<input type="password" name="pw"></label>
 <label>Locked<input readonly></label><label><input type="checkbox" class="small" name="agree">I agree</label>
 <button>Send</button></form><output></output>
@@ -396,7 +624,7 @@ const HARD = `<!doctype html><title>Hard</title><h1>Hard page</h1>
 <button onclick="this.after(confirm('Sure?') ? 'Removed' : 'Kept')">Remove</button>
 <button onclick="cover.hidden = false">Cover</button><button onclick="for (;;);">Hang</button>
 <button onclick="boom()">Boom</button><button onclick="save()">Save</button>
-<a href="#/route">Route</a>
+<a href="#/route">Route</a><a href="#/dead" style="pointer-events:none">Dead</a>
 <div id="cover" hidden style="position:fixed;inset:0"></div>
 <script>
 const say = (text) => { document.querySelector("output").textContent = text; };
@@ -428,7 +656,14 @@ const onHard = async (...steps: readonly object[]) =>
   );
 
 real("P6 only what a person sees is visible, and controls work as for a person", async () => {
-  const unseen = ["For readers only", "Transparent", "Hidden text", "Folded text", "3 items"];
+  const unseen = [
+    "For readers only",
+    "Transparent",
+    "Hidden text",
+    "Collapsed text",
+    "Folded text",
+    "3 items",
+  ];
   const fields = {
     email: "a@b",
     "your city": "Rome",
@@ -441,6 +676,7 @@ real("P6 only what a person sees is visible, and controls work as for a person",
       [
         ...unseen.map((not) => ({ not })),
         { sees: "in the SHADOW" },
+        { sees: "Line one Line two" },
         { click: "More" },
         { sees: "Folded text" },
       ],
@@ -482,6 +718,8 @@ real(
       ['"Locked" is read-only', [{ type: { Locked: "a" } }]],
       ['is covered by <div id="cover"', [{ click: "Cover" }, { click: "Save" }]],
       ['"Kind" has only the options One, Two', [{ type: { Kind: "Three" } }]],
+      ['"Kind" has the option "Sold out" disabled', [{ type: { Kind: "Sold out" } }]],
+      ['"Dead" does not get the click, it goes to <body>', [{ click: "Dead" }]],
       ["the page does not answer", [{ click: "Hang" }]],
     ];
     const work = async (steps: readonly object[]) => onHard(...steps, { sees: "Hard page" });
@@ -493,23 +731,51 @@ real(
   },
 );
 
+real("P7 a control is waited for while the pages change", async () => {
+  // Each page goes on to the next, so what was found in one is gone in the middle of the search.
+  const fields = Array.from({ length: 30 }, () => '<input placeholder="Another">').join("");
+  const dir = folder({
+    "index.html": `<script>
+      const page = Number(location.search.slice(1));
+      document.write(page < 40 ? '${fields}' : '<input placeholder="Last" oninput="this.after(this.value)">');
+      if (page < 40) setTimeout(() => location.replace("/?" + (page + 1)), 5);
+    </script>`,
+  });
+  const plan = { steps: [OPEN, { type: { Last: "here" } }, { sees: "here" }] };
+  const ran = await each([1, 2, 3], async () => check(plan, ["--dir", dir]));
+  for (const { code, out } of ran) expect({ code, out }).toMatchObject({ code: 0 });
+});
+
 real("P8 the errors of the page are listed although every step is ok", async () => {
   const { code, out } = await onHard({ sees: "Hard page" }, { click: "Boom" });
   expect(code).toBe(0);
   for (const error of ["login form failed", "Error: thrown error", "Error: lost promise"])
     expect(out).toContain(error);
   const asset = folder({
-    "index.html": '<h1>Hello</h1><img src="/a.png"><script>fetch("/api/b")</script>',
+    "index.html":
+      '<h1>Hello</h1><img src="/a.png"><img src="/out.png"><script>fetch("/api/b")</script>',
   });
+  symlinkSync(join(folder({ "out.png": "x" }), "out.png"), join(asset, "out.png"));
   const plan = { answers: [{ url: "/api/c" }], steps: [OPEN, { asked: "/api/b" }, { wait: 100 }] };
   const { out: listed } = await check(plan, ["--dir", asset]);
-  for (const line of ["GET /a.png -> 404", "GET /api/b -> 404"]) expect(listed).toContain(line);
+  for (const line of ["GET /a.png -> 404", "GET /out.png -> 404", "GET /api/b -> 404"])
+    expect(listed).toContain(line);
   const json = await check(plan, ["--dir", asset, "--json"]);
   expect(JSON.parse(json.out)).toMatchObject({
     ok: true,
     notTried: 0,
     steps: [{ step: 'open "/"', ok: true }, { ok: true }, { ok: true }],
   });
+  const failing = { steps: [OPEN, { at: "/nowhere" }, { sees: "Hello" }] };
+  const failed = await check(failing, ["--dir", asset, "--json"]);
+  expect(failed.code).toBe(1);
+  expect(JSON.parse(failed.out)).toMatchObject({
+    ok: false,
+    notTried: 1,
+    failure: { why: "the page is at another address after 5 s", text: "Hello" },
+  });
+  expect(failed.out).toContain('"GET /api/b -> 404"');
+  expect(failed.out).toContain('"address": "http://127.0.0.1:');
 });
 
 real("P9 no secret is printed, and a long text is cut", async () => {
@@ -522,6 +788,51 @@ real("P9 no secret is printed, and a long text is cut", async () => {
   const long = folder({ "index.html": `<p>${"a".repeat(1499)}bc</p>` });
   const { out } = await check({ steps: [OPEN, { not: "abc" }] }, ["--dir", long]);
   expect(out).toContain(`${"a".repeat(1499)}b\n    [cut, 1501 characters]`);
+  const many = Array.from({ length: 33 }, (_, index) => `<button>B${index}</button>`).join("");
+  const steps = [OPEN, { click: "None" }, { sees: "B1" }];
+  const { out: named } = await check({ steps }, ["--dir", folder({ "index.html": many })]);
+  expect(named).toContain('"B29", and 3 more');
+});
+
+real(
+  "P10 a profile that cannot be removed is named and does not change the exit code",
+  async () => {
+    const closed = folder();
+    const server = Bun.serve({
+      port: 0,
+      fetch: () => {
+        chmodSync(closed, 0o500);
+        return page("<h1>Hello</h1>");
+      },
+    });
+    const plan = { steps: [OPEN, { sees: "Hello" }] };
+    const { code, out, err } = await check(plan, ["--url", server.url.origin], { TMPDIR: closed });
+    chmodSync(closed, 0o700);
+    await server.stop(true);
+    expect({ code, err }).toMatchObject({ code: 0 });
+    expect(out).toContain("ok: 2 step(s)");
+    expect(err).toContain("page-check-");
+  },
+);
+
+real("P10 a page saves no file", async () => {
+  // The browser asks one of the two for the home of the user.
+  const user = folder();
+  mkdirSync(join(user, "Downloads"));
+  const dir = folder({
+    "index.html": `<h1>Saves</h1><script>
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(["x"]));
+      link.download = "saved.txt";
+      link.click();
+    </script>`,
+  });
+  const caches = process.platform === "darwin" ? "Library/Caches" : ".cache";
+  const { PLAYWRIGHT_BROWSERS_PATH = join(homedir(), caches, "ms-playwright") } = process.env;
+  const env = { HOME: user, CFFIXED_USER_HOME: user, PLAYWRIGHT_BROWSERS_PATH };
+  const plan = { steps: [OPEN, { sees: "Saves" }, { wait: 700 }] };
+  expect((await check(plan, ["--dir", dir], env)).code).toBe(0);
+  expect(readdirSync(join(user, "Downloads"))).toEqual([]);
 });
 
 real("P10 a signal leaves no process and no profile behind", async () => {
