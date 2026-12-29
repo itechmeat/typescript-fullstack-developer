@@ -75,7 +75,9 @@ apart from volume.
    which the agent sees neither this repository, nor other skills, nor the run of
    the other side. `maintenance/sandbox.ts` makes it on Linux and on macOS from one description of
    what is visible. The agent has a home folder of its own that lasts as long as the run, and the work
-   stands there as `~/app`: its real path would tell the task, the model and the side.
+   stands there as `~/app`: its real path would tell the task, the model and the side. On Linux that path still
+   stands in the table of mounts (`/proc`) for an agent that looks there. No run gets anything from another one,
+   also no cache of packages.
 2. The side with the skill gets it as a user would, without `evals/`, `tests/`
    and `maintenance/`, which hold the expected behaviour.
 3. Model, effort, tools and time limit are the same on both sides. The agent
@@ -93,9 +95,10 @@ apart from volume.
    - nothing can be written to `/tmp`: the agent gets "Operation not permitted" there and has a folder of its
      own in `TMPDIR`;
    - a check without a network still reaches the servers that run on the same computer, because the loopback
-     is shared. On Linux it has a loopback of its own;
-   - a process that the agent left behind is ended when it has the home folder of the run in its environment
-     or its working folder there. A program of the system that was started in the background from `/` can stay.
+     is shared. On Linux it has a loopback of its own.
+
+   On Linux an agent, which has the network, also reaches the sockets that have a name and no file. The X
+   server of a desktop has one, so use a computer without a desktop session there.
 
    Both sides of a comparison meet the same.
 
@@ -182,7 +185,8 @@ These numbers explain a result. None of them decides alone.
 3. **Time and price**, without the skill and with it, in the same table as the runs done right.
    The time is the average of a run from the request to the last answer. The price is worked out from
    the tokens of the log, cached ones apart, by the price list of OpenRouter on the day of the
-   runs, also where the runs were paid by a subscription. One list makes the models comparable.
+   runs, also where the runs were paid by a subscription. One list makes the models comparable. The date of the
+   list is in `maintenance/cards/models.json`.
 4. Which files of the skill were opened.
 
 Use of the tools, templates or layout of the skill is never evidence of a benefit.
@@ -331,7 +335,8 @@ verdict nor the averages of the proof, because the result was known when it was 
 ## Results
 
 2026-12-29, the text of 0.6.1, the 33 reserve tasks, five models at high effort, one run per side, two judges,
-all on macOS on the same day. This is a repeat, not a proof: the results of these tasks were known.
+all on macOS on the same day. The prices are those of 2026-12-26. This is a repeat, not a proof: the results of these
+tasks were known.
 
 **Agents did 85% of the tasks right with the skill and 74% without it, 140 and 122 of 165.** The gain is above
 chance, but it is smaller than the 15 points that the rule asks for, so two of the four conditions do not hold:
@@ -391,9 +396,10 @@ What to know about these numbers:
    of GLM-5.3 Flash. One run per side cannot say whether that is chance.
 5. On macOS nothing can be written to `/tmp`. Agents met this refusal in 47 of 165 runs without the skill and in 83 with it. The
    wrong works with the skill that had met it were read: none was wrong because of it.
-6. The computer was overloaded for some minutes, so the seconds are rough. The prices are not affected.
+6. The computer was overloaded for some minutes, so the seconds are rough. The prices are not affected. The runs still
+   shared a cache of packages. Now each begins with an empty one, and an install takes some seconds longer.
 7. The use of the reference book is not proven. In an earlier measurement Claude Haiku 5.5 did nearly as well with
-   the main page alone as with the whole skill, 27 and 28 of 33.
+   the main page alone as with the whole skill.
 8. The failures of these tasks were read after the measurement, to improve the skill. By the rule under [Tasks](#tasks)
    they are development tasks from then on, and the next proof needs new reserve tasks.
 
@@ -490,28 +496,39 @@ namespaces. On macOS `sandbox-exec` is a part of the system. The tasks with a Qu
 | Claude Code      | As its documentation says         | A login in a folder of its own: `CLAUDE_CONFIG_DIR=<folder> claude`, then `/login`. Or `CLAUDE_CODE_OAUTH_TOKEN` in the environment, made by `claude setup-token` |
 | DeepSeek Harness | `npm install -g @deepseek-ai/dsh` | The keys `OPENCODE_API_KEY` and `ZAI_API_KEY` in the environment, or a gateway of your own                                                                        |
 
-An ordinary login in the account folder is enough on both systems. On macOS Claude Code keeps it in the Keychain,
-which the sandbox closes, because an agent could read every secret in it. `maintenance/claude-login.ts` reads the login
-outside, and the agent gets a key that lasts some hours and an empty account folder. A key that ends in less than 40 minutes is
-renewed first: Claude Code is started once outside the sandbox and asks the smallest model one short question. With
-`CLAUDE_CODE_OAUTH_TOKEN` no account folder is needed: leave `--account` out of the commands below.
+An ordinary login in the account folder is enough on both systems. Claude Code keeps it in a file of that folder on
+Linux and in the Keychain on macOS. The sandbox closes both. `maintenance/claude-login.ts` reads the login outside, and the
+agent gets a key that lasts some hours at most and an empty account folder. For a key that ends in less than 40 minutes a
+renewal is tried first: Claude Code is started once outside the sandbox and asks the smallest model one short question. When it
+does not renew the key, one that lasts 5 more minutes is still used. A run that outlives it has no answer and is repeated.
+With `CLAUDE_CODE_OAUTH_TOKEN` no account folder is needed: leave `--account` out of the commands below.
+
+**The agent can read the key it works with**, and its network is open. That of a login ends by itself. The token of
+`claude setup-token` and the keys of DeepSeek Harness stay valid long after the run. Make keys for the evaluation, limit
+what they can spend, and withdraw them afterwards.
 
 A gateway that speaks the Messages API can stand in for the providers of the harness. `DSH_GATEWAY_URL` is its
 address and `DSH_GATEWAY_KEY` its key. Then every model with the agent `dsh` is asked there, under the part of
 its `model` after the slash.
+
+Each run begins with an empty cache of Bun. To save some seconds of each install, fill one before the runs, with
+`BUN_INSTALL_CACHE_DIR=<folder> bun install --ignore-scripts` in copies of the projects, and give `eval-agent.ts` and
+`check-work.ts` the option `--cache <folder>`. Each run then gets a copy. Give both sides the same.
 
 A model you have no access to is left out: every table is
 made from the folders that are there. For another model add an entry to `models.json`, for
 another agent an adapter that reads the prompt from its input and prints the events of
 `claude -p --output-format stream-json --verbose`. The steps were run on Linux with Bun 1.5.0, Claude
 Code 2.1.354, DeepSeek Harness 0.3.0-rc.2 and bubblewrap 0.11.1. The programs that check a
-work were run with their known works on both systems, on macOS 27.3.1. The measurement under Results was made on macOS.
+work were run with their known works on both systems, on macOS 27.3.1. The measurement under Results was made on macOS with
+Bun 1.5.0, Claude Code 2.1.358 and DeepSeek Harness 0.2.2-rc.5. These were read after the runs. Claude Code updates
+itself, so some runs may have had an earlier version, but none before 2.1.354.
 
 Work outside this repository, in a folder that no agent instructions apply to. Both have to be in a
-place that the sandbox hides. On Linux that is your home folder or `/tmp`. On macOS it is `/Users`, `/Volumes`,
-`/tmp` or the folder for temporary files, and the work has to be on the volume of `/tmp`: macOS cannot show a folder
-in a second place, so it is moved into the home of the run and back at the end. Leave its place free meanwhile. When it
-cannot be moved back, nothing is deleted and the error names the folder where it lies. All paths in the
+place that the sandbox hides: your home folder or the folder for temporary files, on Linux also `/home`, `/tmp` and
+`/var/tmp`, on macOS also `/Users`, `/Volumes` and `/tmp`. On macOS the work has to be on the volume
+of `/tmp`: macOS cannot show a folder in a second place, so it is moved into the home of the run and back at the end.
+Leave its place free meanwhile. When it cannot be moved back, nothing is deleted and the error names the folder where it lies. All paths in the
 commands are absolute: an agent is started in the folder of its run.
 
 ```bash
@@ -522,9 +539,10 @@ mkdir -p evaluation/tools && cd evaluation
 TASKS=$(bun $SKILL/score-evals.ts tasks)
 ```
 
-The 66 runs of a model take one to two and a half hours, one after the other. By the price list
-60 of them cost about 17 USD for Claude Opus 5.6, 9 USD for Claude Sonnet 5.6 and less than 1 USD for each
-of the small models. Each judge needs longer than that for all runs, and its price was not measured.
+The 66 runs of a model take one and a half to a little over three hours, one after the other. By the price list they
+cost about 28 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.40 USD for Claude Haiku 5.5, 1.10 USD for
+DeepSeek V4.1 Flash and 0.50 USD for GLM-5.3 Flash. Each judge needs longer than that for all runs,
+and its price was not measured.
 
 Try the steps 2 to 4 with one task and one model first, `TASKS=metric-per-user`. Then read
 `answer.md` and `events.jsonl` of both sides: whether the agent could install and run what it

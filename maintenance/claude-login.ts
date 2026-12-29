@@ -1,27 +1,21 @@
 /**
  * For maintainers of the skill: where eval-agent.ts gets the login of an account folder of Claude
- * Code from. On Linux it is a file in that folder, so the sandbox shows the folder. On macOS Claude
- * Code keeps it in the Keychain, which the sandbox closes, because an agent could read every secret
- * in it. So it is read here, outside, and the agent gets only the key that opens the account for
- * some hours.
+ * Code from. On Linux it is the file .credentials.json in that folder, on macOS an item of the
+ * Keychain. It is read here, outside of the sandbox, and the agent gets only the key that opens the
+ * account for some hours. The folder and the Keychain stay closed for it: an agent that can write
+ * there leaves a hook that the next Claude Code of the user runs outside.
  *
- * The item in the Keychain also holds the token that makes new keys. That one is never passed on.
- * Neither of them is written to a file, a command line or a message.
+ * The login also holds the token that makes new keys. That one is never passed on. Neither of them
+ * is written to a file, a command line or a message.
  *
  * A key that ends too soon is renewed by Claude Code itself: it is started once, outside the
  * sandbox, without tools and settings, with the smallest model, and has one minute.
  */
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { InputError, number, record, text } from "./run-evals.ts";
-
-/** What opens the account: the folder with the login, or the way to get a key. */
-export interface Login {
-  readonly folder?: string;
-  readonly token?: () => Promise<string>;
-}
 
 /** Longer than a run of the evaluation is allowed to take. A shorter key is asked to be renewed. */
 const LASTS = 40 * 60_000;
@@ -35,9 +29,15 @@ const ENOUGH = 5 * 60_000;
 export const serviceOf = (account: string): string =>
   `Claude Code-credentials-${new Bun.CryptoHasher("sha256").update(account).digest("hex").slice(0, 8)}`;
 
-function itemOf(service: string): string | undefined {
+function itemOf(account: string): string | undefined {
+  if (process.platform !== "darwin")
+    try {
+      return readFileSync(join(account, ".credentials.json"), "utf8");
+    } catch {
+      return undefined;
+    }
   const { stdout, exitCode } = Bun.spawnSync(
-    ["/usr/bin/security", "find-generic-password", "-s", service, "-w"],
+    ["/usr/bin/security", "find-generic-password", "-s", serviceOf(account), "-w"],
     { stderr: "ignore", timeout: 60_000 },
   );
   return exitCode === 0 ? stdout.toString() : undefined;
@@ -95,9 +95,9 @@ function keyIn(item: string | undefined): { token: string; ends: number } | unde
 export async function keyOf(account: string, read = itemOf, renew = renewed): Promise<string> {
   const again = `Log in with: CLAUDE_CONFIG_DIR=${JSON.stringify(account)} claude, then /login`;
   const key = () => {
-    const found = keyIn(read(serviceOf(account)));
+    const found = keyIn(read(account));
     if (found === undefined)
-      throw new InputError(`the Keychain has no login of Claude Code for ${account}. ${again}`);
+      throw new InputError(`there is no login of Claude Code for ${account}. ${again}`);
     return found;
   };
   const first = key();
@@ -109,8 +109,3 @@ export async function keyOf(account: string, read = itemOf, renew = renewed): Pr
     `the login of Claude Code for ${account} lasts less than 5 minutes and was not renewed. ${again}`,
   );
 }
-
-export const loginOf = (account: string): Login =>
-  process.platform === "darwin"
-    ? { token: () => keyOf(account) }
-    : { folder: realpathSync(account) };

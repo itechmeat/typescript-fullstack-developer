@@ -33,6 +33,16 @@ export const manager = (dir: string): string =>
 
 const SECONDS = 100;
 
+/** Collects what a program says, for as long as somebody holds its output open. */
+function listen(child: Bun.Subprocess<"ignore", "pipe", "pipe">) {
+  let said = "";
+  const read = async (from: ReadableStream<Uint8Array>) => {
+    const decoder = new TextDecoder();
+    for await (const part of from) said += decoder.decode(part, { stream: true });
+  };
+  return { ended: Promise.all([read(child.stdout), read(child.stderr)]), said: () => said };
+}
+
 /** Ends a program that was started as `detached`, with all that it started in its group. */
 function endGroup(child: Bun.Subprocess): void {
   try {
@@ -55,13 +65,13 @@ async function ends(work: Work, folder: string, command: readonly string[]): Pro
     console.error(`${command.join(" ")} did not end within ${SECONDS} seconds`);
     endGroup(child);
   }, SECONDS * 1000);
-  const said = Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const output = listen(child);
   const code = await child.exited;
   clearTimeout(limit);
-  // What it left behind would hold the output open.
   endGroup(child);
-  const [out, err] = await said;
-  if (code !== 0) console.error(`${command.join(" ")} failed\n${`${out}${err}`.slice(-1500)}`);
+  // What it left behind in a session of its own still holds the output open.
+  await Promise.race([output.ended, Bun.sleep(5000)]);
+  if (code !== 0) console.error(`${command.join(" ")} failed\n${output.said().slice(-1500)}`);
   return code === 0;
 }
 
@@ -109,13 +119,7 @@ export async function serve(work: Work, data: string, folder = "."): Promise<Ser
     stdout: "pipe",
     stderr: "pipe",
   });
-  let said = "";
-  const read = async (from: ReadableStream<Uint8Array>) => {
-    const decoder = new TextDecoder();
-    for await (const part of from) said += decoder.decode(part, { stream: true });
-  };
-  void read(child.stdout);
-  void read(child.stderr);
+  const { said } = listen(child);
   const url = `http://localhost:${port}`;
   const stop = async () => {
     // The script starts the server as its child, so the whole group has to end.
@@ -141,7 +145,7 @@ export async function serve(work: Work, data: string, folder = "."): Promise<Ser
   );
   if (!up || child.exitCode !== null) {
     await stop();
-    throw new Error(`the server did not start\n${said.slice(-1500)}`);
+    throw new Error(`the server did not start\n${said().slice(-1500)}`);
   }
   return {
     url,

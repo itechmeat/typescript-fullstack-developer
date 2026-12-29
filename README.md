@@ -45,7 +45,8 @@ whole request". A program or a judge that did not know which was which decided a
 | Claude Opus 5.6 | 3 → **1** | 1 → **0** | 70 → 95 s | 34.6 → 49.2¢ |
 | **All, of 165** | 43 → **25** | 26 → **14** | | |
 
-- **Harmful** is a security hole, lost or wrong data, or a broken contract.
+- **Harmful** is a security hole, lost or wrong data, or a broken contract. These are the counts of the first of two
+  judges. The second found 20 without the skill and 11 with it. "Done wrong" counts a task when either judge says so.
 - **Who gains:** DeepSeek V4.1 Flash the most. Claude Haiku 5.5 hardly gained.
 - **What it costs:** the agent checks more, so a task takes 1.4 to 1.9 times as long and costs 1.4 to 2.3 times
   as much.

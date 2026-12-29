@@ -138,7 +138,7 @@ and runs these parts at the same time: the structure of the skill, the
 stated tool versions, the powers of the scripts, signs of hidden code, the
 documents against the repository, the formatter and the linter with the configuration
 the skill ships, the type check, and the laws of the scripts. Exit code 0
-means every part passed.
+means every part passed. `--laws sandbox,eval-agent` runs only the laws of these files of `tests/`.
 
 The structure alone is quick to check with `bun scripts/validate-skill.ts`.
 It checks the front matter limits, that the name equals the folder name, the
@@ -270,9 +270,9 @@ scanner gets its case there. The laws say:
 `bun maintenance/check.ts` runs them, each file in its own process.
 
 `tests/sandbox.test.ts` and a part of `tests/eval-agent.test.ts` run programs in the real sandbox. It needs
-bubblewrap on Linux and nothing on macOS. Without a usable sandbox these laws are skipped, and their names say so.
-The pipeline sets `SANDBOX_REQUIRED=1`, so that they fail there instead. A change of the sandbox is tested on both
-systems.
+Node.js, and on Linux also bubblewrap. Without a usable sandbox these laws are skipped, and their names say so.
+The pipeline sets `SANDBOX_REQUIRED=1`, so that they fail there instead. It runs all laws on Linux and those of
+the sandbox also on macOS. A change of the sandbox is tested on both systems before the push.
 
 Each law was shown to fail against a seeded fault in a copy of the
 scripts: strings left unblanked in the escape scan, template literals not

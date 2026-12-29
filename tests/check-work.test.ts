@@ -10,13 +10,16 @@ import { expect, test } from "bun:test";
  *   C3  Every item that only this task has is failed by a known fault, so no item always passes.
  *   C4  A fault changes the right work exactly where it says.
  *   C5  Wrong input is an input error.
+ *   C6  A program that a script of the work leaves behind does not hold the check.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import * as fc from "fast-check";
 
 import type * as CheckWork from "../maintenance/check-work.ts";
+import type * as Start from "../maintenance/checks/start.ts";
 import type * as RunEvals from "../maintenance/run-evals.ts";
 import type * as ScoreEvals from "../maintenance/score-evals.ts";
 
@@ -27,6 +30,7 @@ const KNOWN = join(CHECKS, "known");
 const PROJECTS = join(ROOT, "maintenance/projects");
 /* oxlint-disable typescript/no-unsafe-type-assertion -- the paths are variables, so that a copy can be tested, and the files are ours */
 const work = (await import(SCRIPT)) as typeof CheckWork;
+const { build } = (await import(join(CHECKS, "start.ts"))) as typeof Start;
 const runs = (await import(join(ROOT, "maintenance/run-evals.ts"))) as typeof RunEvals;
 const score = (await import(join(ROOT, "maintenance/score-evals.ts"))) as typeof ScoreEvals;
 interface Fault {
@@ -123,3 +127,23 @@ test("C5 wrong input is an input error", () => {
   for (const args of [[], ["--known"], ["--known", "--tools", "/none"], ["--other"], ["--tools"]])
     expect(code(...args)).toBe(2);
 });
+
+test("C6 a program that is left behind does not hold the check", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "check-work-law-"));
+  try {
+    // A session of its own, and it holds the output of the script open.
+    const leaves = `const child = Bun.spawn(["sleep", "40"], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+      await Bun.write("pid.txt", String(child.pid)); process.exit(0);`;
+    writeFileSync(join(dir, "leaves.ts"), leaves);
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ scripts: { build: "bun leaves.ts" } }),
+    );
+    const began = performance.now();
+    expect(await build({ dir, base: dir, tools: dir })).toBe(true);
+    expect(performance.now() - began).toBeLessThan(30_000);
+    process.kill(Number(readFileSync(join(dir, "pid.txt"), "utf8")), "SIGKILL");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);

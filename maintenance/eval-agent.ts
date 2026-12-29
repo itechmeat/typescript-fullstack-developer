@@ -12,21 +12,23 @@
  * `claude -p --output-format stream-json --verbose`, also for the other agent.
  *
  * The sandbox is that of maintenance/sandbox.ts, on Linux and on macOS. The agent sees the system
- * read-only, the work, the programs it needs, a cache of packages and Chromium of Playwright. Its
- * home folder is a new one: this repository, other skills, other runs and secrets are not there.
+ * read-only, the work, the programs it needs and Chromium of Playwright. Its home folder is a new
+ * one: this repository, other skills, other runs and the secrets of the user are not there.
  * So this repository and the work have to be in a place that the sandbox hides. The network stays
  * open, because the agent has to reach its model. Before each start Bun and Node.js are tried
  * inside: an agent without them would do a poor job and nobody would see why.
  *
+ * The one secret that the agent has is the key it works with. It can read it and send it away, so use
+ * keys that were made for the evaluation, with a limit on what they can spend, and withdraw them
+ * afterwards. The key of a login of Claude Code ends by itself after some hours. That of
+ * `claude setup-token` and those of the harness do not.
+ *
  * claude   Claude Code. It needs an account folder with a login, --account or CLAUDE_CONFIG_DIR.
- *          On Linux the login is in that folder, so the agent sees it without the skills, plugins,
- *          hooks, instructions and memory there. On macOS the login is in the Keychain, which the
- *          sandbox closes: maintenance/claude-login.ts reads it outside, and the agent gets a key
- *          that lasts some hours and an empty account folder. A key that ends in less than 40
- *          minutes is renewed before by one short question to the smallest model. With
+ *          maintenance/claude-login.ts reads it outside, and the agent gets a key that lasts some
+ *          hours and an empty account folder. For a key that ends in less than 40 minutes a renewal
+ *          is tried before, by one short question to the smallest model. With
  *          CLAUDE_CODE_OAUTH_TOKEN in the environment, made by `claude setup-token`, the agent gets
- *          that token and an empty account folder on both systems, and --account is not used. The
- *          settings of the user are not read.
+ *          that token, and --account is not used. The settings of the user are not read.
  * dsh      DeepSeek Harness with a home that is made here for each run. The key of the
  *          provider comes from the environment: OPENCODE_API_KEY or ZAI_API_KEY. With
  *          DSH_GATEWAY_URL every model of this agent is asked at that address instead, which has to
@@ -35,7 +37,8 @@
  * --judge   for a judge: the skills of the work are off and --tools is shown as ~/tools.
  *           That folder needs @electric-sql/pglite, fast-check and playwright-core in its
  *           node_modules.
- * --cache   the cache of Bun for all runs, by default in the folder for temporary files.
+ * --cache   a cache of Bun to begin with. Each run gets a copy of its own, so that none finds what
+ *           another one left. Without it each run begins with an empty one.
  * --print   prints the command of the agent as JSON and starts nothing.
  *
  * The packages of the work are installed before the agent starts, by the package manager
@@ -51,29 +54,17 @@
  *      that the sandbox does not hide, or Bun or Node.js do not start inside
  *   129, 130, 143  ended by SIGHUP, SIGINT or SIGTERM, after the work was put back
  *
- * On Linux a folder without a login is not noticed here: the agent fails, and the run has no answer.
- *
- * It starts an agent, which costs money or quota, and writes to the work, the account
- * folder, the cache and a folder for temporary files.
+ * It starts an agent, which costs money or quota, and writes to the work and a folder for
+ * temporary files. A renewal of the login writes to the account folder.
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
-import { loginOf } from "./claude-login.ts";
-import type { Login } from "./claude-login.ts";
+import { keyOf } from "./claude-login.ts";
 import { events, InputError, number, record, text } from "./run-evals.ts";
 import { inSandbox, isHidden, NotBack, systemOf } from "./sandbox.ts";
-import type { Box, Plan } from "./sandbox.ts";
+import type { Box } from "./sandbox.ts";
 import { models } from "./score-evals.ts";
 import type { Model } from "./score-evals.ts";
 
@@ -83,18 +74,6 @@ Starts one agent in a sandbox. The prompt comes from the input, the events go to
 
 Exit codes: 0 the agent answered, 1 it failed or the work is not back at its place, 2 input error.`;
 
-/** What of an account folder would tell an agent something that a new user does not have. */
-const PERSONAL = [
-  "AGENTS.md",
-  "CLAUDE.md",
-  "agents",
-  "commands",
-  "hooks",
-  "plugins",
-  "projects",
-  "rules",
-  "skills",
-];
 const KEYS = new Map([
   ["opencode-go", "OPENCODE_API_KEY"],
   ["zai", "ZAI_API_KEY"],
@@ -112,7 +91,7 @@ interface Options {
   readonly model: Model;
   readonly work: string;
   readonly account: string | undefined;
-  readonly cache: string;
+  readonly cache: string | undefined;
   readonly judge: boolean;
   readonly tools: string | undefined;
   readonly print: boolean;
@@ -225,37 +204,35 @@ export function translated(lines: readonly Json[], model: string): Json[] {
 
 /** How an agent is started: what its sandbox shows, and what is made there before. */
 interface Agent {
-  readonly plan: Partial<Plan>;
+  readonly program: string;
   readonly command: readonly string[];
-  /** Prepares the home and returns what the environment needs beside the usual. */
+  /**
+   * Prepares the home and returns what the environment needs beside the usual. Only for a home in which
+   * nothing ran yet: it writes from outside, and would follow a link that was put there.
+   */
   readonly prepare: (box: Box) => Record<string, string>;
 }
 
 async function claude({ account, model, judge, print }: Options): Promise<Agent> {
-  const given = fromEnv(TOKEN);
-  if (given === undefined && (account === undefined || !existsSync(account)))
-    throw new InputError(
-      `Claude Code needs --account or CLAUDE_CONFIG_DIR, a folder with a login, or ${TOKEN}`,
-    );
-  const login: Login = given === undefined && account !== undefined ? loginOf(account) : {};
-  const { folder } = login;
-  // Whoever only prints the command needs no key.
-  const token = given ?? (print ? undefined : await login.token?.());
+  let token = fromEnv(TOKEN);
+  if (token === undefined) {
+    if (account === undefined || !existsSync(account))
+      throw new InputError(
+        `Claude Code needs --account or CLAUDE_CONFIG_DIR, a folder with a login, or ${TOKEN}`,
+      );
+    // Whoever only prints the command needs no key.
+    token = print ? "" : await keyOf(account);
+  }
   return {
-    plan: {
-      program: "claude",
-      ...(folder === undefined
-        ? {}
-        : { writable: [folder], hidden: PERSONAL.map((name) => join(folder, name)) }),
-    },
+    program: "claude",
     prepare: ({ home }) => {
-      const config = folder ?? join(home, ".claude");
-      mkdirSync(config, { recursive: true });
+      const config = join(home, ".claude");
+      mkdirSync(config);
       return {
         CLAUDE_CONFIG_DIR: config,
         // Without it Claude Code writes to a fixed place in /tmp, which macOS does not permit.
         CLAUDE_CODE_TMPDIR: join(home, "tmp"),
-        ...(token === undefined ? {} : { [TOKEN]: token }),
+        [TOKEN]: token,
       };
     },
     command: [
@@ -287,7 +264,7 @@ function harness({ model }: Options): Agent {
   const key = fromEnv(name);
   if (key === undefined) throw new InputError(`${name} is not set`);
   return {
-    plan: { program: "dsh" },
+    program: "dsh",
     prepare: ({ home }) => {
       const profile = join(home, ".dsh/profiles/headless");
       mkdirSync(profile, { recursive: true });
@@ -314,14 +291,10 @@ function harness({ model }: Options): Agent {
   };
 }
 
-/** This harness reads skills from .agents/skills. */
-function moveSkills(work: string): void {
-  const from = join(work, ".claude/skills");
-  if (!existsSync(from)) return;
-  mkdirSync(join(work, ".agents"), { recursive: true });
-  renameSync(from, join(work, ".agents/skills"));
-  appendFileSync(join(work, ".git/info/exclude"), ".agents/\n");
-}
+/** This harness reads skills from .agents/skills. It runs inside, where the work is at one place on both systems. */
+const MOVE_SKILLS = `[ ! -d .claude/skills ] || {
+  mkdir -p .agents && [ ! -e .agents/skills ] && mv .claude/skills .agents/skills && echo .agents/ >> .git/info/exclude
+}`;
 
 /** Passes a part of the output on at once, so that the events are there after a time limit. */
 const passed = (part: Uint8Array, to: 1 | 2) => Bun.write(Bun.file(to), part);
@@ -337,9 +310,9 @@ async function start(options: Options): Promise<number> {
   const agent = isClaude ? await claude(options) : harness(options);
   // Before the sandbox is made: on macOS the work is not at its place while it is open.
   const installer = judge ? undefined : installOf(work);
-  if (!isClaude && !options.print) moveSkills(work);
   const links = tools === undefined ? {} : { tools };
-  return inSandbox({ work, cache: options.cache, links, ...agent.plan }, async (box) => {
+  const { cache } = options;
+  return inSandbox({ work, cache, links, program: agent.program }, async (box) => {
     if (options.print) {
       console.log(JSON.stringify(box.command(agent.command), null, 2));
       return 0;
@@ -347,16 +320,22 @@ async function start(options: Options): Promise<number> {
     // To its end, before the agent starts: Claude Code gives up when nothing comes for 3 seconds, and
     // whoever asks can be slow. The blob of a stream would only pass our input on.
     const prompt = await Bun.stdin.text();
+    const env = agent.prepare(box);
     const tried = await box.run(["sh", "-c", "bun --version && node --version"]);
     if (tried.code !== 0)
       throw new InputError(`Bun or Node.js do not start inside: ${tried.err || tried.out}`);
+    // Not before it is sure that the agent can start: an input error leaves the work as it was.
+    if (!isClaude) {
+      const moved = await box.run(["sh", "-c", MOVE_SKILLS]);
+      if (moved.code !== 0) throw new Error(`the skills could not be moved: ${moved.err}`);
+    }
     if (installer !== undefined) {
       const install = await box.run(installer);
       // The agent meets a project that does not install, and has to deal with it.
       if (install.code !== 0) console.error(install.err);
     }
     const { out, code } = await box.run(agent.command, {
-      env: agent.prepare(box),
+      env,
       input: new Blob([prompt]),
       onOutput: (part, from) => (isClaude || from === 2 ? passed(part, from) : undefined),
     });
@@ -400,7 +379,7 @@ function parse(argv: readonly string[]): Options {
     model,
     work: realpathSync(work),
     account: values.get("--account") ?? (config === undefined ? undefined : resolve(config)),
-    cache: values.get("--cache") ?? join(tmpdir(), "eval-bun-cache"),
+    cache: values.get("--cache"),
     judge,
     tools,
     print: flags.has("--print"),

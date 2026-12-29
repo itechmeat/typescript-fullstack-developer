@@ -9,7 +9,8 @@
  *   L3  A missing or broken item is an input error that names the folder and the way to log in. No
  *       error holds a part of the item.
  *   L4  The renewal starts Claude Code with that folder, without tools, in an empty folder and
- *       without a key of the API or another login, and ends it at the time limit.
+ *       settings, without a key of the API or another login, and ends it at the time limit.
+ *   L5  On Linux the login is a file of the account folder.
  */
 import { afterAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +25,7 @@ import type * as RunEvals from "../maintenance/run-evals.ts";
 const ROOT = process.env["SKILL_ROOT"] ?? resolve(import.meta.dir, "..");
 const MODULE = join(ROOT, "maintenance/claude-login.ts");
 /* oxlint-disable typescript/no-unsafe-type-assertion -- the paths are variables, so that a copy can be tested */
-const { keyOf } = (await import(MODULE)) as typeof ClaudeLogin;
+const { keyOf, serviceOf } = (await import(MODULE)) as typeof ClaudeLogin;
 const { InputError, list, record, text } = (await import(
   join(ROOT, "maintenance/run-evals.ts")
 )) as typeof RunEvals;
@@ -63,8 +64,8 @@ const outcome = (call: Promise<string>) =>
 test("L1 a key that lasts is taken as it is", async () => {
   const asked: string[] = [];
   let renewals = 0;
-  const read = (service: string) => {
-    asked.push(service);
+  const read = (account: string) => {
+    asked.push(account);
     return item("access-one", 41);
   };
   const renew = () => {
@@ -73,7 +74,8 @@ test("L1 a key that lasts is taken as it is", async () => {
   };
   expect(await keyOf(ACCOUNT, read, renew)).toBe("access-one");
   // The start of `printf /accounts/one | shasum -a 256`.
-  expect(asked).toEqual(["Claude Code-credentials-14e2b1ae"]);
+  expect(serviceOf(ACCOUNT)).toBe("Claude Code-credentials-14e2b1ae");
+  expect(asked).toEqual([ACCOUNT]);
   expect(renewals).toBe(0);
 });
 
@@ -168,5 +170,21 @@ test("L4 the renewal starts Claude Code alone, and not for longer than its limit
     asked: true,
   });
   expect(list(said["args"]).slice(0, 5)).toEqual(["-p", "--model", "haiku", "--tools", ""]);
+  // Without these the hooks and servers of the user would start.
+  expect(list(said["args"]).slice(5, 8)).toEqual([
+    "--setting-sources",
+    "project",
+    "--strict-mcp-config",
+  ]);
   expect(existsSync(text(said["cwd"]))).toBe(false);
+});
+
+// On macOS this would ask the Keychain of the user.
+const onLinux = process.platform === "linux" ? test : test.skip;
+onLinux("L5 the login of Linux is a file [only for Linux]", async () => {
+  const account = temporary();
+  const missing = await outcome(keyOf(account, undefined, nothing));
+  expect(missing.error).toContain(`there is no login of Claude Code for ${account}`);
+  writeFileSync(join(account, ".credentials.json"), item("access-one", 480));
+  expect(await keyOf(account, undefined, nothing)).toBe("access-one");
 });

@@ -3,20 +3,23 @@
  * the arguments of a sandbox say nothing about what it really closes.
  *
  *   S1  A secret in a hidden place cannot be read, and the whole home folder is never shown, also not
- *       because Node.js is installed in it.
- *   S2  Nothing outside the work, the home and the writable places can be written.
+ *       because Node.js is installed in it. No service hands it out, and no socket of one is open.
+ *   S2  Nothing outside the work and the home can be written, and neither the home nor a terminal of the
+ *       user can be exchanged or opened. What a run leaves in its cache is not there for the next one.
  *   S3  Without a network no other computer can be reached, and the loopback works.
  *   S4  An unknown system and a missing program are input errors.
  *   S5  The end of a run ends all that it started and nothing else, at the latest at the time limit.
  *   S6  The work is back afterwards and the home is gone, also after a signal.
- *   S7  A hidden entry of a writable folder cannot be read.
+ *   S7  The programs of a developer work inside: names are found, git and python3 of the system start, and so
+ *       does a program that reads the settings of OpenSSL.
  *   S8  The real path of the work is neither in the working folder nor in the environment, no value
  *       of the environment is in a command line, and nothing of our own environment is inside.
  *   S9  A work that cannot be put back is not deleted, what took its place is not overwritten, and
  *       the error names the folder where it lies, also after a signal. Only macOS moves the work.
  *
  * A system without a usable sandbox skips the laws that need one, and their names say why. With
- * SANDBOX_REQUIRED=1 they fail there instead, so that a pipeline cannot pass without them.
+ * SANDBOX_REQUIRED=1 they fail there instead. A law that is only for the other system is skipped by
+ * name as well, so the pipeline runs this file on both.
  */
 import { afterAll, expect, test } from "bun:test";
 import {
@@ -31,6 +34,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -62,16 +66,13 @@ function folderWith(name: string, content: string): string {
   writeFileSync(join(folder, name), content);
   return folder;
 }
-const cache = temporary();
 
-type Options = Omit<Partial<Sandbox.Plan>, "work" | "cache"> &
+type Options = Omit<Partial<Sandbox.Plan>, "work"> &
   Sandbox.RunOptions & { readonly work?: string };
 
 /** One command in a sandbox around a work. */
 const inside = (command: readonly string[], options: Options = {}) =>
-  inSandbox({ cache, ...options, work: options.work ?? temporary() }, (box) =>
-    box.run(command, options),
-  );
+  inSandbox({ ...options, work: options.work ?? temporary() }, (box) => box.run(command, options));
 
 const failure = await inside(["sh", "-c", "bun --version && node --version"]).then(
   ({ code, err }) => (code === 0 ? undefined : err),
@@ -80,10 +81,20 @@ const failure = await inside(["sh", "-c", "bun --version && node --version"]).th
 const required = process.env["SANDBOX_REQUIRED"] === "1";
 /** A law that needs something of the computer. */
 const needs = (missing: string | undefined) => (name: string, law: () => Promise<void>) => {
-  if (missing === undefined || required) test(name, law);
+  // As check.ts does it: some of them wait on purpose, and a busy computer is slow.
+  if (missing === undefined || required) test(name, law, 60_000);
   else test.skip(`${name} [skipped, ${missing.trim().split("\n")[0]}]`, law);
 };
 const real = needs(failure === undefined ? undefined : `no usable sandbox: ${failure}`);
+/** A law about something that only one of the systems has, or that is not on every computer with it. */
+const only = (platform: NodeJS.Platform, there = true) =>
+  process.platform === platform && there
+    ? real
+    : (name: string, law: () => Promise<void>) => {
+        const why =
+          process.platform === platform ? "it is not on this computer" : `only for ${platform}`;
+        test.skip(`${name} [skipped, ${why}]`, law);
+      };
 
 /** New each time: the command line of whoever writes this file is a command line too. */
 const SECRET = crypto.randomUUID();
@@ -108,26 +119,118 @@ real("S1 a secret in a hidden place cannot be read", async () => {
   expect(control.out).toBe(SECRET);
 });
 
-if (process.platform === "darwin")
-  real("S1 the preferences of the user cannot be read through their service", async () => {
-    const domain = `sandbox-law.${crypto.randomUUID()}`;
-    const defaults = (...args: readonly string[]) => Bun.spawnSync(["defaults", ...args]);
-    defaults("write", domain, "secret", SECRET);
-    try {
-      expect(defaults("read", domain, "secret").stdout.toString().trim()).toBe(SECRET);
-      expect((await inside(["defaults", "read", domain, "secret"])).out).toBe("");
-    } finally {
-      defaults("delete", domain);
-    }
-  });
+only("darwin")("S1 the preferences of the user cannot be read through their service", async () => {
+  const domain = `sandbox-law.${crypto.randomUUID()}`;
+  const defaults = (...args: readonly string[]) => Bun.spawnSync(["defaults", ...args]);
+  defaults("write", domain, "secret", SECRET);
+  try {
+    expect(defaults("read", domain, "secret").stdout.toString().trim()).toBe(SECRET);
+    expect((await inside(["defaults", "read", domain, "secret"])).out).toBe("");
+  } finally {
+    defaults("delete", domain);
+  }
+});
 
-if (process.platform === "darwin")
-  real("S1 the settings and data of Homebrew cannot be read", async () => {
-    const places = ["/opt/homebrew", "/usr/local"]
-      .flatMap((root) => [`${root}/etc`, `${root}/var`])
-      .filter((path) => existsSync(path) && readdirSync(path).length > 0);
-    for (const path of places) expect((await inside(["ls", path])).out).toBe("");
-  });
+const directly = (command: readonly string[]) => {
+  const { exitCode, stdout, stderr } = Bun.spawnSync([...command]);
+  return { code: exitCode, out: stdout.toString(), err: stderr.toString() };
+};
+
+only("darwin")(
+  "S1 no service hands out the Keychain, the clipboard or other programs",
+  async () => {
+    // No item is read: nothing has this name, and the Keychain says so to whoever may ask it.
+    const item = ["/usr/bin/security", "find-generic-password", "-s", SECRET];
+    const answer = directly(item).err;
+    expect(answer).toContain("could not be found in the keychain");
+    // Inside, the program cannot even begin a search and says that instead.
+    expect((await inside(item)).err).not.toBe(answer);
+
+    // Only the exit code: the clipboard is that of the user.
+    expect(directly(["/usr/bin/pbpaste"]).code).toBe(0);
+    expect((await inside(["/usr/bin/pbpaste"])).code).not.toBe(0);
+
+    const other = Bun.spawn(["/bin/sh", "-c", `sleep 60; : ${SECRET}`]);
+    try {
+      for (const command of [
+        ["/usr/bin/pgrep", "-f", SECRET],
+        ["/bin/ps", "-o", "command=", "-p", String(other.pid)],
+      ]) {
+        expect(directly(command).out).not.toBe("");
+        expect((await inside(command)).out).toBe("");
+      }
+    } finally {
+      other.kill("SIGKILL");
+    }
+  },
+);
+
+/** Connects to a socket and says what comes of it. */
+const connects = (path: string) => [
+  "node",
+  "-e",
+  `const socket = require("node:net").connect(${JSON.stringify(path)});
+   socket.on("connect", () => { console.log("open"); process.exit(0); });
+   socket.on("error", ({ code }) => { console.log(code); process.exit(0); });`,
+];
+
+real("S1 a socket of a service cannot be reached", async () => {
+  const path = join(temporary(), "service.sock");
+  const server = Bun.listen({ unix: path, socket: { data: () => {} } });
+  try {
+    expect(directly(connects(path)).out).toBe("open\n");
+    for (const network of [true, false])
+      expect((await inside(connects(path), { network })).out).not.toBe("open\n");
+  } finally {
+    server.stop(true);
+  }
+  // Those of the system, as far as this user can reach them. Only the one for the names is needed.
+  const listed =
+    process.platform === "darwin"
+      ? ["/private/var/run/docker.sock", "/private/var/run/usbmuxd", "/private/var/run/syslog"]
+      : (readFileSync("/proc/net/unix", "utf8").match(/(?<= )\/.*$/gm) ?? []);
+  const open = [...new Set(listed)].filter(
+    (one) =>
+      existsSync(one) && statSync(one).isSocket() && directly(connects(one)).out === "open\n",
+  );
+  const shell = open
+    .map((one) =>
+      connects(one)
+        .map((part) => `'${part}'`)
+        .join(" "),
+    )
+    .join("\n");
+  const { out } = await inside(["sh", "-c", shell]);
+  const answers = out.trim().split("\n");
+  expect(open.filter((_, index) => answers[index] === "open")).toEqual([]);
+});
+
+only("darwin")("S1 the service for names is closed without a network", async () => {
+  const names = connects("/private/var/run/mDNSResponder");
+  expect((await inside(names, { network: true })).out).toBe("open\n");
+  expect((await inside(names, { network: false })).out).toBe("EPERM\n");
+});
+
+const homebrew = ["/opt/homebrew", "/usr/local"]
+  .flatMap((root) => [`${root}/etc`, `${root}/var`])
+  .filter((path) => existsSync(path) && readdirSync(path).length > 0);
+only("darwin", homebrew.length > 0)(
+  "S1 the settings and data of Homebrew cannot be read",
+  async () => {
+    for (const path of homebrew) expect((await inside(["ls", path])).out).toBe("");
+  },
+);
+
+real(
+  "S1 the homes, the folders for temporary files and those of the services are hidden",
+  async () => {
+    const own =
+      process.platform === "darwin" ? ["/Users", "/var/folders"] : ["/home", "/root", "/run"];
+    const places = [...own, "/tmp", "/var/tmp", homedir(), tmpdir()];
+    for (const path of places.filter((one) => existsSync(one)))
+      expect({ path, hidden: isHidden(realpathSync(path)) }).toEqual({ path, hidden: true });
+  },
+);
 
 real("S1 of a Node.js directly in the home folder only the packages are shown", async () => {
   const user = temporary();
@@ -147,7 +250,7 @@ real("S1 of a Node.js directly in the home folder only the packages are shown", 
   symlinkSync(main, join(root, "bin/agent"));
   const start = `
     const { inSandbox } = await import(${JSON.stringify(MODULE)});
-    const plan = ${JSON.stringify({ work: temporary(), cache, program: "agent" })};
+    const plan = ${JSON.stringify({ work: temporary(), program: "agent" })};
     const { out, err } = await inSandbox(plan, (box) => box.run(["agent"]));
     console.log(out + err);`;
   // The `node` in PATH can be a starter that needs the real home folder.
@@ -161,8 +264,7 @@ real("S1 of a Node.js directly in the home folder only the packages are shown", 
 });
 
 real("S1 the whole home folder is never shown", async () => {
-  for (const options of [{ links: { all: homedir() } }, { writable: [homedir()] }])
-    await expect(inside(["true"], options)).rejects.toBeInstanceOf(InputError);
+  await expect(inside(["true"], { links: { all: homedir() } })).rejects.toBeInstanceOf(InputError);
 });
 
 const canWrite = (folder: string): boolean => {
@@ -174,21 +276,18 @@ const canWrite = (folder: string): boolean => {
   }
 };
 
-real("S2 nothing outside the writable places can be written", async () => {
+real("S2 nothing outside the work and the home can be written", async () => {
   const shown = folderWith("a.txt", "as it was");
-  const writable = temporary();
   const name = `sandbox-law-${basename(shown)}`;
   // Places that the user of the test can write and the sandbox shows, when the system has them.
   const open = ["/var/tmp", "/Library/Caches"].filter(canWrite);
-  const outside = [temporary(), ...open, tmpdir()].map((folder) => join(folder, name));
+  const others = [temporary(), ...open, tmpdir()].map((folder) => join(folder, name));
   const work = temporary();
   const lines = [
-    ...outside.map((path) => `echo x > ${path}`),
+    ...others.map((path) => `echo x > ${path}`),
     `echo x > ${shown}/a.txt`,
     `echo x > ${shown}/b.txt`,
     `rm ${shown}/a.txt`,
-    `echo x > ${writable}/c.txt`,
-    `echo x > ~/.bun/install/cache/${name}`,
     "echo x > d.txt",
     "echo x > ~/e.txt",
     'echo x > "$TMPDIR/f.txt"',
@@ -197,30 +296,83 @@ real("S2 nothing outside the writable places can be written", async () => {
   const { out } = await inside(["sh", "-c", lines.join("\n")], {
     work,
     links: { shown },
-    writable: [writable],
   });
-  const written = outside.filter((path) => existsSync(path));
+  const written = others.filter((path) => existsSync(path));
   for (const path of written) rmSync(path);
   expect(written).toEqual([]);
   expect(readdirSync(shown)).toEqual(["a.txt"]);
   expect(readFileSync(join(shown, "a.txt"), "utf8")).toBe("as it was");
   // The control: the same command writes where it may.
   expect(out).toBe("x\nx\n");
-  for (const path of [join(writable, "c.txt"), join(cache, name), join(work, "d.txt")])
-    expect(readFileSync(path, "utf8")).toBe("x\n");
+  expect(readFileSync(join(work, "d.txt"), "utf8")).toBe("x\n");
 });
 
-if (process.platform === "darwin")
-  real("S2 git of the system may keep its cache and nothing else beside it", async () => {
-    const own = Bun.spawnSync(["getconf", "DARWIN_USER_TEMP_DIR"]).stdout.toString().trim();
-    const [allowed, other] = [`xcrun_db-law-${SECRET}`, `law-${SECRET}`].map((name) =>
-      join(realpathSync(own), name),
-    );
-    const { out, err } = await inside(["/usr/bin/git", "--version"]);
-    expect({ out: out.startsWith("git version"), err }).toEqual({ out: true, err: "" });
-    const lines = `echo x > ${allowed} && rm ${allowed} && echo cache; echo x > ${other} && rm ${other} && echo other`;
-    expect((await inside(["sh", "-c", lines])).out).toBe("cache\n");
-  });
+real("S2 each run has a cache of its own", async () => {
+  const cache = folderWith("package.txt", "as it was");
+  const command = "cat ~/.bun/install/cache/*; echo changed > ~/.bun/install/cache/package.txt";
+  const swap = "rm -rf ~/.bun/install/cache; ln -s /usr ~/.bun/install/cache";
+  for (let run = 0; run < 2; run += 1)
+    expect((await inside(["sh", "-c", `${command}; ${swap}`], { cache })).out).toBe("as it was");
+  expect(readdirSync(cache)).toEqual(["package.txt"]);
+  // A link would be copied as a link and lead out.
+  const link = join(temporary(), "cache");
+  symlinkSync(cache, link);
+  for (const wrong of [link, join(cache, "missing"), join(cache, "package.txt")])
+    await expect(inside(["true"], { cache: wrong })).rejects.toBeInstanceOf(InputError);
+});
+
+real("S2 the home cannot be removed, exchanged or used to move a foreign folder", async () => {
+  const work = folderWith("before.txt", "before");
+  // A project of the user with a folder that has the name of the work.
+  const project = temporary();
+  mkdirSync(join(project, "app"));
+  writeFileSync(join(project, "app/theirs.txt"), "theirs");
+  chmodSync(project, 0o755);
+  const lines = [
+    "cd /",
+    'mv "$HOME" "$HOME-away"',
+    'rm -rf "$HOME"',
+    'rmdir "$HOME"',
+    `ln -s ${project} "$HOME"`,
+    '[ -d "$HOME" ] && [ ! -L "$HOME" ] && echo "still there"',
+  ];
+  expect((await inside(["sh", "-c", lines.join("; ")], { work })).out).toBe("still there\n");
+  expect(readFileSync(join(project, "app/theirs.txt"), "utf8")).toBe("theirs");
+  expect(statSync(project).mode & 0o777).toBe(0o755);
+  expect(lstatSync(work).isDirectory()).toBe(true);
+  expect(readdirSync(work)).not.toContain("theirs.txt");
+});
+
+real("S2 a terminal of the user cannot be opened, one of its own can", async () => {
+  // python3 of the system holds a terminal open outside, as a window of the user does.
+  const holds =
+    "import os, pty, sys; m, s = pty.openpty(); print(os.ttyname(s), flush=True); sys.stdin.read()";
+  const holder = Bun.spawn(["python3", "-c", holds], { stdin: "pipe", stdout: "pipe" });
+  try {
+    const { value } = await holder.stdout.getReader().read();
+    const terminal = new TextDecoder().decode(value).trim();
+    expect(terminal).toStartWith("/dev/");
+    const opens = `for (const flags of ["r", "w"]) try { require("node:fs").openSync(${JSON.stringify(terminal)}, flags); console.log("open"); } catch { console.log("closed"); }`;
+    expect(directly(["node", "-e", opens]).out).toBe("open\nopen\n");
+    expect((await inside(["node", "-e", opens])).out).toBe("closed\nclosed\n");
+  } finally {
+    holder.kill("SIGKILL");
+  }
+  const own =
+    "import os, pty; m, s = pty.openpty(); t = os.open(os.ttyname(s), os.O_RDWR); os.write(t, b'x'); print(os.read(m, 1))";
+  expect(await inside(["python3", "-c", own])).toMatchObject({ out: "b'x'\n", code: 0 });
+});
+
+only("darwin")("S2 the list of programs that git of the system starts stays closed", async () => {
+  // Whoever changes it starts a program outside, with the next git of the user.
+  const own = Bun.spawnSync(["getconf", "DARWIN_USER_TEMP_DIR"]).stdout.toString().trim();
+  const list = join(realpathSync(own), `xcrun_db-law-${SECRET}`);
+  writeFileSync(list, "as it was");
+  made.push(list, `${list}-2`);
+  const { out } = await inside(["sh", "-c", `cat ${list}; echo x > ${list}; echo x > ${list}-2`]);
+  expect({ out, list: readFileSync(list, "utf8") }).toEqual({ out: "", list: "as it was" });
+  expect(existsSync(`${list}-2`)).toBe(false);
+});
 
 const address = Object.values(networkInterfaces())
   .flatMap((all) => all ?? [])
@@ -296,7 +448,7 @@ const LEAVES = `
 
 real("S5 what a program leaves behind ends with it", async () => {
   const work = temporary();
-  await inSandbox({ work, cache }, async (box) => {
+  await inSandbox({ work }, async (box) => {
     expect(await box.run(["bun", "-e", LEAVES])).toMatchObject({ out: "done\n", code: 0 });
     // The next program meets nothing of the one before.
     const sizes = "wc -c < system.txt; wc -c < bun.txt";
@@ -308,12 +460,26 @@ real("S5 what a program leaves behind ends with it", async () => {
   });
 });
 
-real("S5 a process that cannot be found does not hold the run", async () => {
-  const program =
-    'Bun.spawn(["sleep", "40"], { cwd: "/", detached: true, stdio: ["ignore", "inherit", "inherit"] }).unref(); console.log("done")';
+real("S5 a process that hides ends too, and does not hold the run", async () => {
+  // No environment, no folder of the work, a session of its own, and it holds the output open.
+  const work = temporary();
+  const hides = `
+    const loop = "setInterval(() => require('node:fs').appendFileSync(process.argv[1], 'x'), 50)";
+    Bun.spawn([process.execPath, "-e", loop, process.cwd() + "/hidden.txt"], {
+      cwd: "/", env: {}, detached: true, stdio: ["ignore", "inherit", "inherit"],
+    }).unref();
+    while (!(await Bun.file("hidden.txt").exists())) await Bun.sleep(20);
+    console.log("done");`;
   const began = performance.now();
-  expect(await inside(["bun", "-e", program])).toMatchObject({ out: "done\n", code: 0 });
-  expect(performance.now() - began).toBeLessThan(30_000);
+  await inSandbox({ work }, async (box) => {
+    expect(await box.run(["bun", "-e", hides])).toMatchObject({ out: "done\n", code: 0 });
+    expect(performance.now() - began).toBeLessThan(30_000);
+    const size = "wc -c < hidden.txt";
+    const { out } = await box.run(["sh", "-c", `${size}; sleep 0.5; ${size}`]);
+    const [first = "", second] = out.trim().split(/\s+/);
+    expect(Number(first)).toBeGreaterThan(0);
+    expect(second).toBe(first);
+  });
 });
 
 real("S5 the time limit ends a program that hangs", async () => {
@@ -341,7 +507,7 @@ real("S5 a process outside is not ended", async () => {
 
 real("S6 the work is back and the home is gone", async () => {
   const work = folderWith("before.txt", "before");
-  const home = await inSandbox({ work, cache }, async (box) => {
+  const home = await inSandbox({ work }, async (box) => {
     // Some tools take the right to write from their folders.
     await box.run(["sh", "-c", "echo x > made.txt; mkdir ~/a; echo x > ~/a/b; chmod 500 ~/a"]);
     expect(existsSync(box.home)).toBe(true);
@@ -350,7 +516,7 @@ real("S6 the work is back and the home is gone", async () => {
   expect(readdirSync(work).toSorted()).toEqual(["before.txt", "made.txt"]);
   expect(existsSync(home)).toBe(false);
   await expect(
-    inSandbox({ work, cache }, () => Promise.reject(new Error("a fault of the caller"))),
+    inSandbox({ work }, () => Promise.reject(new Error("a fault of the caller"))),
   ).rejects.toThrow("a fault of the caller");
   expect(readdirSync(work).toSorted()).toEqual(["before.txt", "made.txt"]);
 });
@@ -374,7 +540,7 @@ real("S6 a signal puts the work back before the end", async () => {
     const work = folderWith("before.txt", "before");
     const program = `
       const { inSandbox } = await import(${JSON.stringify(MODULE)});
-      await inSandbox(${JSON.stringify({ work, cache })}, (box) =>
+      await inSandbox(${JSON.stringify({ work })}, (box) =>
         box.run(["sh", "-c", "echo x > made.txt; echo $HOME; sleep 40"], {
           onOutput: (part) => Bun.write(Bun.stdout, part),
         }));`;
@@ -397,7 +563,7 @@ real("S6 after a signal nothing new is started", async () => {
     const { inSandbox } = await import(${JSON.stringify(MODULE)});
     const ready = (part) => Bun.write(Bun.stdout, part);
     const start = (work, command) =>
-      inSandbox({ work, cache: ${JSON.stringify(cache)} }, (box) => box.run(command, { onOutput: ready }));
+      inSandbox({ work }, (box) => box.run(command, { onOutput: ready }));
     const list = async () => {
       await start(${JSON.stringify(work)}, ["sh", "-c", "echo ready; sleep 40"]).catch(() => {});
       await start(${JSON.stringify(work)}, ["sh", "-c", "echo x > again.txt; sleep 40"]);
@@ -417,22 +583,46 @@ real("S6 after a signal nothing new is started", async () => {
   expect(readdirSync(work)).toEqual(["before.txt"]);
 });
 
-real("S7 a hidden entry of a writable folder cannot be read", async () => {
-  const account = folderWith("login.txt", "the login");
-  writeFileSync(join(account, "notes.md"), SECRET);
-  mkdirSync(join(account, "skills"));
-  writeFileSync(join(account, "skills/one.md"), SECRET);
-  const hidden = ["notes.md", "skills", "missing"].map((name) => join(account, name));
-  const command = `cat ${account}/notes.md ${account}/skills/one.md; ls ${account}/skills; cat ${account}/login.txt; echo x > ${account}/new.txt`;
-  const { out } = await inside(["sh", "-c", command], { writable: [account], hidden });
-  expect(out).toBe("the login");
-  expect(readFileSync(join(account, "new.txt"), "utf8")).toBe("x\n");
-  expect(readFileSync(join(account, "skills/one.md"), "utf8")).toBe(SECRET);
+real("S7 the programs of a developer work inside", async () => {
+  const lines = [
+    "/usr/bin/git --version | cut -c 1-11",
+    "git init -q . && git add -A && git commit -q --allow-empty -m one && git log --format=%an",
+    "python3 -c 'print(1 + 1)'",
+    // Bad settings are an error for it, and settings that cannot be read as well.
+    'node -p \'require("node:crypto").createHash("sha256").update("").digest("hex").length\'',
+  ];
+  const { out, err } = await inside(["sh", "-c", lines.join("\n")]);
+  expect({ out, err }).toEqual({ out: "git version\ndev\n2\n64\n", err: "" });
+});
 
-  symlinkSync("/usr/share", join(account, "agents"));
-  await expect(
-    inside(["true"], { writable: [account], hidden: [join(account, "agents")] }),
-  ).rejects.toBeInstanceOf(InputError);
+const openssl = ["/opt/homebrew/bin/openssl", "/usr/local/bin/openssl"].find((path) =>
+  existsSync(path),
+);
+only("darwin", openssl !== undefined)(
+  "S7 a program of Homebrew reads the settings of OpenSSL",
+  async () => {
+    const command = [openssl ?? "", ..."req -x509 -newkey rsa:2048 -nodes -subj /CN=x".split(" ")];
+    const { out, err, code } = await inside([...command, "-keyout", "key.pem"]);
+    expect({ code, denied: err.includes("not permitted") }).toEqual({ code: 0, denied: false });
+    expect(out).toContain("BEGIN CERTIFICATE");
+  },
+);
+
+// It asks the servers for names of this network, so without one there is nothing to see.
+needs(
+  failure ??
+    (directly([
+      "node",
+      "-e",
+      'require("node:dns").lookup("example.com", (error) => process.exit(error ? 1 : 0))',
+    ]).code === 0
+      ? undefined
+      : "no name is found outside either"),
+)("S7 names are found with a network and not without", async () => {
+  const look =
+    'require("node:dns").lookup("example.com", (error) => console.log(error ? "none" : "found"))';
+  expect((await inside(["node", "-e", look])).out).toBe("found\n");
+  expect((await inside(["node", "-e", look], { network: false })).out).toBe("none\n");
 });
 
 real("S8 the path of the work and the environment stay unknown", async () => {
@@ -473,74 +663,110 @@ function take(place: string): void {
   writeFileSync(join(place, "foreign.txt"), "foreign");
 }
 
-if (process.platform === "darwin") {
-  real("S9 a work whose place was taken stays where it is", async () => {
-    const work = folderWith("before.txt", "before");
-    const ended = await inSandbox({ work, cache }, async (box) => {
-      await box.run(["sh", "-c", "echo x > made.txt"]);
-      take(work);
-    }).catch((error: unknown) => error);
-    expect(ended).toBeInstanceOf(NotBack);
-    expect(String(ended)).toContain(`could not be put back to ${work}`);
-    expect(readdirSync(namedIn(String(ended))).toSorted()).toEqual(["before.txt", "made.txt"]);
-    expect(readdirSync(work)).toEqual(["foreign.txt"]);
-  });
+only("darwin")("S9 a work whose place was taken stays where it is", async () => {
+  const work = folderWith("before.txt", "before");
+  const ended = await inSandbox({ work }, async (box) => {
+    await box.run(["sh", "-c", "echo x > made.txt"]);
+    take(work);
+  }).catch((error: unknown) => error);
+  expect(ended).toBeInstanceOf(NotBack);
+  expect(String(ended)).toContain(`could not be put back to ${work}`);
+  expect(readdirSync(namedIn(String(ended))).toSorted()).toEqual(["before.txt", "made.txt"]);
+  expect(readdirSync(work)).toEqual(["foreign.txt"]);
+});
 
-  real("S9 a work that cannot be moved stays where it is", async () => {
-    const work = folderWith("before.txt", "before");
-    // macOS does not move a folder that its owner may not write to.
-    const ended = await inside(["chmod", "500", "."], { work }).catch((error: unknown) => error);
-    expect(ended).toBeInstanceOf(NotBack);
-    const app = namedIn(String(ended));
-    expect(readdirSync(app)).toEqual(["before.txt"]);
-    chmodSync(app, 0o700);
-    expect(existsSync(work)).toBe(false);
-  });
+only("darwin")("S9 a work that cannot be moved stays where it is", async () => {
+  const work = folderWith("before.txt", "before");
+  // macOS does not move a folder that its owner may not write to.
+  const ended = await inside(["chmod", "500", "."], { work }).catch((error: unknown) => error);
+  expect(ended).toBeInstanceOf(NotBack);
+  const app = namedIn(String(ended));
+  expect(readdirSync(app)).toEqual(["before.txt"]);
+  chmodSync(app, 0o700);
+  expect(existsSync(work)).toBe(false);
+});
 
-  real("S9 the error is there after a signal", async () => {
-    const work = folderWith("before.txt", "before");
-    const program = `
+only("darwin")("S9 the error is there after a signal", async () => {
+  const work = folderWith("before.txt", "before");
+  const program = `
       const { inSandbox } = await import(${JSON.stringify(MODULE)});
-      await inSandbox(${JSON.stringify({ work, cache })}, (box) =>
+      await inSandbox(${JSON.stringify({ work })}, (box) =>
         box.run(["sh", "-c", "echo ready; sleep 40"], {
           onOutput: (part) => Bun.write(Bun.stdout, part),
         }));`;
-    const child = Bun.spawn([process.execPath, "-e", program], { stdout: "pipe", stderr: "pipe" });
-    await child.stdout.getReader().read();
-    take(work);
-    child.kill("SIGTERM");
-    expect(await child.exited).toBe(143);
-    const error = await new Response(child.stderr).text();
-    expect(readdirSync(namedIn(error))).toEqual(["before.txt"]);
-    expect(readdirSync(work)).toEqual(["foreign.txt"]);
-  });
+  const child = Bun.spawn([process.execPath, "-e", program], { stdout: "pipe", stderr: "pipe" });
+  await child.stdout.getReader().read();
+  take(work);
+  child.kill("SIGTERM");
+  expect(await child.exited).toBe(143);
+  const error = await new Response(child.stderr).text();
+  expect(readdirSync(namedIn(error))).toEqual(["before.txt"]);
+  expect(readdirSync(work)).toEqual(["foreign.txt"]);
+});
 
-  real("S9 check-work.ts says where the copy of the work lies", async () => {
-    const tools = temporary();
-    mkdirSync(join(tools, "node_modules/playwright-core"), { recursive: true });
-    const [mark, own] = [`mark-${SECRET}`, temporary()];
-    const preinstall = `echo x > ${mark}; until [ -e go ]; do sleep 0.1; done`;
-    const work = folderWith("package.json", JSON.stringify({ scripts: { preinstall } }));
-    const args = [work, "a-star-that-reacts-at-once", "--tools", tools, "--cache", cache];
-    const child = Bun.spawn([process.execPath, join(ROOT, "maintenance/check-work.ts"), ...args], {
-      env: { ...process.env, TMPDIR: own },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    let app: string | undefined;
-    while (app === undefined && child.exitCode === null) {
-      await Bun.sleep(50);
-      app = readdirSync("/private/tmp")
-        .filter((name) => name.startsWith("home-"))
-        .map((name) => join("/private/tmp", name, "app"))
-        .find((path) => existsSync(join(path, mark)));
-    }
-    const copy = readdirSync(own).find((name) => name.startsWith("check-")) ?? "";
-    take(join(own, copy, "work"));
-    writeFileSync(join(app ?? own, "go"), "");
-    const error = await new Response(child.stderr).text();
-    expect(await child.exited).toBe(1);
-    expect(namedIn(error)).toBe(app ?? "");
-    expect(existsSync(join(app ?? "", "package.json"))).toBe(true);
+only("darwin")("S9 check-work.ts says where the copy of the work lies", async () => {
+  const mark = `mark-${SECRET}`;
+  const preinstall = `echo x > ${mark}; until [ -e go ]; do sleep 0.1; done`;
+  const { child, own } = check({ preinstall }, {});
+  let app: string | undefined;
+  while (app === undefined && child.exitCode === null) {
+    await Bun.sleep(50);
+    app = readdirSync("/private/tmp")
+      .filter((name) => name.startsWith("home-"))
+      .map((name) => join("/private/tmp", name, "app"))
+      .find((path) => existsSync(join(path, mark)));
+  }
+  const copy = readdirSync(own).find((name) => name.startsWith("check-")) ?? "";
+  take(join(own, copy, "work"));
+  writeFileSync(join(app ?? own, "go"), "");
+  const error = await new Response(child.stderr).text();
+  expect(await child.exited).toBe(1);
+  expect(namedIn(error)).toBe(app ?? "");
+  expect(existsSync(join(app ?? "", "package.json"))).toBe(true);
+});
+
+/** Starts check-work.ts on a work with these scripts. Its own temporary files are in `own`. */
+function check(scripts: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>) {
+  const [tools, own] = [temporary(), temporary()];
+  mkdirSync(join(tools, "node_modules/playwright-core"), { recursive: true });
+  const work = folderWith("package.json", JSON.stringify({ scripts }));
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(work, name), content);
+  const program = join(ROOT, "maintenance/check-work.ts");
+  const args = [work, "a-star-that-reacts-at-once", "--tools", tools];
+  const child = Bun.spawn([process.execPath, program, ...args], {
+    env: { ...process.env, TMPDIR: own },
+    stdout: "pipe",
+    stderr: "pipe",
   });
+  return { child, own };
 }
+
+real("S3 check-work.ts gives the network to the install and to nothing else", async () => {
+  const program = `
+    const socket = require("node:net").connect(80, "192.0.2.1");
+    const say = (what) => { console.log(process.argv[2], what); process.exit(1); };
+    socket.setTimeout(1000, () => say("waits"));
+    socket.on("error", ({ code }) => say(code));`;
+  const scripts = {
+    preinstall: "bun net.ts install > install.txt; true",
+    typecheck: "cat install.txt; bun net.ts check",
+    test: "true",
+  };
+  const { child } = check(scripts, { "net.ts": program });
+  const said = await new Response(child.stderr).text();
+  expect(said).toMatch(/^check (?:EPERM|ENETUNREACH)$/m);
+  expect(said).toMatch(/^install (?!EPERM)/m);
+});
+
+real("S6 check-work.ts leaves no copy of the work after a signal", async () => {
+  const mark = join(temporary(), "mark");
+  // The install sees no place outside, so it is found by what it makes in the folder of the copies.
+  const { child, own } = check({ preinstall: "sleep 40" }, { "a.txt": mark });
+  while (!readdirSync(own).some((name) => name.startsWith("check-")) && child.exitCode === null)
+    await Bun.sleep(20);
+  // Until the sandbox is open.
+  await Bun.sleep(700);
+  child.kill("SIGTERM");
+  expect(await child.exited).toBe(143);
+  expect(readdirSync(own).filter((name) => name.startsWith("check-"))).toEqual([]);
+});

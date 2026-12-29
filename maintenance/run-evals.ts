@@ -9,9 +9,10 @@
  *   bun maintenance/run-evals.ts report --out <folder>
  *
  * The agent command reads the prompt from its input and prints the events of
- * `claude -p --output-format stream-json --verbose`. `{dir}` in it becomes the
- * folder of the run. The command decides the model and the sandbox: give it one
- * in which the agent sees neither this repository, nor other skills, nor secrets.
+ * `claude -p --output-format stream-json --verbose`, and ends with 0 when it answered. With any
+ * other code there is no answer, whatever it printed. `{dir}` in it becomes the folder of the run.
+ * The command decides the model and the sandbox: give it one in which the agent sees neither this
+ * repository, nor other skills, nor secrets.
  * Without that the run without the skill can find the skill.
  *
  * run     Takes each scenario that has its starting files in
@@ -254,12 +255,14 @@ export function git(dir: string, ...args: readonly string[]): string {
   return child.stdout.toString();
 }
 
+const lastLine = (from: string): string => from.trim().split("\n").at(-1) ?? "";
+
 export async function ask(
   command: readonly string[],
   dir: string,
   prompt: string,
   minutes: number,
-): Promise<{ all: Json[]; answer: string | undefined; raw: string }> {
+): Promise<{ all: Json[]; answer: string | undefined; raw: string; why: string }> {
   const child = Bun.spawn(
     command.map((part) => part.replaceAll("{dir}", dir)),
     {
@@ -270,15 +273,18 @@ export async function ask(
       timeout: minutes * 60_000,
     },
   );
-  const [out, err] = await Promise.all([
+  const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
     child.exited,
   ]);
   const all = events(out);
   const result = all.findLast((event) => event["type"] === "result");
-  const ok = result !== undefined && result["is_error"] !== true && text(result["result"]) !== "";
-  return { all, answer: ok ? text(result["result"]) : undefined, raw: `${out}${err}` };
+  // The answer can be there and the work not: the sandbox says by its code that it is not back.
+  const ok = code === 0 && result?.["is_error"] !== true && text(result?.["result"]) !== "";
+  // An error in whole, because it can name the folder of the work. An event can be long.
+  const why = `exit code ${code}: ${lastLine(err) || lastLine(out).slice(0, 200)}`;
+  return { all, answer: ok ? text(result?.["result"]) : undefined, raw: `${out}${err}`, why };
 }
 
 /** Works through the items, `jobs` at a time, until `work` asks to stop. Returns how many did not succeed. */
@@ -374,14 +380,14 @@ async function run(options: Options): Promise<number> {
     const prompt = requestOf(scenario.query, root, options.give);
     const dir = prepare(scenario, root, at);
     const began = performance.now();
-    const { all, answer, raw } = await ask(options.command, dir, prompt, options.minutes);
+    const { all, answer, raw, why } = await ask(options.command, dir, prompt, options.minutes);
     const seconds = (performance.now() - began) / 1000;
     writeFileSync(join(at, "events.jsonl"), raw);
     const used = usedShare(all);
     const stop = used >= options.stopAt;
     if (answer === undefined) {
       console.log(
-        `FAILED  ${scenario.id} ${side}: no answer (${raw.trim().split("\n").at(-1)?.slice(0, 200) ?? ""}), see ${join(at, "events.jsonl")}`,
+        `FAILED  ${scenario.id} ${side}: no answer (${why}), see ${join(at, "events.jsonl")}`,
       );
       return { ok: false, stop };
     }

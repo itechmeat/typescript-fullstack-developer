@@ -14,7 +14,7 @@
  *           pass every item, and each fault of faults.json put into it has to fail the items that
  *           it names and no other.
  * --tools   a folder with playwright-core in its node_modules, the same as for the judges.
- * --cache   the cache of Bun, by default in the folder for temporary files.
+ * --cache   a cache of Bun to begin with. Each install gets a copy of it, else an empty one.
  * --jobs    how many known works at the same time, by default 3.
  *
  * The code of a work was written by an agent, so it runs on a copy in the sandbox of
@@ -61,10 +61,22 @@ const HIDDEN = new Set([".git", ".claude", ".agents"]);
 
 export interface Places {
   readonly tools: string;
-  readonly cache: string;
+  readonly cache: string | undefined;
 }
 
-export const defaultCache = (): string => join(tmpdir(), "skill-evals-bun-cache");
+const made = new Set<string>();
+// A signal ends this program without its `finally`.
+process.on("exit", () => [...made].forEach(removed));
+/** Removes a folder for temporary files. */
+function removed(dir: string): void {
+  rmSync(dir, { recursive: true, force: true });
+  made.delete(dir);
+}
+function temporary(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.add(dir);
+  return dir;
+}
 
 /** The items of a card that a program decides. */
 export const scripted = (card: Card): Card => ({
@@ -106,7 +118,7 @@ const inside = (
   inSandbox(
     {
       work,
-      cache: places.cache,
+      cache: network ? places.cache : undefined,
       links: { checks: CHECKS, tools: places.tools, projects: join(import.meta.dir, "projects") },
     },
     (box) => box.run(command(box), { network, seconds: MINUTES * 60 }),
@@ -124,7 +136,7 @@ export async function checkWork(
   const [scenario] = scenarios(new Set([task]));
   if (card === undefined || scenario === undefined || !existsSync(join(CHECKS, `${task}.ts`)))
     throw new InputError(`there is no check for ${task}`);
-  const dir = mkdtempSync(join(tmpdir(), "check-"));
+  const dir = temporary("check-");
   try {
     const copy = join(dir, "work");
     cpSync(work, copy, {
@@ -151,7 +163,7 @@ export async function checkWork(
       throw new Error(`${task}: the check did not end (${ran.code})\n${ran.err.slice(-3000)}`);
     return { verdict: verdictOf(card, record(JSON.parse(last))), log: ran.err };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removed(dir);
   }
 }
 
@@ -180,7 +192,7 @@ async function known(only: ReadonlySet<string>, jobs: number, places: Places): P
     }));
   });
   return inParallel(all, jobs, async ({ task, fault }) => {
-    const dir = mkdtempSync(join(tmpdir(), "known-"));
+    const dir = temporary("known-");
     try {
       const [scenario] = scenarios(new Set([task]));
       if (scenario === undefined) throw new InputError(`there is no task ${task}`);
@@ -208,7 +220,7 @@ async function known(only: ReadonlySet<string>, jobs: number, places: Places): P
       console.log(`WRONG   ${task}, ${fault.name}: ${String(error)}`);
       return { ok: false, stop: false };
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removed(dir);
     }
   });
 }
@@ -239,7 +251,8 @@ async function main(argv: readonly string[]): Promise<number> {
     );
   // Said once and not for each work.
   systemOf();
-  const places = { tools, cache: resolve(values.get("--cache") ?? defaultCache()) };
+  const cache = values.get("--cache");
+  const places = { tools, cache: cache === undefined ? undefined : resolve(cache) };
   if (checksKnown) {
     const jobs = Number(values.get("--jobs") ?? 3);
     if (names.length > 0 || !Number.isInteger(jobs) || jobs < 1) throw new InputError(USAGE);

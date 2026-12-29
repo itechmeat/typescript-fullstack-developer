@@ -11,21 +11,26 @@
  *   app                   the work. Its real path would tell the task, the model and the side.
  *   tmp                   the folder for temporary files, TMPDIR
  *   .local/bin            links to the programs, the first folder of PATH
- *   .bun/install/cache    a link to the cache of Bun that all runs share
+ *   .bun/install/cache    the cache of Bun, a copy of the folder that the caller names, else empty
  *   .cache/ms-playwright  a link to the browsers of Playwright
  *   <name>                a link for each folder that the caller shows
  *
- * The target of a link is visible at its real place, read-only but for the cache. The home folders
- * of the users, the folders for temporary files and what else `hides` names are not visible. The
- * rest of the system is visible and read-only.
+ * The target of a link is visible at its real place, read-only. The home folders of the users, the
+ * folders for temporary files and what else `hides` names are not visible. The rest of the system is
+ * visible and read-only.
  *
  * What is promised on both systems:
- *   - a hidden place cannot be read, and nothing but the home, the work, the cache and the folders
- *     named as `writable` can be written;
+ *   - a hidden place cannot be read, and nothing but the home and the work can be written. The home
+ *     itself cannot be removed or exchanged. So no run leaves anything for another one, and nothing
+ *     that a program outside will read or start;
  *   - without a network no other computer can be reached, also not by name;
- *   - a process outside cannot be ended from inside;
+ *   - a socket of a service that is a file, such as the one of Docker, cannot be reached;
+ *   - a process outside cannot be ended from inside, and its terminal cannot be opened;
  *   - when the program ends, at the time limit and on SIGTERM, SIGINT or SIGHUP, all that it
  *     started is ended, the work is back at its place and the home is removed.
+ *
+ * What is not promised: whatever the caller gives to a program, such as a key in its environment, can
+ * be read by all that runs there, and sent away while the network is open.
  *
  * What differs:
  *   - Linux mounts the work into the home. macOS has no such mounts, so the folder is moved there
@@ -38,25 +43,30 @@
  *   - Without a network, Linux has a loopback of its own. macOS shares it: the servers of this
  *     computer can be reached, on localhost and on its other addresses. Its rules know no smaller
  *     circle.
- *   - Linux ends what is left with its process namespace. On macOS it is looked for by the home in
- *     its environment and by its working folder. A program of the system that was started in a
- *     session of its own with the working folder / has neither sign and stays.
- *   - A hidden entry of a writable folder is empty on Linux and denied on macOS.
+ *   - With a network, Linux also leaves the sockets open that have a name and no file (abstract ones).
+ *     The X server of a desktop has one. Use a computer without a desktop session for work you do not
+ *     trust.
+ *   - Linux ends what is left with its process namespace. On macOS the system is asked for each
+ *     process whether it is in this sandbox, so its session, folder and environment do not matter.
  *   - Services of macOS hand out data that is not in a visible file. The Keychain, the clipboard,
  *     the preferences of the user and the command lines of other programs are closed.
  */
+import { dlopen } from "bun:ffi";
 import {
   chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
+  unlinkSync,
 } from "node:fs";
-import { constants, homedir } from "node:os";
+import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { InputError } from "./run-evals.ts";
@@ -67,16 +77,12 @@ export class NotBack extends Error {}
 /** What a caller wants to have in the sandbox. */
 export interface Plan {
   readonly work: string;
-  /** The cache of Bun, made when it is missing. */
-  readonly cache: string;
+  /** A cache of Bun to begin with. The sandbox gets a copy, so nothing comes back into it. */
+  readonly cache?: string | undefined;
   /** A program beside Bun, Node.js and what stands beside Node.js. */
   readonly program?: string;
   /** Folders that are shown read-only, by the name of their link in the home. */
   readonly links?: Readonly<Record<string, string>>;
-  /** Folders that can be written at their own place. */
-  readonly writable?: readonly string[];
-  /** Entries of the writable folders that cannot be read. */
-  readonly hidden?: readonly string[];
 }
 
 export interface RunOptions {
@@ -112,8 +118,6 @@ interface View {
   readonly app: string;
   readonly work: string;
   readonly shown: readonly string[];
-  readonly writable: readonly string[];
-  readonly hidden: readonly string[];
   readonly network: boolean;
 }
 
@@ -126,26 +130,53 @@ interface System {
   readonly wrap: (view: View) => string[];
   /** Puts the work into the home and returns the way back. */
   readonly place: (work: string, app: string) => () => void;
-  /** The processes that still belong to a home. */
-  readonly leftovers: (home: string) => Promise<number[]>;
+  /** Copies a folder to a new place, without using its space twice where the file system can do that. */
+  readonly copy: (from: string, to: string) => void;
+  /** The processes that are still in the sandbox of a home. */
+  readonly leftovers: (home: string) => number[];
 }
 
 const kind = (path: string) => lstatSync(path, { throwIfNoEntry: false });
-const TMP = realpathSync("/tmp");
+
+function copied(...command: readonly string[]): void {
+  const { exitCode, stderr } = Bun.spawnSync(["/bin/cp", "-R", ...command]);
+  if (exitCode !== 0) throw new Error(`the cache was not copied: ${stderr.toString()}`);
+}
+
+/** The real paths of those that exist. */
+const real = (paths: readonly string[]): string[] =>
+  paths.filter((path) => existsSync(path)).map((path) => realpathSync(path));
+
+/**
+ * The sockets of services outside the hidden places. A read-only mount does not keep anybody from
+ * talking to them.
+ */
+const sockets = (): string[] => {
+  const named = readFileSync("/proc/net/unix", "utf8").match(/(?<= )\/.*$/gm) ?? [];
+  return [...new Set(real(named))].filter(
+    (path) => statSync(path, { throwIfNoEntry: false })?.isSocket() === true && !isHidden(path),
+  );
+};
 
 const linux: System = {
   program: "bwrap",
-  hides: () => [realpathSync(homedir()), TMP, "/run/user"].filter((path) => existsSync(path)),
+  // The services have their sockets in /run.
+  hides: () => real([homedir(), tmpdir(), "/home", "/root", "/tmp", "/var/tmp", "/run"]),
   browsers: ".cache/ms-playwright",
   // The order counts: a later mount lies over an earlier one.
   wrap: (view) => [
     ..."--ro-bind / / --dev /dev --proc /proc".split(" "),
     ...linux.hides().flatMap((path) => ["--tmpfs", path]),
-    ...view.shown.flatMap((path) => ["--ro-bind", path, path]),
-    ...view.writable.flatMap((path) => ["--bind", path, path]),
-    ...view.hidden.flatMap((path) =>
-      kind(path)?.isDirectory() === true ? ["--tmpfs", path] : ["--ro-bind", "/dev/null", path],
-    ),
+    // Often a link into /run. Without it no name is found.
+    ...[...real(["/etc/resolv.conf"]).filter(isHidden), ...view.shown].flatMap((path) => [
+      "--ro-bind",
+      path,
+      path,
+    ]),
+    ...sockets().flatMap((path) => ["--ro-bind", "/dev/null", path]),
+    "--bind",
+    view.home,
+    view.home,
     "--bind",
     view.work,
     view.app,
@@ -159,12 +190,9 @@ const linux: System = {
     mkdirSync(app);
     return () => {};
   },
-  leftovers: () => Promise.resolve([]),
+  copy: (from, to) => copied("--reflink=auto", from, to),
+  leftovers: () => [],
 };
-
-const said = async (command: readonly string[]): Promise<string> =>
-  // Not in the folder of the work, or it would find itself there.
-  new Response(Bun.spawn([...command], { cwd: "/", stderr: "ignore" }).stdout).text();
 
 /** Rules of the profile of macOS, one for each value. */
 const quoted = (rule: string, values: readonly string[]): string =>
@@ -182,9 +210,64 @@ const SERVICES = [
   "com.apple.cfprefsd.daemon",
 ];
 
+/** The devices that programs need. The others are the terminals and the ports of the user. */
+const DEVICES = [
+  "autofs_nowait",
+  "dtracehelper",
+  "null",
+  "ptmx",
+  "random",
+  "tty",
+  "urandom",
+  "zero",
+];
+
+/** A text as the functions of the system take it. */
+const cText = (value: string) => Buffer.from(`${value}\0`);
+
+/** Functions of macOS. The names are those of <sys/clonefile.h>, <libproc.h> and <sandbox.h>. */
+const kernel = () =>
+  dlopen("/usr/lib/libSystem.B.dylib", {
+    clonefile: { args: ["ptr", "ptr", "u32"], returns: "i32" },
+    proc_listallpids: { args: ["ptr", "i32"], returns: "i32" },
+    // The path is a variable argument. Arm expects it on the stack, after eight others, and Intel in
+    // the fourth place.
+    sandbox_check: {
+      args: ["i32", "ptr", "i32", "ptr", "ptr", "ptr", "ptr", "ptr", "ptr"],
+      returns: "i32",
+    },
+  }).symbols;
+let loaded: ReturnType<typeof kernel> | undefined;
+
+/** Whether macOS lets a process read a path. The answer for a path that does not exist is no. */
+function mayRead(pid: number, path: string): boolean {
+  loaded ??= kernel();
+  // SANDBOX_FILTER_PATH, and SANDBOX_CHECK_NO_REPORT: a refusal is not written to the log of the system.
+  const filter = 0x40_00_00_01;
+  const at = cText(path);
+  const operation = cText("file-read-data");
+  return loaded.sandbox_check(pid, operation, filter, at, null, null, null, null, at) === 0;
+}
+
+/**
+ * The processes in the sandbox of a home: they may read the home and not the folder around it. Those
+ * outside may read both, and those in another sandbox neither. Nobody inside can remove one of the
+ * two. When macOS does not say of this program that it is outside, no answer can be trusted.
+ */
+function insideOf(home: string): number[] {
+  const around = dirname(home);
+  if (!mayRead(process.pid, home) || !mayRead(process.pid, around))
+    throw new Error("macOS does not say which processes are in the sandbox, so none is ended");
+  const all = new Int32Array(100_000);
+  loaded ??= kernel();
+  const pids = [...all.subarray(0, loaded.proc_listallpids(all, all.byteLength))];
+  return pids.filter((pid) => pid > 1 && mayRead(pid, home) && !mayRead(pid, around));
+}
+
 const macos: System = {
   program: "sandbox-exec",
   hides: () => [
+    ...real([homedir(), tmpdir()]),
     "/Users",
     "/Volumes",
     "/private/tmp",
@@ -200,25 +283,28 @@ const macos: System = {
   browsers: "Library/Caches/ms-playwright",
   // The last rule that matches wins.
   wrap: (view) => {
-    const own = Bun.spawnSync(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"]).stdout.toString();
-    const temporary = realpathSync(own.trim());
-    const sockets = `(allow network-outbound (remote unix-socket ${quoted("subpath", [view.home])}))`;
+    const seen = [...view.shown, view.home];
     return [
       "-p",
       [
         "(version 1)",
         "(allow default)",
-        `(deny file-read* file-write* ${quoted("subpath", macos.hides())})`,
+        `(deny file-read* file-write* ${quoted("subpath", [...macos.hides(), "/dev"])})`,
         '(deny file-write* (subpath "/"))',
-        '(allow file-write* (subpath "/dev"))',
-        // git and python3 of the system are starters that keep a small cache there.
-        `(allow file-read* file-write* ${quoted("prefix", [join(temporary, "xcrun_db")])})`,
-        `(allow file-read* ${quoted("subpath", [...view.shown, ...view.writable])})`,
-        `(allow file-write* ${quoted("subpath", view.writable)})`,
-        `(allow file-read-metadata ${quoted("literal", [temporary])} ${quoted("path-ancestors", [temporary, ...view.shown, ...view.writable])})`,
-        ...(view.hidden.length === 0
-          ? []
-          : [`(deny file-read* file-write* ${quoted("subpath", view.hidden)})`]),
+        // Programs of Homebrew do not start when they may not read these.
+        `(allow file-read* (regex #"^(/opt/homebrew|/usr/local)/etc/(openssl@[0-9.]+/(openssl[.]cnf|cert[.]pem)|ca-certificates/cert[.]pem)$"))`,
+        '(allow file-read-metadata (subpath "/dev")) (allow file-read* (literal "/dev"))',
+        `(allow file-read* file-write* (subpath "/dev/fd") ${quoted(
+          "literal",
+          DEVICES.map((name) => `/dev/${name}`),
+        )})`,
+        // Of the terminals only those that were made inside.
+        '(allow file-read* file-write* (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))',
+        `(allow file-read* ${quoted("subpath", seen)})`,
+        `(allow file-read-metadata ${quoted("path-ancestors", seen)})`,
+        `(allow file-write* ${quoted("subpath", [view.home])})`,
+        // A link in its place would lead whoever puts the work back to another folder.
+        `(deny file-write-unlink ${quoted("literal", [view.home])})`,
         // Programs outside: no signal and no start through a service.
         "(deny signal) (allow signal (target same-sandbox))",
         "(deny job-creation) (deny appleevent-send) (deny lsopen)",
@@ -234,7 +320,7 @@ const macos: System = {
               '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
             ]
           : ["(deny network-outbound)", '(allow network-outbound (remote ip "localhost:*"))']),
-        sockets,
+        `(allow network-outbound (remote unix-socket ${quoted("subpath", [view.home])}))`,
       ].join("\n"),
     ];
   },
@@ -253,8 +339,13 @@ const macos: System = {
         chmodSync(dirname(app), 0o700);
         // A folder that is not empty is never replaced: the system refuses that. The agent can have
         // removed its own folder, or have put a link to another place there.
-        if (kind(app)?.isDirectory() === true) renameSync(app, work);
-        else mkdirSync(work);
+        if (kind(app)?.isDirectory() === true) {
+          renameSync(app, work);
+          // Something that did not end could have exchanged it after the look at it.
+          if (kind(work)?.isDirectory() === true) return;
+          unlinkSync(work);
+        }
+        mkdirSync(work);
       } catch (error) {
         const lies = kind(app) === undefined ? dirname(app) : app;
         throw new NotBack(
@@ -263,23 +354,13 @@ const macos: System = {
       }
     };
   },
-  leftovers: async (home) => {
-    const uid = String(process.getuid?.());
-    const [environments, folders] = await Promise.all([
-      // Shows the environment of Bun and Node.js, not that of the programs of the system.
-      said(["/bin/ps", "-axEww", "-o", "pid=,command="]),
-      said(["/usr/sbin/lsof", "-a", "-u", uid, "-d", "cwd", "-Fpn"]),
-    ]);
-    const found = environments
-      .split("\n")
-      .filter((line) => line.includes(`HOME=${home}`))
-      .map((line) => Number.parseInt(line, 10));
-    let pid = Number.NaN;
-    for (const line of folders.split("\n"))
-      if (line.startsWith("p")) pid = Number(line.slice(1));
-      else if (`${line}/`.startsWith(`n${home}/`)) found.push(pid);
-    return [...new Set(found)].filter((one) => Number.isInteger(one) && one > 1);
+  copy: (from, to) => {
+    loaded ??= kernel();
+    // The whole folder in one call. `cp -c` makes one for each file and took 6 seconds for 7,000 of them.
+    const noLinks = 1;
+    if (loaded.clonefile(cText(from), cText(to), noLinks) !== 0) copied(from, to);
   },
+  leftovers: insideOf,
 };
 
 const SYSTEMS: Partial<Record<NodeJS.Platform, System>> = { linux, darwin: macos };
@@ -398,8 +479,6 @@ export async function inSandbox<Result>(
   const wrapper = Bun.which(system.program) ?? system.program;
   const programs = programsOf(plan.program);
   const work = realpathSync(plan.work);
-  mkdirSync(plan.cache, { recursive: true });
-  const cache = realpathSync(plan.cache);
   const browsers = process.env["PLAYWRIGHT_BROWSERS_PATH"] ?? join(homedir(), system.browsers);
   const folders = Object.entries({
     ...plan.links,
@@ -412,16 +491,15 @@ export async function inSandbox<Result>(
       ...folders.map(([, path]) => path),
     ]),
   ].filter(isHidden);
-  const writable = [cache, ...(plan.writable ?? []).map((path) => realpathSync(path))];
-  const whole = [...shown, ...writable].find((path) => within(user, path));
+  const { cache } = plan;
+  // Not a link either: the copy would be one, and lead out of the sandbox.
+  if (cache !== undefined && kind(cache)?.isDirectory() !== true)
+    throw new InputError(`the cache ${cache} is not a folder`);
+  const whole = shown.find((path) => within(user, path));
   if (whole !== undefined)
     throw new InputError(`${whole} holds the whole home folder, it cannot be shown in a sandbox`);
-  const hidden = (plan.hidden ?? []).filter((path) => existsSync(path));
-  // A link cannot be covered, only its target can.
-  const link = hidden.find((path) => !isHidden(realpathSync(path)));
-  if (link !== undefined) throw new InputError(`${link} leads to a place that stays visible`);
 
-  const home = mkdtempSync(join(TMP, "home-"));
+  const home = mkdtempSync(join(realpathSync("/tmp"), "home-"));
   const app = join(home, "app");
   const env = {
     HOME: home,
@@ -430,13 +508,16 @@ export async function inSandbox<Result>(
     LANG: "C.UTF-8",
     TMPDIR: join(home, "tmp"),
     PLAYWRIGHT_BROWSERS_PATH: join(home, ".cache/ms-playwright"),
+    // The settings of the computer are neither the same everywhere nor readable everywhere.
+    GIT_CONFIG_NOSYSTEM: "1",
+    // Where git and python3 of macOS keep which program to start. The one of the user stays closed: a
+    // changed one would start a program outside.
+    xcrun_db: join(home, "tmp/xcrun_db"),
     GIT_AUTHOR_NAME: "dev",
     GIT_AUTHOR_EMAIL: "dev@example.com",
     GIT_COMMITTER_NAME: "dev",
     GIT_COMMITTER_EMAIL: "dev@example.com",
   };
-  /** A shell of the user that stands in the folder of the work is not ours to end. */
-  let before: ReadonlySet<number> = new Set();
   let back: (() => void) | undefined;
   let main: Bun.Subprocess | undefined;
   let closing: Promise<void> | undefined;
@@ -449,9 +530,7 @@ export async function inSandbox<Result>(
   const clear = async () => {
     endMain();
     for (let round = 0; round < 10; round += 1) {
-      const left = (await system.leftovers(home)).filter(
-        (pid) => !before.has(pid) && pid !== process.pid,
-      );
+      const left = system.leftovers(home);
       if (left.length === 0) return;
       for (const pid of left) killed(pid);
       await Bun.sleep(50);
@@ -479,8 +558,6 @@ export async function inSandbox<Result>(
       app,
       work,
       shown,
-      writable: [home, ...writable],
-      hidden: hidden.filter((path) => kind(path)?.isSymbolicLink() !== true),
       network,
     }),
     ...inside,
@@ -529,14 +606,17 @@ export async function inSandbox<Result>(
     mkdirSync(join(home, "tmp"));
     for (const [name, target] of [
       ...[...programs].map(([program, path]) => [`.local/bin/${program}`, path] as const),
-      [".bun/install/cache", cache] as const,
       ...folders,
     ]) {
       mkdirSync(dirname(join(home, name)), { recursive: true });
       symlinkSync(target, join(home, name));
     }
+    if (cache !== undefined) {
+      const to = join(home, ".bun/install/cache");
+      mkdirSync(dirname(to), { recursive: true });
+      system.copy(cache, to);
+    }
     back = system.place(work, app);
-    before = new Set(await system.leftovers(home));
     return await use({ home, app, command, run });
   } finally {
     await close();

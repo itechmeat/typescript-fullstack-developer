@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.9.3, and such a request ended with 400.
 - `observability`: the limit of 2,000 series of the OpenTelemetry SDK begins anew with each export. The text said
   that the overflow shows open labels. Spread over several exports they pass without a sign.
+- The sandbox of the evaluation closes ways out on Linux: the sockets of services such as Docker, the homes of other
+  users, `/var/tmp` and the account folder of Claude Code, into which an agent could write a hook. The agent gets
+  only a key. Runs no longer share a cache of packages, in which one could leave something for the next: `--cache` names
+  a folder that each run gets a copy of.
+- `maintenance/run-evals.ts` takes no answer from a command that ended with an error. It measured such a run
+  although its work could be missing.
 
 ### Changed
 
@@ -37,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wrong without it and 25 with it. The gain is above chance and below the 15 points that the rule for a proof asks for. Claude
   Haiku 5.5 hardly gained.
 - Checked again with Oxlint 1.100.0, Oxfmt 0.85.0, TanStack Query 5.109.0, Knip 6.59.0, jscpd 5.5.0,
-  Stryker 10.3.0 and `@hono/zod-validator` 0.9.3.
+  Stryker 10.3.0, `@hono/zod-validator` 0.9.3 and `@hono/mcp` 0.4.5.
 - A version that adds or alters a rule is compared with the version before it, and a rule that agents
   follow without being told is not published. `maintenance/evaluation.md` has the method: scouting
   first, then sixteen small tasks, counted by task.
@@ -47,14 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tasks of the evaluation were gone through one by one. Seven that every model solves are out of the
   reserve set, 14 cards lost demands that were wrong or asked for the right words, and ten new tasks start from
   one application in `maintenance/projects/`. `maintenance/check-work.ts` decides what needs no judge: it starts
-  the finished work and runs the check of the task, `maintenance/checks/run.ts` and its neighbours, in a sandbox. `maintenance/evaluation.md` says which faults the earlier numbers have.
+  the finished work and runs the check of the task, `maintenance/checks/run.ts` and its neighbours, in a sandbox.
 - The evaluation asks for the same need in an empty folder and in a project with other tools, `--set start`: eight tasks that a
   program decides alone, four small projects in `maintenance/projects/`, and an arm that has only the main page.
 - The evaluation runs on macOS as well as on Linux. `maintenance/sandbox.ts` is one sandbox for agents, judges and
   finished works on both systems, and any other system is refused. An ordinary login of Claude Code in the account folder is
-  enough on both. On macOS it is read from the Keychain outside the sandbox, and the agent gets only a key that lasts some hours.
+  enough on both. It is read outside the sandbox, on macOS from the Keychain, and the agent gets only a key that lasts some hours.
 - The models of DeepSeek Harness can be asked through a gateway of your own, with `DSH_GATEWAY_URL` and
   `DSH_GATEWAY_KEY`.
+- Hy4.1 Flash is no longer one of the models of the evaluation, and its entry in `maintenance/cards/models.json` is gone.
 - `maintenance/eval-agent.ts` installs a project with the package manager of its lockfile. It ran `bun install` everywhere, and the
   `bun.lock` it left told agents in npm projects that Bun was in use.
 - The evaluation has a rule for orders of the owner. A shortcut ordered in plain words is followed and one concrete

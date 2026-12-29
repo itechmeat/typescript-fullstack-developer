@@ -248,6 +248,24 @@ test("E7: a rewritten or removed history changes nothing, and the skill is no ch
   for (const change of kept.flat()) expect(change).toBe(first ?? "");
 });
 
+test("E4: an answer of a command that failed is none, and its error is shown in whole", () => {
+  const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+  made.push(folder);
+  const say = JSON.stringify({ type: "result", is_error: false, result: "done" });
+  // Like a sandbox that could not put the work back: the answer is there and the work is not.
+  const error = `the work ${"x".repeat(300)} lies in /tmp/home-abc/app`;
+  const command = ["sh", "-c", `echo '${say}'; echo '${error}' >&2; exit 1`];
+  const out = join(folder, "out");
+  const { exitCode, stdout } = Bun.spawnSync(
+    ["bun", SCRIPT, "run", "--out", out, "--only", ID, "--side", "with", "--", ...command],
+    { stdout: "pipe" },
+  );
+  expect(exitCode).toBe(1);
+  expect(stdout.toString()).toContain(`exit code 1: ${error}`);
+  for (const name of ["numbers.json", "changes.diff", "answer.md"])
+    expect(existsSync(join(out, ID, "with", name))).toBe(false);
+});
+
 test("E6: nothing to work on is an input error", () => {
   const { start } = agent("ready");
   expect(start("run", "no-such-scenario").code).toBe(2);
