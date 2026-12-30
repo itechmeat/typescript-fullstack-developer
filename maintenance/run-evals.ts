@@ -255,6 +255,23 @@ export function git(dir: string, ...args: readonly string[]): string {
   return child.stdout.toString();
 }
 
+/** Reads a stream to its end or until it is cancelled. */
+export function reading(
+  from: ReadableStream<Uint8Array>,
+  pass: (part: Uint8Array) => unknown = () => {},
+): { ended: Promise<void>; text: () => string; cancel: () => Promise<void> } {
+  const reader = from.getReader();
+  const decoder = new TextDecoder();
+  let said = "";
+  const read = async () => {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      said += decoder.decode(part.value, { stream: true });
+      await pass(part.value);
+    }
+  };
+  return { ended: read(), text: () => said, cancel: () => reader.cancel() };
+}
+
 const lastLine = (from: string): string => from.trim().split("\n").at(-1) ?? "";
 
 export async function ask(
@@ -273,16 +290,18 @@ export async function ask(
       timeout: minutes * 60_000,
     },
   );
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const streams = [reading(child.stdout), reading(child.stderr)] as const;
+  const code = await child.exited;
+  // What the command left behind can hold a pipe open. It is not ended here: in a group of its own, which
+  // that needs, the command would not hear a Ctrl-C and go on.
+  const patience = setTimeout(() => void Promise.all(streams.map((one) => one.cancel())), 5000);
+  await Promise.all(streams.map((one) => one.ended)).finally(() => clearTimeout(patience));
+  const [out, err] = [streams[0].text(), streams[1].text()];
   const all = events(out);
   const result = all.findLast((event) => event["type"] === "result");
   // The answer can be there and the work not: the sandbox says by its code that it is not back.
   const ok = code === 0 && result?.["is_error"] !== true && text(result?.["result"]) !== "";
-  // An error in whole, because it can name the folder of the work. An event can be long.
+  // The last line of the errors is not cut, because it can name the folder of the work. An event can be long.
   const why = `exit code ${code}: ${lastLine(err) || lastLine(out).slice(0, 200)}`;
   return { all, answer: ok ? text(result?.["result"]) : undefined, raw: `${out}${err}`, why };
 }

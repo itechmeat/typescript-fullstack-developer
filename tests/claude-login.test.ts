@@ -171,10 +171,11 @@ test("L4 the renewal starts Claude Code alone, and not for longer than its limit
   });
   expect(list(said["args"]).slice(0, 5)).toEqual(["-p", "--model", "haiku", "--tools", ""]);
   // Without these the hooks and servers of the user would start.
-  expect(list(said["args"]).slice(5, 8)).toEqual([
+  expect(list(said["args"]).slice(5)).toEqual([
     "--setting-sources",
     "project",
     "--strict-mcp-config",
+    "--no-session-persistence",
   ]);
   expect(existsSync(text(said["cwd"]))).toBe(false);
 });

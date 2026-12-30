@@ -76,7 +76,7 @@ import {
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { InputError } from "./run-evals.ts";
+import { InputError, reading } from "./run-evals.ts";
 
 /** The work could not be put back to its place. The message says where it lies now. */
 export class NotBack extends Error {}
@@ -364,8 +364,9 @@ const macos: System = {
       try {
         // The agent can have taken the right to write from its home.
         chmodSync(dirname(app), 0o700);
-        // A folder that is not empty is never replaced: the system refuses that. The agent can have
-        // removed its own folder, or have put a link to another place there.
+        // The system refuses to replace a folder, but not when it is empty.
+        if (kind(work) !== undefined) throw new Error("its place is taken");
+        // The agent can have removed its own folder, or have put a link to another place there.
         if (kind(app)?.isDirectory() === true) {
           renameSync(app, work);
           // Something that did not end could have exchanged it after the look at it.
@@ -446,20 +447,6 @@ function partOf(file: string, user: string): string {
   const [root = file, inside] = file.split("/lib/node_modules/");
   const wide = inside !== undefined && (root === user || dirname(root) === user);
   return wide ? join(root, "lib/node_modules") : root;
-}
-
-/** Reads a stream to its end or until it is cancelled. */
-function reading(from: ReadableStream<Uint8Array>, pass: (part: Uint8Array) => unknown) {
-  const reader = from.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  const read = async () => {
-    for (let part = await reader.read(); !part.done; part = await reader.read()) {
-      text += decoder.decode(part.value, { stream: true });
-      await pass(part.value);
-    }
-  };
-  return { ended: read(), text: () => text, cancel: () => reader.cancel() };
 }
 
 function killed(pid: number): void {

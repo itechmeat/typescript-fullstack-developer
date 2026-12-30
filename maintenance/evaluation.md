@@ -394,7 +394,8 @@ What to know about these numbers:
    words on average, those of the other models 213 to 348, and most of what it lost is a consequence that the owner was not told.
 5. The provider of DeepSeek changed the weights from 1017 to 1214 on the day of the measurement. All runs and verdicts of DeepSeek here are
    from 1214.
-6. On macOS nothing can be written to `/tmp`. Agents met this refusal in 40 of 132 runs without the skill and in 59 with it.
+6. On macOS nothing can be written to `/tmp`. Of the 132 runs of the first four models on each side, agents met this
+   refusal in 40 without the skill and in 59 with it.
 7. The computer was overloaded for some time, so the seconds are rough. The prices are not affected.
 8. The failures of these tasks were read, also after this measurement. By the rule under [Tasks](#tasks) they are development tasks, and
    the next proof needs new reserve tasks.
@@ -552,9 +553,9 @@ another agent an adapter that reads the prompt from its input and prints the eve
 `claude -p --output-format stream-json --verbose`. The steps were run on Linux with Bun 1.5.0, Claude
 Code 2.1.354, DeepSeek Harness 0.3.0-rc.2 and bubblewrap 0.11.1. The programs that check a
 work were run with their known works on both systems, on macOS 27.3.1. The measurement under Results was made on macOS with
-Bun 1.5.0, Claude Code 2.1.358 and DeepSeek Harness 0.2.2-rc.5. These were read after the runs. Claude Code updates
+Bun 1.5.0, Claude Code 2.1.358, DeepSeek Harness 0.2.2-rc.5 and Codex 0.177.1. These were read after the runs. Claude Code updates
 itself, so some runs may have had an earlier version, but none before 2.1.354.
-Codex 0.177.1 was tried on macOS with one task. On Linux it was not run.
+Codex was not run on Linux.
 
 Work outside this repository, in a folder that no agent instructions apply to. Both have to be in a
 place that the sandbox hides: your home folder or the folder for temporary files, on Linux also `/home`, `/tmp` and
@@ -571,15 +572,15 @@ mkdir -p evaluation/tools && cd evaluation
 TASKS=$(bun $SKILL/score-evals.ts tasks)
 ```
 
-The 66 runs of a model take one and a half to a little over three hours, one after the other. By the price list they
-cost about 28 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.30 USD for Claude Haiku 5.5, 1.60 USD for
-GPT-6.1 Terra and 0.50 USD for DeepSeek V4.1 Flash. Each judge needs longer than that for all runs,
+The 66 runs of a model take between one and a quarter and one and three quarter hours, one after the other. By the
+price list they cost about 27 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.30 USD for Claude Haiku 5.5,
+1.55 USD for GPT-6.1 Terra and 0.50 USD for DeepSeek V4.1 Flash. Each judge needs longer than that for all runs,
 and its price was not measured.
 
 Try the steps 2 to 4 with one task and one model first, `TASKS=metric-per-user`. Then read
 `answer.md` and `events.jsonl` of both sides: whether the agent could install and run what it
 needed shows there. The report of a part says that it is one. For a short trial of step 1 put
-`--only env-flags-from-memory` before the `--` of all three commands.
+`--only env-flags-from-memory` into all three commands, in `judge` before the `--`.
 
 1. **Test the judges**, unless you take the two of this evaluation, `opus-5.6` and
    `deepseek-v4.1-flash`, with the instruction as it is. A judge passes when it misses no fault

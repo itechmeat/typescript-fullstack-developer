@@ -13,6 +13,8 @@
  *   E8  With --before each side gets its own text and names its version.
  *   E9  --give shows each side its own version of a file, --side makes one side alone.
  *   E10 Agents that run at the same time never share a folder: a sandbox can take it away.
+ *   E11 The time limit holds although something that the command started keeps its output open, and what was
+ *       said before is kept.
  */
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +28,7 @@ import type * as RunEvals from "../maintenance/run-evals.ts";
 const ROOT = process.env["SKILL_ROOT"] ?? resolve(import.meta.dir, "..");
 const SCRIPT = join(ROOT, "maintenance/run-evals.ts");
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the path is a variable, so that a copy can be tested
-const { fold, forBothSides, objectIn, scenarios, startOf, withoutTraces } = (await import(
+const { ask, fold, forBothSides, objectIn, scenarios, startOf, withoutTraces } = (await import(
   SCRIPT
 )) as typeof RunEvals;
 const ID = "bug-fix-by-the-loop";
@@ -264,6 +266,19 @@ test("E4: an answer of a command that failed is none, and its error is shown in 
   expect(stdout.toString()).toContain(`exit code 1: ${error}`);
   for (const name of ["numbers.json", "changes.diff", "answer.md"])
     expect(existsSync(join(out, ID, "with", name))).toBe(false);
+});
+
+test("E11: the time limit does not wait for what the command left behind", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+  made.push(folder);
+  const say = JSON.stringify({ type: "result", is_error: false, result: "done" });
+  const began = performance.now();
+  const command = ["sh", "-c", `echo '${say}'; sleep 30 & wait`];
+  const { all, answer, why } = await ask(command, folder, "", 0.01);
+  expect(performance.now() - began).toBeLessThan(20_000);
+  expect(all).toHaveLength(1);
+  expect(answer).toBeUndefined();
+  expect(why).toStartWith("exit code 143");
 });
 
 test("E6: nothing to work on is an input error", () => {

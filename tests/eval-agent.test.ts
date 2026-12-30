@@ -24,6 +24,8 @@
  *   A9  The events of Codex keep each step once and in order, its commands with their output, the
  *       answer and the tokens. One that failed, was cut off or has no answer ends with one result
  *       that is an error.
+ *   A10 The events of DeepSeek Harness keep what the agent said, thought and did, in order. A run that
+ *       ended with another code than 0 has no answer. A judge sees neither its words nor its thoughts.
  *
  * A3 to A8 run the program in the sandbox of the present system, with small programs in the place
  * of the agents, so nothing is asked and nothing is paid. Without a usable sandbox they are skipped
@@ -58,12 +60,16 @@ import type * as ScoreEvals from "../maintenance/score-evals.ts";
 const ROOT = process.env["SKILL_ROOT"] ?? resolve(import.meta.dir, "..");
 const AGENT = join(ROOT, "maintenance/eval-agent.ts");
 /* oxlint-disable typescript/no-unsafe-type-assertion -- the paths are variables, so that a copy can be tested */
-const { codexTranslated, harnessPatch, installOf } = (await import(AGENT)) as typeof EvalAgent;
+const { codexTranslated, harnessPatch, installOf, translated } = (await import(
+  AGENT
+)) as typeof EvalAgent;
 const { inSandbox } = (await import(join(ROOT, "maintenance/sandbox.ts"))) as typeof Sandbox;
 const { list, record, text } = (await import(
   join(ROOT, "maintenance/run-evals.ts")
 )) as typeof RunEvals;
-const { models } = (await import(join(ROOT, "maintenance/score-evals.ts"))) as typeof ScoreEvals;
+const { logOf, models } = (await import(
+  join(ROOT, "maintenance/score-evals.ts")
+)) as typeof ScoreEvals;
 /* oxlint-enable typescript/no-unsafe-type-assertion */
 
 const made: string[] = [];
@@ -705,6 +711,43 @@ test("A9 the answer is the final one, and a turn without its end is an error", (
   const item = { id: "x", type: "command_execution", command: "ls", status: "in_progress" };
   const cut = partsOf(codexTranslated([{ type: "item.started", item }], terra));
   expect(cut.map((part) => part["type"])).toEqual(["tool_use"]);
+});
+
+const HARNESS = [
+  { type: "thinking", text: "the skill typescript-fullstack-developer says so" },
+  { type: "text", text: "I look first" },
+  { type: "tool_call", callId: "a", tool: "bash", input: { command: "ls" } },
+  { type: "tool_result", callId: "a", status: "completed", result: "a.txt" },
+  { type: "tool_call", callId: "b", tool: "read", input: { path: "b.txt" } },
+  { type: "tool_result", callId: "b", status: "error", result: "", error: { code: "ENOENT" } },
+];
+test("A10 the words, thoughts and calls of the harness are kept, and a judge sees only the calls", () => {
+  const final = { type: "final", reason: { kind: "completed" }, text: "done" };
+  const out = translated([...HARNESS, final], "m");
+  expect(partsOf(out)).toEqual([
+    { type: "thinking", thinking: "the skill typescript-fullstack-developer says so" },
+    { type: "text", text: "I look first" },
+    { type: "tool_use", id: "a", name: "bash", input: { command: "ls" } },
+    { type: "tool_result", tool_use_id: "a", is_error: false, content: "a.txt" },
+    { type: "tool_use", id: "b", name: "read", input: { path: "b.txt" } },
+    { type: "tool_result", tool_use_id: "b", is_error: true, content: '{"code":"ENOENT"}' },
+  ]);
+  expect(out.at(-1)).toMatchObject({ type: "result", is_error: false, num_turns: 2 });
+  expect(logOf(out)).toBe(
+    '> bash {"command":"ls"}\na.txt\n> read {"path":"b.txt"}\n{"code":"ENOENT"}',
+  );
+});
+
+real("A10 a run of the harness that failed is no answer, whatever it said", async () => {
+  const final = { type: "final", reason: { kind: "max-tokens" }, text: "a part" };
+  for (const exit of [0, 1]) {
+    const program = `console.log(${JSON.stringify(JSON.stringify(final))}); process.exit(${exit});`;
+    const args = ["glm-5.3-flash", workWith("a.txt")];
+    const { out, code } = await ended(start("dsh", program, args, { ZAI_API_KEY: "the-key" }));
+    const last: unknown = JSON.parse(out.trim().split("\n").at(-1) ?? "");
+    expect(last).toMatchObject({ type: "result", is_error: exit === 1, result: "a part" });
+    expect(code).toBe(exit);
+  }
 });
 
 if (process.platform === "darwin")

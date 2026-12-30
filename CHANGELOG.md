@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the answers of the server, also slow and failed ones, and the steps of a person. The project gets no package and no file.
   A POST, PUT, PATCH or DELETE of the page that no answer covers is not sent to the server unless `--allow-writes` is given.
   A second window, a frame of another site, WebSockets, shared and service workers are not held back.
+  The browser writes nothing to the home of the user.
   `references/methodology/page-check.md` has a whole plan.
 - Three traps on the main page: a log line names its fields and never holds a whole request, a secret in Git is replaced,
   ignored and never repeated, and a guard of a route stands in `beforeLoad`.
@@ -20,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to log when somebody asks for whole requests. `react`: the stub of a test takes its body from the documentation, and a store
   tells its subscribers each state.
 - The evaluation has a third agent, Codex, with the model GPT-6.1 Terra. It works with an ordinary ChatGPT login. The agent
-  gets only the key of that login, never the refresh token.
+  gets only the key of that login, never the refresh token: `maintenance/codex-login.ts` makes it.
 
 ### Fixed
 
@@ -39,12 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a folder that each run gets a copy of.
 - The packages of a work are installed in a sandbox of their own, where no key of an agent is. The key of every agent is
   taken out of the log of a run, and a run of Codex or DeepSeek Harness that reaches the time limit keeps its log.
+- The log of a run of DeepSeek Harness has what the agent said and thought, and a run that did not come to its end is no
+  answer.
 - On macOS the closed network of a check is closed for the services that load an address for a program as well.
 - `maintenance/check-work.ts` starts the check outside the work, whose `bunfig.toml` could load a program that wrote the verdict.
   The check gets the real paths of its packages, and asks the code of a work in a process of its own.
 - The sandbox refuses to start as root on Linux.
 - `maintenance/run-evals.ts` takes no answer from a command that ended with an error. It measured such a run
-  although its work could be missing.
+  although its work could be missing. Its time limit also holds when something that the command started keeps the output open.
 
 ### Changed
 

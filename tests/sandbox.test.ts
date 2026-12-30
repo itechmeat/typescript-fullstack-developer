@@ -120,8 +120,8 @@ real("S1 a secret in a hidden place cannot be read", async () => {
     expect({ path, out, failed: code !== 0 }).toEqual({ path, out: "", failed: true });
   }
   // The same through a link that the program makes itself.
-  const linked = await inside(["sh", "-c", `ln -s ${hidden} there; cat there/secret.txt`]);
-  expect(linked.out).toBe("");
+  for (const link of [`ln -s ${hidden}/secret.txt there`, `ln ${hidden}/secret.txt there`])
+    expect((await inside(["sh", "-c", `${link}; cat there`])).out).toBe("");
   const control = await inside(["sh", "-c", "cat ~/notes/secret.txt"], { links: { notes: shown } });
   expect(control.out).toBe(SECRET);
 });
@@ -325,7 +325,7 @@ only("linux", Bun.which("python3") !== null)(
       "-c",
       `import ctypes; print(ctypes.CDLL(None).shmget(${key}, 16, ${flags}))`,
     ];
-    expect(Number((await inside(memory("0o1666"))).out)).toBeGreaterThanOrEqual(0);
+    expect((await inside(memory("0o1666"))).out).toMatch(/^\d+\n$/);
     expect(directly(memory("0")).out).toBe("-1\n");
   },
 );
@@ -696,8 +696,10 @@ real("S6 a signal puts the work back before the end", async () => {
 
 real("S6 after a signal nothing new is started", async () => {
   const [work, other] = [folderWith("before.txt", "before"), temporary()];
+  const third = folderWith("before.txt", "before");
   // Two at a time, like the known works. The second one takes longer to close, because it leaves
-  // something behind, and the first one would go on to its next work in the meantime.
+  // something behind, and the first one would go on in the meantime. A caller without a sandbox at the
+  // time of the signal could begin one.
   const program = `
     const { inSandbox } = await import(${JSON.stringify(MODULE)});
     const ready = (part) => Bun.write(Bun.stdout, part);
@@ -705,10 +707,12 @@ real("S6 after a signal nothing new is started", async () => {
       inSandbox({ work }, (box) => box.run(command, { onOutput: ready }));
     const list = async () => {
       await start(${JSON.stringify(work)}, ["sh", "-c", "echo ready; sleep 40"]).catch(() => {});
-      await start(${JSON.stringify(work)}, ["sh", "-c", "echo x > again.txt; sleep 40"]);
+      require("node:fs").writeFileSync(${JSON.stringify(join(work, "after.txt"))}, "");
     };
     const leaves = 'for (let n = 0; n < 3; n += 1) Bun.spawn(["sleep", "40"], { detached: true }); console.log("ready"); setInterval(() => {}, 1000)';
-    await Promise.all([list(), start(${JSON.stringify(other)}, ["bun", "-e", leaves])]);`;
+    const both = [list(), start(${JSON.stringify(other)}, ["bun", "-e", leaves])];
+    process.on("SIGTERM", () => start(${JSON.stringify(third)}, ["sh", "-c", "echo x > new.txt; sleep 40"]));
+    await Promise.all(both);`;
   const child = Bun.spawn([process.execPath, "-e", program], { stdout: "pipe", stderr: "pipe" });
   const reader = child.stdout.getReader();
   let said = "";
@@ -719,7 +723,8 @@ real("S6 after a signal nothing new is started", async () => {
   }
   child.kill("SIGTERM");
   expect(await child.exited).toBe(143);
-  expect(readdirSync(work)).toEqual(["before.txt"]);
+  for (const one of [work, third])
+    expect(existsSync(one) && readdirSync(one)).toEqual(["before.txt"]);
 });
 
 python("S7 the programs of a developer work inside", async () => {
@@ -812,6 +817,16 @@ only("darwin")("S9 a work whose place was taken stays where it is", async () => 
   expect(String(ended)).toContain(`could not be put back to ${work}`);
   expect(readdirSync(namedIn(String(ended))).toSorted()).toEqual(["before.txt", "made.txt"]);
   expect(readdirSync(work)).toEqual(["foreign.txt"]);
+});
+
+only("darwin")("S9 an empty folder at the place of the work is not replaced", async () => {
+  const work = folderWith("before.txt", "before");
+  const ended = await inSandbox({ work }, async () => mkdirSync(work)).catch(
+    (error: unknown) => error,
+  );
+  expect(ended).toBeInstanceOf(NotBack);
+  expect(readdirSync(namedIn(String(ended)))).toEqual(["before.txt"]);
+  expect(readdirSync(work)).toEqual([]);
 });
 
 only("darwin")("S9 a work that cannot be moved stays where it is", async () => {

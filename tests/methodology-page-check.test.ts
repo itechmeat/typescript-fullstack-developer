@@ -11,7 +11,8 @@
  *   P7  A control that a person could not use ends the run with its reason, and so does a page that hangs.
  *   P8  Errors, uncaught errors and failed requests are listed, also when every step is ok.
  *   P9  No typed text, cookie or header is printed, and a long text or list is cut and says so.
- *   P10 No process and no file is left behind, also after a signal, and no download is saved.
+ *   P10 No process and no file is left behind, also not in the home of the user and after a signal, and no
+ *       download is saved.
  *   P11 A write that no answer covers does not reach a server, and its step names it. With
  *       --allow-writes it does.
  *   P12 No dialog holds the run. Each is accepted and listed.
@@ -642,7 +643,10 @@ const HARD = `<!doctype html><title>Hard</title><h1>Hard page</h1>
 <div style="height:0;overflow:hidden">Collapsed text<div style="position:relative"><p style="position:absolute">Cut text</p></div>
 <div style="transform:scale(1)"><p style="position:fixed">Held text</p></div>
 <p style="position:fixed;top:0;right:0">Fixed text</p><p style="position:absolute;top:0;right:99px">Lifted text</p></div>
-<p>Line one<br>Line two</p>
+<p>Line one<br>Line two</p><p class="clipped">Clipped text</p>
+<div style="content-visibility:hidden">Skipped text</div><div style="content-visibility:auto">Later text</div>
+<div style="visibility:hidden"><div style="display:contents">Boxless text<b style="visibility:visible">Shown again</b></div></div>
+<div style="opacity:0"><div style="display:contents">Faded text</div></div><div style="display:contents">Loose text</div>
 <details><summary>More</summary>Folded text</details><p>13 items</p><part-box></part-box>
 <form><label>Email *<input name="email"></label><input name="city" placeholder="Your city">
 <label>Kind<select name="kind"><option>One<option>Two<option disabled>Sold out</select></label>
@@ -696,6 +700,10 @@ real("P6 only what a person sees is visible, and controls work as for a person",
     "Held text",
     "Folded text",
     "3 items",
+    "Clipped text",
+    "Skipped text",
+    "Boxless text",
+    "Faded text",
   ];
   const fields = {
     email: "a@b",
@@ -712,6 +720,9 @@ real("P6 only what a person sees is visible, and controls work as for a person",
         { sees: "Fixed text" },
         { sees: "Lifted text" },
         { sees: "Line one Line two" },
+        { sees: "Later text" },
+        { sees: "Shown again" },
+        { sees: "Loose text" },
         { click: "More" },
         { sees: "Folded text" },
       ],
@@ -837,7 +848,7 @@ real(
   },
 );
 
-real("P10 a page saves no file", async () => {
+real("P10 neither the browser nor a page writes to the home of the user", async () => {
   // The browser asks one of the two for the home of the user.
   const user = folder();
   mkdirSync(join(user, "Downloads"));
@@ -854,7 +865,9 @@ real("P10 a page saves no file", async () => {
   const env = { HOME: user, CFFIXED_USER_HOME: user, PLAYWRIGHT_BROWSERS_PATH };
   const plan = { steps: [OPEN, { sees: "Saves" }, { wait: 700 }] };
   expect((await check(plan, ["--dir", dir], env)).code).toBe(0);
-  expect(readdirSync(join(user, "Downloads"))).toEqual([]);
+  const left = [...new Bun.Glob("**/*").scanSync({ cwd: user, dot: true })];
+  // Bun keeps the translated script in its own cache.
+  expect(left.filter((path) => !/^(?:\.bun|Library\/Caches\/bun)\//.test(path))).toEqual([]);
 });
 
 real("P10 a signal leaves no process and no profile behind", async () => {

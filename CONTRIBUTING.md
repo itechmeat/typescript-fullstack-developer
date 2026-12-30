@@ -19,7 +19,8 @@ Report a security problem privately: see [`SECURITY.md`](SECURITY.md).
 
 1. Fork the repository and clone it into a folder named
    `typescript-fullstack-developer`: the validator requires that name.
-2. Install [Bun](https://bun.sh). Nothing else is needed for the checks.
+2. Install [Bun](https://bun.sh). The checks need nothing else, but the laws of the sandbox and of the page check
+   are skipped where something for them is missing: Node.js, on Linux bubblewrap, a browser.
 3. Make the change under the conditions of `AGENTS.md`.
 4. Raise `metadata.version` in `SKILL.md` and add the change to
    [`CHANGELOG.md`](CHANGELOG.md) under the same version.

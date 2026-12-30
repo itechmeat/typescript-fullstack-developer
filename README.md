@@ -100,7 +100,7 @@ references/methodology/existing-project.md and propose the lines for our AGENTS.
 | --- | --- |
 | `typescript` | The language: types, compiler options, modules, errors, async code, review |
 | `formal-verification` | Statements of what must hold and the checks that prove them: types, property tests, protocol models |
-| `methodology` | Spec-driven, domain-driven and test-driven development, how much to test, and whether the tests notice a mistake |
+| `methodology` | Spec-driven, domain-driven and test-driven development, how much to test, whether the tests notice a mistake, and trying a page in a browser with one command |
 | `quality-gates` | Check scripts that fail closed, module boundaries, exceptions and ratchets, the pipeline of checks |
 | `bun` | The runtime, package manager, bundler and test runner; projects that install with pnpm |
 | `lint-format` | Oxlint and Oxfmt, Git hooks, the move from ESLint and Prettier |
@@ -125,7 +125,7 @@ The skill targets the newest released version of every tool. A fact that
 depends on a version names the version it was checked against.
 
 The defaults are Bun, Hono, Zod, Drizzle, Better Auth, Vite, Vitest, React,
-TanStack Router, Base UI with plain CSS, Oxlint and Oxfmt. A project that installs with
+TanStack Query and Router, Base UI with plain CSS, Oxlint and Oxfmt. A project that installs with
 pnpm or runs its code on Node keeps that. Each default is for the case where nobody has
 chosen: another choice of yours, such as Tailwind CSS, jsdom or Prettier, is followed and
 not argued with. The skill has no guides for those, and its scripts need Bun to run.

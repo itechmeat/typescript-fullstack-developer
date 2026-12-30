@@ -47,7 +47,8 @@ Put the plan into a folder for temporary files, or give `-` and write it to stdi
 header of the script has every step and every field. An address with a path, such as
 `http://localhost:5173/app/`, is given as `--url http://localhost:5173` and `"open": "/app/"`.
 
-**What no answer covers goes to the server only as a GET or HEAD.** A POST, PUT, PATCH or
+**What no answer covers goes to the server only as a GET or HEAD**, with the OPTIONS by which the
+browser asks another server for permission to read. A POST, PUT, PATCH or
 DELETE could change real data, so it is not sent. The page sees it fail, and below the step
 stands `not sent: POST /api/books`. Add an answer for it. Give `--allow-writes` only when the
 server and its data are there to be changed, such as a local one with a database for tests.
@@ -78,6 +79,7 @@ against real data.
 | 0 | Every step is ok |
 | 1 | A step failed. Below it stand the reason, the address, the visible text and the requests |
 | 2 | No step was done: a wrong plan, no browser, a first address that does not load |
+| 129, 130, 143 | A signal ended it |
 
 1. **The errors at the end do not change the exit code. Read them.** They are errors of the
    console, uncaught errors, and failed requests that no answer covers, such as a missing
@@ -90,4 +92,4 @@ against real data.
    delete.
 4. Without a browser the message has the one command that gets one.
 5. **`ERR_CONNECTION_REFUSED` with a server that runs:** give the address as the server prints
-   it. The development server of Vite answers on `localhost` and not on `127.0.0.1` (run).
+   it. The development server of Vite 8.4.6 answers on `localhost` and not on `127.0.0.1` (run on macOS).

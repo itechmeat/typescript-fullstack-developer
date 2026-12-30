@@ -11,8 +11,9 @@
  * --dir           a built folder, served on a free port of 127.0.0.1. index.html is the answer for
  *                 the address of a page only, so a missing asset is 404.
  * --allow-writes  a request that no answer covers goes to its server whatever its method is. Without
- *                 it only GET and HEAD do. Any other could change real data, so it is not sent: the
- *                 page sees it fail, and the step during which it came names it.
+ *                 it only GET and HEAD do, with the OPTIONS by which the browser asks another server for
+ *                 permission to read. Any other could change real data, so it is not sent: the page
+ *                 sees it fail, and the step during which it came names it.
  *
  * The plan is JSON, from a file or from stdin (-):
  *   answers  what the scripts of the page, and a form that is sent with POST, get in place of the server:
@@ -24,8 +25,8 @@
  *     press    a key, such as Enter     click    the name of a button, a link or another control
  *     reload   true                     wait     ms
  *     sees     a text is visible        not      a text is not visible now
- *     at       the address of the page  asked    a request with this address was sent
- *     notAsked no such request was sent since the start of the run
+ *     at       the address of the page  asked    the page made a request with this address
+ *     notAsked it made none since the start of the run. One that was held back counts as made
  *
  * An address fits when its path is equal and each parameter in the plan has the same value. One that
  * begins with "/" fits on every host. `sees`, `at`, `asked` and the search for a control wait up to
@@ -34,21 +35,23 @@
  * as a whole. A number is not found inside a longer one, also not in 1,234 or 1.5.
  *
  * Visible is what a person sees after scrolling, with the content of fields: not what is hidden,
- * transparent, a password or for screen readers only. `type` replaces the content of a field at
+ * transparent, a password or for screen readers only, but also text in a transparent colour, scaled to
+ * nothing or of the size zero. `type` replaces the content of a field at
  * once, without a keydown for each letter; in a list it chooses the option. A dialog of the browser
  * (alert, confirm) is accepted and listed. A download is not saved.
  *
  * Output: a line for each step. The first that fails ends the run, with the address, the visible
  * text (at most 1500 characters) and the requests. At the end always, without an influence on the
  * exit code: errors of the console, uncaught errors, and requests that failed and that no answer
- * covered. No header, no cookie and no typed text is printed; what the page shows, logs or puts into
- * an address is.
+ * covered. No header, no cookie and nothing typed into a password field is printed; what the page shows,
+ * also in its other fields, logs or puts into an address is.
  *
  * The browser: CHROME_PATH, else Chrome, Chromium or Edge at the usual places, else one in the cache
  * of Playwright. The first that starts is taken; without its own sandbox only when it does not start
  * with it. Its profile is a new folder in TMPDIR, removed at the end and after a signal; after SIGKILL the
- * browser ends too, but the folder stays. On Linux Chromium leaves some entries in a TMPDIR where no
- * program may be started or whose path is longer than about 40 characters.
+ * browser ends too, but the folder stays. Its settings and caches are in there as well, and it writes nothing
+ * to the home of the user. Only where no program may be started in TMPDIR, or on Linux its path is
+ * longer than about 40 characters, the browser leaves some entries in both.
  *
  * Not covered: uploads, frames, a second tab or window, WebSockets and workers. What a frame of another
  * site, a second tab or window, a WebSocket, a shared worker or a service worker writes does reach the
@@ -56,9 +59,10 @@
  *
  * Exit codes:
  *   0  every step is ok
- *   1  a step failed, also because the run reached its limit of 60 seconds
+ *   1  a step failed, also because the run reached its limit of 57 seconds
  *   2  input error, no step was done: a wrong plan or one without a check, no browser, a first
  *      address that does not load
+ *   129, 130, 143  ended by SIGHUP, SIGINT or SIGTERM, after the browser and its profile were removed
  *
  * Needs: Bun with Bun.WebView (checked with 1.5.0), macOS or Linux.
  */
@@ -75,7 +79,7 @@ Opens a page in a browser, does the steps of the plan and says what the page sho
   --dir <folder>  a built folder, which the script serves itself
   --allow-writes  send also a POST, PUT, PATCH or DELETE that no answer covers
   --json          print the result as JSON
-  --help          print this text
+  --help, -h      print this text
 
 A plan: { "answers": [{ "url": "/api/books", "json": [] }],
           "steps": [{ "open": "/books" }, { "type": { "Author": "woolf" } }, { "click": "Find" },
@@ -91,6 +95,7 @@ const WAIT_MS = 5000;
 const LOAD_MS = 10_000;
 /** Leaves time for the report within 60 seconds. */
 const RUN_MS = 57_000;
+const LATE = `the run reached its limit of ${RUN_MS / 1000} s`;
 const SHOWN_TEXT = 1500;
 const GET_BROWSER = "bunx playwright install --only-shell chromium";
 const SILENT = "the page does not answer";
@@ -272,13 +277,17 @@ function readPage(): { address: string; text: string } {
   // Whether a folded box around the node cuts it off. What is positioned can stand outside of that box.
   const read = (node: Node, cut: { flow: boolean; absolute: boolean; fixed: boolean }): void => {
     if (node instanceof Text) {
-      if (cut.flow) return;
       const parent = node.parentElement;
-      const isBox = parent !== null && getComputedStyle(parent).display !== "contents";
-      if (!isBox || parent.checkVisibility(seen)) text += node.data.replaceAll(/\s+/g, " ");
+      if (cut.flow || (parent && getComputedStyle(parent).visibility !== "visible")) return;
+      // One without a box of its own says nothing about the boxes around it.
+      let box = parent;
+      while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
+      if (box?.checkVisibility({ opacityProperty: true }) !== false)
+        text += node.data.replaceAll(/\s+/g, " ");
     }
     if (!(node instanceof Element) || node.matches("script, style, noscript, template")) return;
-    const { display, overflow, position, transform, filter } = getComputedStyle(node);
+    const style = getComputedStyle(node);
+    const { display, overflow, position, transform, filter } = style;
     const { width, height } = node.getBoundingClientRect();
     const isInline = /^(?:inline|contents)$/.test(display);
     // Folded to nothing, or one pixel large for screen readers only. The window clips for the body.
@@ -296,6 +305,9 @@ function readPage(): { address: string; text: string } {
     const edge = isInline ? "" : inline;
     if (node.matches("br")) text += "\n";
     text += edge;
+    // The second is a way to show something to screen readers only.
+    if (!isInline && style.contentVisibility === "hidden") return;
+    if (/^inset\((?:50|100)%\)$/.test(style.clipPath)) return;
     if (node.matches("input, textarea, select")) {
       if (flow || !node.checkVisibility(seen)) return;
       const secret = "[type=password], [type=checkbox], [type=radio], [type=range], [type=file]";
@@ -463,14 +475,22 @@ async function launch(path: string, argv: string[], profile: string, onConsole: 
 }
 
 /**
- * Chromium leaves entries in TMPDIR on Linux when it is ended, and Bun 1.5.0 gives it the environment that
- * Bun was started with, whatever is changed later. So a small program in the profile sets TMPDIR to
- * the profile and becomes the browser.
+ * The browser writes to TMPDIR and to the home of the user beside its profile, and Bun 1.5.0 gives it the
+ * environment that Bun was started with, whatever is changed later. So a small program in the profile
+ * leads all of that into the profile and becomes the browser. HOME stays: on Linux the certificates that
+ * the user trusts are below it, in one of two places.
  */
 function inProfile(path: string, profile: string): string {
   const starter = join(profile, "start");
   const quoted = `'${resolve(path).replaceAll("'", String.raw`'\''`)}'`;
-  const lines = ["#!/bin/sh", 'export TMPDIR="${0%/*}"', `exec ${quoted} "$@"`, ""];
+  const lines = [
+    "#!/bin/sh",
+    'own="${0%/*}"',
+    'export TMPDIR="$own" CFFIXED_USER_HOME="$own" XDG_CONFIG_HOME="$own" XDG_CACHE_HOME="$own"',
+    '[ -d "${XDG_DATA_HOME:-$HOME/.local/share}/pki" ] || export XDG_DATA_HOME="$own"',
+    `exec ${quoted} "$@"`,
+    "",
+  ];
   writeFileSync(starter, lines.join("\n"), { mode: 0o700 });
   return starter;
 }
@@ -801,11 +821,11 @@ async function doStep(page: Page, base: URL, { kind, value }: Step): Promise<str
       return isThere ? "" : `the page is at another address ${late}`;
     }
     case "asked":
-      return (await until(WAIT_MS, wasAsked)) ? "" : `no such request was sent ${late}`;
+      return (await until(WAIT_MS, wasAsked)) ? "" : `the page made no such request ${late}`;
     case "notAsked":
       break;
   }
-  return wasAsked() ? "such a request was sent" : "";
+  return wasAsked() ? "the page made such a request" : "";
 }
 
 // --- the run -------------------------------------------------------------------------------------
@@ -878,7 +898,7 @@ async function run(options: Options, closers: (() => void)[]): Promise<number> {
   for (const step of steps) {
     const from = page.sent.length;
     const left = Math.max(1, end - performance.now());
-    const work = within(left, doStep(page, base, step), "the run reached its limit of 60 s");
+    const work = within(left, doStep(page, base, step), LATE);
     const why = await work.catch((error: unknown) => {
       if (error instanceof InputError && done.length === 0) throw error;
       return messageOf(error);

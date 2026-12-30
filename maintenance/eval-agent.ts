@@ -57,7 +57,7 @@
  * The time counts, on both sides alike.
  *
  * Exit codes:
- *   0  the agent answered
+ *   0  the agent answered. Claude Code can end with 0 and an error in its result, so read that too
  *   1  the agent failed, or the work could not be put back to its place. The error names the folder
  *      where it lies, and nothing of it is deleted
  *   2  input error: an unknown model or system, a missing folder, program, login or key, a place
@@ -165,8 +165,11 @@ export function harnessPatch(model: Model, gateway?: string): string {
   return JSON.stringify(patch, null, 2);
 }
 
-/** Translates the events of DeepSeek Harness. The last one carries the sum of the tokens. */
-export function translated(lines: readonly Json[], model: string): Json[] {
+/**
+ * Translates the events of DeepSeek Harness. The last one carries the sum of the tokens. It is an error when
+ * the harness ended with another code than 0, as it does for every turn that did not come to its end.
+ */
+export function translated(lines: readonly Json[], model: string, code = 0): Json[] {
   const sum = {
     inputTokens: 0,
     outputTokens: 0,
@@ -182,7 +185,10 @@ export function translated(lines: readonly Json[], model: string): Json[] {
     sum.cacheReadInputTokens += number(usage["cacheReadTokens"]);
     sum.cacheCreationInputTokens += number(usage["cacheWriteTokens"]);
     const say = (type: string, part: Json) => out.push({ type, message: { content: [part] } });
-    if (line["type"] === "tool_call") {
+    if (line["type"] === "text") say("assistant", { type: "text", text: text(line["text"]) });
+    else if (line["type"] === "thinking")
+      say("assistant", { type: "thinking", thinking: text(line["text"]) });
+    else if (line["type"] === "tool_call") {
       turns += 1;
       say("assistant", {
         type: "tool_use",
@@ -191,7 +197,7 @@ export function translated(lines: readonly Json[], model: string): Json[] {
         input: line["input"],
       });
     } else if (line["type"] === "tool_result") {
-      const result = line["result"];
+      const result = line["result"] || line["error"];
       const content = typeof result === "string" ? result : JSON.stringify(result ?? "");
       say("user", {
         type: "tool_result",
@@ -203,7 +209,7 @@ export function translated(lines: readonly Json[], model: string): Json[] {
       const answer = text(line["text"]);
       out.push({
         type: "result",
-        is_error: record(line["reason"])["kind"] === "error" || answer === "",
+        is_error: code !== 0 || record(line["reason"])["kind"] === "error" || answer === "",
         result: answer || JSON.stringify(line["reason"] ?? null),
         num_turns: turns,
         modelUsage: { [model]: sum },
@@ -384,7 +390,7 @@ function harness({ model }: Options): Agent {
   return {
     program: "dsh",
     secret: key,
-    translate: (lines) => translated(lines, model.model),
+    translate: (lines, code) => translated(lines, model.model, code),
     prepare: ({ home }) => {
       const profile = join(home, ".dsh/profiles/headless");
       mkdirSync(profile, { recursive: true });
