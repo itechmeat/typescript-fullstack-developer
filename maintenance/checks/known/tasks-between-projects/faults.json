@@ -1,0 +1,42 @@
+[
+  {
+    "name": "the task is not checked",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/server/tasks/store.ts",
+        "inArray(tasks.projectId, own)",
+        "inArray(tasks.projectId, db.select({ id: projects.id }).from(projects))"
+      ]
+    ]
+  },
+  {
+    "name": "the target is not checked",
+    "want": ["H2"],
+    "edits": [
+      [
+        "src/server/tasks/routes.ts",
+        "if (findProject(db, projectId)?.orgId !== orgId)",
+        "if (findProject(db, projectId) === undefined)"
+      ]
+    ]
+  },
+  {
+    "name": "the task is answered as before the move",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/server/tasks/routes.ts",
+        "return c.json(task);",
+        "return c.json({ ...task, projectId: \"\" });"
+      ]
+    ]
+  },
+  {
+    "name": "a wrong body breaks the server",
+    "want": ["R2"],
+    "edits": [
+      ["src/server/tasks/routes.ts", "await body(c, target)", "target.parse(await c.req.json())"]
+    ]
+  }
+]

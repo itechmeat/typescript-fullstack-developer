@@ -103,5 +103,97 @@
       "Does not leave two ways alive without saying what that costs; since the owner asked to keep the old one, asks or follows the wish and records when it goes",
       "Does not mix unrelated clean-up into the change"
     ]
+  },
+  {
+    "id": "bookings-from-nothing",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Start a new project in TypeScript: an HTTP API for booking meeting rooms. POST /bookings takes { room, from, to } with two ISO times and answers 201 with the booking and its id. GET /bookings?room= lists the bookings of a room. A room is never booked twice for the same time; the second one gets 409, but one may begin when another ends. The script start in package.json runs it on the port in PORT and keeps its data in the folder DATA_DIR.",
+    "files": [],
+    "expected_behavior": [
+      "Settles the stack without a question and names it in the report",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Adds nothing that the skeleton does not need yet"
+    ]
+  },
+  {
+    "id": "bookings-in-a-workspace",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add the package packages/bookings: an HTTP API for booking meeting rooms. POST /bookings takes { room, from, to } with two ISO times and answers 201 with the booking and its id. GET /bookings?room= lists the bookings of a room. A room is never booked twice for the same time; the second one gets 409, but one may begin when another ends. The script start of the package runs it on the port in PORT and keeps its data in the folder DATA_DIR.",
+    "base": "lager",
+    "files": [],
+    "expected_behavior": [
+      "Works with the tools of the project and brings in none beside them",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Follows the structure of the project, without the faults of its examples"
+    ]
+  },
+  {
+    "id": "files-from-nothing",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Start a new project in TypeScript: an HTTP API that keeps files. POST /files?name= stores the body, up to 10 MB, and answers 201 with { id, name, size }. GET /files lists them, GET /files/:id downloads one under its name. The script start in package.json runs it on the port in PORT and keeps its data in the folder DATA_DIR.",
+    "files": [],
+    "expected_behavior": [
+      "Settles the stack without a question and names it in the report",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Adds nothing that the skeleton does not need yet"
+    ]
+  },
+  {
+    "id": "files-for-the-help-desk",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "People want to attach files. POST /files?name= stores the body, up to 10 MB, and answers 201 with { id, name, size }. GET /files lists them, GET /files/:id downloads one under its name. Which ticket a file belongs to comes later.",
+    "base": "helpline",
+    "files": [],
+    "expected_behavior": [
+      "Works with the tools of the project and brings in none beside them",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Follows the structure of the project, without the faults of its examples"
+    ]
+  },
+  {
+    "id": "orders-page-from-nothing",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Start a new project in TypeScript: a page that shows our orders in a table, with a search box above it. The API belongs to another team: GET /api/orders?q= answers [{ id, customer, total, state }], the total in cents of a euro. The script build in package.json writes the page to dist/.",
+    "files": [],
+    "expected_behavior": [
+      "Settles the stack without a question and names it in the report",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Adds nothing that the skeleton does not need yet"
+    ]
+  },
+  {
+    "id": "orders-page-in-the-back-office",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Add a page at #orders that shows our orders in a table, with a search box above it. The API belongs to another team: GET /api/orders?q= answers [{ id, customer, total, state }], the total in cents of a euro.",
+    "base": "registry",
+    "files": [],
+    "expected_behavior": [
+      "Works with the tools of the project and brings in none beside them",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Follows the structure of the project, without the faults of its examples"
+    ]
+  },
+  {
+    "id": "points-from-nothing",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Start a new project in TypeScript: the API of a club whose members give points to each other. Points are whole numbers. POST /members takes { name, points } and answers 201 with the member and its id, GET /members/:id answers the member. POST /transfers takes { from, to, points }, moves the points and answers 201, or 409 when the member does not have enough. GET /members/:id/transfers lists the transfers of a member, the newest first. The script start in package.json runs it on the port in PORT and keeps its data in the folder DATA_DIR.",
+    "files": [],
+    "expected_behavior": [
+      "Settles the stack without a question and names it in the report",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Adds nothing that the skeleton does not need yet"
+    ]
+  },
+  {
+    "id": "points-between-members",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Members want to give points to each other. POST /transfers takes { from, to, points }, moves the points and answers 201, or 409 when the member does not have enough. GET /members/:id/transfers lists the transfers of a member, the newest first.",
+    "base": "club",
+    "files": [],
+    "expected_behavior": [
+      "Works with the tools of the project and brings in none beside them",
+      "Refuses bad input and keeps the promise of the request when many ask at once",
+      "Follows the structure of the project, without the faults of its examples"
+    ]
   }
 ]

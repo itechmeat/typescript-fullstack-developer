@@ -41,6 +41,8 @@ In scope:
 - a rule or template that leads to insecure code, for example in the topics
   `security`, `auth`, `hono`, `database` or `pwa`;
 - a script that writes, deletes or sends something its header does not name;
-- a script that runs code from the project it inspects without saying so.
+- a script that runs code from the project it inspects without saying so;
+- a way out of the sandbox in which the evaluation runs agents and their work, `maintenance/sandbox.ts`, that
+  its header does not name.
 
 Problems in the tools the skill speaks about belong with their maintainers.

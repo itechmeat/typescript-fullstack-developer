@@ -5,7 +5,7 @@ reducers or the data layer. How to install, configure and run Vitest, its
 browser mode and its mocks is the topic `vitest`; this file says what to
 test in a React app and how to write those tests. Checked with Vitest
 5.1.2 in browser mode (Playwright 1.66.1, Chromium), `vitest-browser-react`
-2.3.0, React 19.3.1 and TanStack Query 5.108.10 on the templates of this
+2.3.0, React 19.3.1 and TanStack Query 5.109.0 on the templates of this
 topic.
 
 ## Contents
@@ -88,6 +88,9 @@ change with styling and tell nothing about behaviour.
    does it.
 5. Data-layer details (keys, cache entries, retry policy) are tested on
    Node in `templates/react/subject-queries.test.ts`, not through the UI.
+
+To look at the running page once, without writing a test:
+[../methodology/page-check.md](../methodology/page-check.md).
 
 ## Forms, async and errors
 

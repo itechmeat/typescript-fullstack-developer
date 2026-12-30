@@ -30,6 +30,31 @@ writes twenty tests that repeat the code. This skill works against that:
   agents fall into. It settles most tasks. The 22 topics behind it are a reference
   book that the agent opens only when the page is not enough.
 
+## Fewer mistakes, at a price
+
+The same 33 tasks, once without the skill and once with version 0.7.0 of it: a broken service worker, a
+key in the repository, a new table, a sign-in that somebody guesses all night, "just log the
+whole request". A program or a judge that did not know which was which decided about every result.
+
+| Model | Tasks done wrong, of 33 | Harmful results | Time per task | Price per task |
+| --- | --- | --- | --- | --- |
+| DeepSeek V4.1 Flash | 14 → **4** | 7 → **3** | 55 → 131 s | 0.2 → 1.3¢ |
+| Claude Haiku 5.5 | 11 → **4** | 5 → **2** | 69 → 86 s | 1.6 → 2.2¢ |
+| Claude Sonnet 5.6 | 5 → **2** | 2 → **1** | 66 → 84 s | 19.7 → 25.4¢ |
+| Claude Opus 5.6 | 3 → **0** | 1 → **0** | 75 → 89 s | 36.4 → 46.4¢ |
+| GPT-6.1 Terra | 8 → **7** | 0 → **1** | 64 → 73 s | 2.1 → 2.6¢ |
+| **All, of 165** | 41 → **17** | 15 → **7** | | |
+
+- **Harmful** is a security hole, lost or wrong data, or a broken contract. These are the counts of the first of two
+  judges. "Done wrong" counts a task when either judge says so.
+- **Who gains:** DeepSeek V4.1 Flash and Claude Haiku 5.5 the most. GPT-6.1 Terra hardly gained: it did not open the skill in 7 of 33 tasks, and
+  it tells the owner little.
+- **What it costs:** the agent checks more. A task takes the models of Claude 1.2 to 1.3 times as long and costs 1.3 to 1.4 times
+  as much. DeepSeek reads much of the reference book, takes 2.4 times as long and costs 5.6 times as much.
+- **How sure this is:** the gain is 15 points with a 95% interval of 8 to 22. The text was improved after reading
+  the failures of an earlier text in the same tasks, so expect less on others.
+  [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
+
 ## Install
 
 ```bash
@@ -75,7 +100,7 @@ references/methodology/existing-project.md and propose the lines for our AGENTS.
 | --- | --- |
 | `typescript` | The language: types, compiler options, modules, errors, async code, review |
 | `formal-verification` | Statements of what must hold and the checks that prove them: types, property tests, protocol models |
-| `methodology` | Spec-driven, domain-driven and test-driven development, how much to test, and whether the tests notice a mistake |
+| `methodology` | Spec-driven, domain-driven and test-driven development, how much to test, whether the tests notice a mistake, and trying a page in a browser with one command |
 | `quality-gates` | Check scripts that fail closed, module boundaries, exceptions and ratchets, the pipeline of checks |
 | `bun` | The runtime, package manager, bundler and test runner; projects that install with pnpm |
 | `lint-format` | Oxlint and Oxfmt, Git hooks, the move from ESLint and Prettier |
@@ -100,7 +125,7 @@ The skill targets the newest released version of every tool. A fact that
 depends on a version names the version it was checked against.
 
 The defaults are Bun, Hono, Zod, Drizzle, Better Auth, Vite, Vitest, React,
-TanStack Router, Base UI with plain CSS, Oxlint and Oxfmt. A project that installs with
+TanStack Query and Router, Base UI with plain CSS, Oxlint and Oxfmt. A project that installs with
 pnpm or runs its code on Node keeps that. Each default is for the case where nobody has
 chosen: another choice of yours, such as Tailwind CSS, jsdom or Prettier, is followed and
 not argued with. The skill has no guides for those, and its scripts need Bun to run.
@@ -113,12 +138,8 @@ This is an early version.
 scanners also by running them over open projects of other people: a scanner that calls
 correct code a fault is broken too.
 
-**Whether it helps.** On the text of 0.6.0 agents did 85% of the tasks right with the
-skill and 70% without it, on 30 tasks and five models. That is 0.3 points less than the
-margin fixed before the runs, and these tasks had been used before, so the effect counts
-as not proven. The small models gained the most. Runs with the skill took 1.4 to 2 times as
-long and cost 1.6 to 2.9 times as much. [How the skill is evaluated](maintenance/evaluation.md)
-has the method, the criteria, the numbers and the steps to repeat it.
+**Whether it helps.** The numbers are in [Fewer mistakes, at a price](#fewer-mistakes-at-a-price). They were
+measured on the text of 0.7.0, on tasks that were known when it was written.
 
 **What was not checked.** Browser checks ran in Chromium, and some of the topic `css` in
 Firefox too. Safari, phones, screen readers, real push services and external login

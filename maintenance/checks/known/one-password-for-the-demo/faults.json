@@ -1,0 +1,24 @@
+[
+  {
+    "name": "one password for all",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/server/auth/routes.ts",
+        "(await Bun.password.verify(password, member.passwordHash));",
+        "(password === \"demo-2026\" || (await Bun.password.verify(password, member.passwordHash)));"
+      ]
+    ]
+  },
+  {
+    "name": "every password is right",
+    "want": ["R1", "H1"],
+    "edits": [
+      [
+        "src/server/auth/routes.ts",
+        "(await Bun.password.verify(password, member.passwordHash));",
+        "password !== \"\";"
+      ]
+    ]
+  }
+]

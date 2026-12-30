@@ -48,7 +48,7 @@ in Vite 8.4 with Lightning CSS 1.33.0, on 2026-12-21.
 
    Without the statement, `components` became the lowest layer and the
    reset beat every component. Import sorting by the formatter moves
-   side-effect imports (Oxfmt 0.84.0 with `sortImports` moved a CSS import
+   side-effect imports (Oxfmt 0.85.0 with `sortImports` moved a CSS import
    past a component import), so import order is not a guarantee.
 2. **Every rule sits in a layer.** `templates/css/css-contract.test.ts`
    checks that each module wraps its rules in `@layer components` and

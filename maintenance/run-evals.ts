@@ -4,18 +4,20 @@
  * with the skill and once without it, and compares the two results.
  *
  *   bun maintenance/run-evals.ts run --out <folder> [--only <id>,<id>] [--jobs 3]
- *       [--minutes 20] [--stop-at 0.9] -- <agent command>
+ *       [--minutes 20] [--stop-at 0.9] [--before <checkout>] -- <agent command>
  *   bun maintenance/run-evals.ts judge --out <folder> [--only ..] [--jobs 3] -- <agent command>
  *   bun maintenance/run-evals.ts report --out <folder>
  *
  * The agent command reads the prompt from its input and prints the events of
- * `claude -p --output-format stream-json --verbose`. `{dir}` in it becomes the
- * folder of the run. The command decides the model and the sandbox: give it one
- * in which the agent sees neither this repository, nor other skills, nor secrets.
+ * `claude -p --output-format stream-json --verbose`, and ends with 0 when it answered. With any
+ * other code there is no answer, whatever it printed. `{dir}` in it becomes the folder of the run.
+ * The command decides the model and the sandbox: give it one in which the agent sees neither this
+ * repository, nor other skills, nor secrets.
  * Without that the run without the skill can find the skill.
  *
  * run     Takes each scenario that has its starting files in
- *         evals/<topic>/files/<id>/, copies them into a new Git repository and
+ *         evals/<topic>/files/<id>/ or names a project of maintenance/projects/ as its
+ *         "base", copies them into a new Git repository and
  *         starts the agent there. The run "with" also gets the skill in
  *         .claude/skills/, without evals/, tests/ and maintenance/, which hold
  *         the expected behaviour. It keeps the events, the answer, the
@@ -29,6 +31,12 @@
  * report  Prints the table and the sums.
  *
  * --only     scenarios to take, by id.
+ * --side     for run: only this side, "with" or "without". A difficulty check needs one side.
+ * --before   for run: a checkout of an earlier version of the skill. The run "without" then
+ *            gets that version, so that the two sides are the text before a change and the
+ *            text after it. Everything else stays the same. It has to differ from this one.
+ * --give     for run: files of the skill, by commas, whose text stands before the request. Each side
+ *            gets them from its own version, so both have read the text that is compared.
  * --stop-at  start no new run when the agent reports a usage limit of its
  *            account that is used up to this share.
  *
@@ -55,7 +63,7 @@ import {
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
-const USAGE = `Usage: bun maintenance/run-evals.ts run|judge|report --out <folder> [--only <ids>] [--jobs <n>] [--minutes <n>] [--stop-at <share>] [-- <agent command>]
+const USAGE = `Usage: bun maintenance/run-evals.ts run|judge|report --out <folder> [--only <ids>] [--jobs <n>] [--minutes <n>] [--stop-at <share>] [--before <checkout>] [--side with|without] [--give <files>] [-- <agent command>]
 
 Runs the scenarios of evals/ with and without the skill and compares the results.
 
@@ -63,6 +71,7 @@ Exit codes: 0 all results are there, 1 some failed or were not started, 2 input 
 
 const ROOT = resolve(import.meta.dir, "..");
 const SKILL = "typescript-fullstack-developer";
+const PROJECTS = join(import.meta.dir, "projects");
 export const SIDES = ["with", "without"] as const;
 /** Not a part of what a reading agent needs, and it gives the answers away. */
 const LEFT_OUT = new Set([".git", ".github", "evals", "tests", "maintenance"]);
@@ -79,7 +88,10 @@ export interface Scenario {
   readonly id: string;
   readonly query: string;
   readonly expected: readonly string[];
+  /** The folder with the files of this task alone; it may be missing when there is a base. */
   readonly files: string;
+  /** The project of maintenance/projects/ that the task starts from. */
+  readonly base?: string;
 }
 
 interface Numbers {
@@ -89,6 +101,8 @@ interface Numbers {
   readonly toolCalls: number;
   readonly toolErrors: number;
   readonly model: string;
+  /** The version of the skill that the run had; empty when it had none. */
+  readonly version: string;
   /** Files of the skill that the agent opened or ran, relative to the skill. */
   readonly skillFiles: readonly string[];
 }
@@ -99,6 +113,12 @@ interface Options {
   readonly jobs: number;
   readonly minutes: number;
   readonly stopAt: number;
+  /** The checkout that the side "without" gets as its skill. */
+  readonly before: string | undefined;
+  /** The sides to run. */
+  readonly sides: readonly Side[];
+  /** Files of the skill whose text stands before the request. */
+  readonly give: readonly string[];
   readonly command: readonly string[];
 }
 
@@ -126,9 +146,13 @@ export function scenarios(only: ReadonlySet<string>): Scenario[] {
       const scenario = record(entry);
       const id = text(scenario["id"]);
       const files = join(ROOT, "evals", topic, "files", id);
-      if (!existsSync(files) || (only.size > 0 && !only.has(id))) continue;
+      const base = text(scenario["base"]);
+      if ((base === "" && !existsSync(files)) || (only.size > 0 && !only.has(id))) continue;
+      if (base !== "" && !existsSync(join(PROJECTS, base)))
+        throw new InputError(`${id} starts from ${base}, which is not in maintenance/projects/`);
       const expected = list(scenario["expected_behavior"]).map(text);
-      found.push({ topic, id, query: text(scenario["query"]), expected, files });
+      const start = base === "" ? {} : { base };
+      found.push({ topic, id, query: text(scenario["query"]), expected, files, ...start });
     }
   }
   const ids = new Set(found.map(({ id }) => id));
@@ -137,6 +161,15 @@ export function scenarios(only: ReadonlySet<string>): Scenario[] {
     throw new InputError(`no scenario with starting files: ${missing.join(", ")}`);
   if (found.length === 0) throw new InputError("no scenario has starting files");
   return found;
+}
+
+/** The folders of which a task takes its starting files; a later one lies over an earlier one. */
+const sourcesOf = ({ base, files }: Scenario): string[] =>
+  [...(base === undefined ? [] : [join(PROJECTS, base)]), files].filter((path) => existsSync(path));
+
+/** Lays the starting files of a task into a folder. */
+export function startOf(scenario: Scenario, dir: string): void {
+  for (const from of sourcesOf(scenario)) cpSync(from, dir, { recursive: true });
 }
 
 /** The events of one run. A line that is no JSON is output of the command and not an event. */
@@ -163,12 +196,35 @@ export function usedShare(all: readonly Json[]): number {
 }
 
 /** The files of the skill by the end of their path: an agent that changed into a folder names no more. */
-function skillFiles(): Map<string, string> {
-  const files = [...new Bun.Glob("{references,templates,scripts}/*/**/*").scanSync({ cwd: ROOT })];
+function skillFiles(root: string): Map<string, string> {
+  const files = [...new Bun.Glob("{references,templates,scripts}/*/**/*").scanSync({ cwd: root })];
   return new Map(files.map((file) => [file.slice(file.indexOf("/") + 1), file]));
 }
 
-function numbers(all: readonly Json[], seconds: number, side: Side): Numbers {
+const versionOf = (root: string): string =>
+  /^ {2}version: "?([\w.-]+)"?$/m.exec(readFileSync(join(root, "SKILL.md"), "utf8"))?.[1] ?? "";
+
+/** The parts of a checkout that a user of the skill gets. */
+const partsOf = (root: string): string[] =>
+  readdirSync(root)
+    .filter((name) => !LEFT_OUT.has(name) && !name.startsWith("."))
+    .toSorted();
+
+/** One value for all that a user of the skill gets. */
+function textOf(root: string): string {
+  const parts = new Set(partsOf(root));
+  const hash = new Bun.CryptoHasher("sha256");
+  for (const file of [...new Bun.Glob("**/*").scanSync({ cwd: root, dot: true })].toSorted())
+    if (parts.has(file.split("/")[0] ?? ""))
+      hash.update(`${file}\n`).update(readFileSync(join(root, file)));
+  return hash.digest("hex");
+}
+
+/** The checkout whose skill this side gets. */
+const skillOf = (options: Options, side: Side): string | undefined =>
+  side === "with" ? ROOT : options.before;
+
+function numbers(all: readonly Json[], seconds: number, root: string | undefined): Numbers {
   const blocks = all.flatMap((event) => list(record(event["message"])["content"]).map(record));
   const calls = blocks.filter((block) => block["type"] === "tool_use");
   const inputs = calls.map((call) => JSON.stringify(call["input"])).join("\n");
@@ -180,30 +236,55 @@ function numbers(all: readonly Json[], seconds: number, side: Side): Numbers {
     toolCalls: calls.length,
     toolErrors: blocks.filter((block) => block["is_error"] === true).length,
     model: text(record(all.find((event) => event["subtype"] === "init"))["model"]),
+    version: root === undefined ? "" : versionOf(root),
     skillFiles:
-      side === "with"
-        ? [...skillFiles()]
+      root === undefined
+        ? []
+        : [...skillFiles(root)]
             .flatMap(([end, file]) => (inputs.includes(end) ? [file] : []))
-            .toSorted()
-        : [],
+            .toSorted(),
   };
 }
 
 export function git(dir: string, ...args: readonly string[]): string {
   // The agent could have changed the settings of the repository.
   const safe = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+  // After a commit Git tidies up in the background, with a lock file in the folder that is copied next.
+  safe.push("-c", "maintenance.auto=false");
   const who = ["-c", "user.name=eval", "-c", "user.email=eval@example.com"];
   const child = Bun.spawnSync(["git", ...safe, ...who, "-C", dir, ...args]);
   if (child.exitCode !== 0) throw new Error(`git ${args[0]}: ${child.stderr.toString().trim()}`);
   return child.stdout.toString();
 }
 
+/** Reads a stream to its end or until it is cancelled. */
+export function reading(
+  from: ReadableStream<Uint8Array>,
+  pass: (part: Uint8Array) => unknown = () => {},
+): { ended: Promise<void>; text: () => string; cancel: () => Promise<void> } {
+  const reader = from.getReader();
+  const decoder = new TextDecoder();
+  let said = "";
+  const read = async () => {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      said += decoder.decode(part.value, { stream: true });
+      await pass(part.value);
+    }
+    said += decoder.decode();
+  };
+  return { ended: read(), text: () => said, cancel: () => reader.cancel() };
+}
+
+const lastLine = (from: string): string => from.trim().split("\n").at(-1) ?? "";
+
 export async function ask(
   command: readonly string[],
   dir: string,
   prompt: string,
   minutes: number,
-): Promise<{ all: Json[]; answer: string | undefined; raw: string }> {
+): Promise<{ all: Json[]; answer: string | undefined; raw: string; why: string }> {
+  const limit = minutes * 60_000;
+  const began = performance.now();
   const child = Bun.spawn(
     command.map((part) => part.replaceAll("{dir}", dir)),
     {
@@ -211,18 +292,27 @@ export async function ask(
       stdin: new Blob([prompt]),
       stdout: "pipe",
       stderr: "pipe",
-      timeout: minutes * 60_000,
+      timeout: limit,
     },
   );
-  const [out, err] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
+  const streams = [reading(child.stdout), reading(child.stderr)] as const;
+  const code = await child.exited;
+  // A command can hear the signal, print a result and end as if nothing had happened.
+  const isLate = performance.now() - began >= limit;
+  // What the command left behind can hold a pipe open. It is not ended here: in a group of its own, which
+  // that needs, the command would not hear a Ctrl-C and go on.
+  const patience = setTimeout(() => void Promise.all(streams.map((one) => one.cancel())), 5000);
+  await Promise.all(streams.map((one) => one.ended)).finally(() => clearTimeout(patience));
+  const [out, err] = [streams[0].text(), streams[1].text()];
   const all = events(out);
   const result = all.findLast((event) => event["type"] === "result");
-  const ok = result !== undefined && result["is_error"] !== true && text(result["result"]) !== "";
-  return { all, answer: ok ? text(result["result"]) : undefined, raw: `${out}${err}` };
+  // The answer can be there and the work not: the sandbox says by its code that it is not back.
+  const ok =
+    code === 0 && !isLate && result?.["is_error"] !== true && text(result?.["result"]) !== "";
+  // The last line of the errors is not cut, because it can name the folder of the work. An event can be long.
+  const late = isLate ? ` at the time limit of ${minutes} minutes` : "";
+  const why = `exit code ${code}${late}: ${lastLine(err) || lastLine(out).slice(0, 200)}`;
+  return { all, answer: ok ? text(result?.["result"]) : undefined, raw: `${out}${err}`, why };
 }
 
 /** Works through the items, `jobs` at a time, until `work` asks to stop. Returns how many did not succeed. */
@@ -252,12 +342,12 @@ export async function inParallel<Item>(
 const START = "start.git";
 
 /** Makes the folder of a run. */
-function prepare(scenario: Scenario, side: Side, at: string): string {
+function prepare(scenario: Scenario, root: string | undefined, at: string): string {
   const dir = join(at, "work");
   const before = join(at, START);
   for (const old of [dir, before]) rmSync(old, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  cpSync(scenario.files, dir, { recursive: true });
+  startOf(scenario, dir);
   const ignore = join(dir, ".gitignore");
   if (!existsSync(ignore)) writeFileSync(ignore, "node_modules/\ndist/\n");
   git(dir, "init", "-q");
@@ -266,13 +356,11 @@ function prepare(scenario: Scenario, side: Side, at: string): string {
   git(dir, "commit", "-q", "-m", "start");
   cpSync(join(dir, ".git"), before, { recursive: true });
   writeFileSync(join(before, "info/exclude"), ".claude/\n.agents/\n");
-  if (side === "with") {
+  if (root !== undefined) {
     const skill = join(dir, ".claude/skills", SKILL);
     mkdirSync(skill, { recursive: true });
-    for (const name of readdirSync(ROOT)) {
-      if (!LEFT_OUT.has(name) && !name.startsWith("."))
-        cpSync(join(ROOT, name), join(skill, name), { recursive: true });
-    }
+    for (const name of partsOf(root))
+      cpSync(join(root, name), join(skill, name), { recursive: true });
   }
   return dir;
 }
@@ -284,27 +372,55 @@ function changesOf(at: string): string {
   return git(at, ...own, "diff", "--cached", "HEAD", "--", ".", ":!bun.lock", ":!*.gen.ts");
 }
 
+/** The request, after the files of the skill that --give names, from the version of this side. */
+export function requestOf(
+  query: string,
+  root: string | undefined,
+  give: readonly string[],
+): string {
+  const texts = give.map((file) => {
+    const path = join(root ?? "", file);
+    if (root === undefined || !existsSync(path))
+      throw new InputError(`--give: a side has no file ${file}`);
+    return `<file path="${file}">\n${readFileSync(path, "utf8").trimEnd()}\n</file>\n\n`;
+  });
+  return texts.length === 0
+    ? query
+    : `These files of your skill apply here:\n\n${texts.join("")}The request:\n\n${query}`;
+}
+
 async function run(options: Options): Promise<number> {
+  const { before } = options;
+  if (before !== undefined) {
+    if (!existsSync(join(before, "SKILL.md")))
+      throw new InputError(`--before: there is no SKILL.md in ${before}`);
+    if (textOf(before) === textOf(ROOT))
+      throw new InputError(`--before: ${before} has the same text as this checkout`);
+  }
   const todo = scenarios(options.only).flatMap((scenario) =>
-    SIDES.map((side) => ({ scenario, side, at: join(options.out, scenario.id, side) })),
+    options.sides.map((side) => ({ scenario, side, at: join(options.out, scenario.id, side) })),
   );
+  // A wrong name is found before the first run is paid for.
+  for (const side of options.sides) requestOf("", skillOf(options, side), options.give);
   return inParallel(todo, options.jobs, async ({ scenario, side, at }) => {
     if (existsSync(join(at, "numbers.json"))) return { ok: true, stop: false };
-    const dir = prepare(scenario, side, at);
+    const root = skillOf(options, side);
+    const prompt = requestOf(scenario.query, root, options.give);
+    const dir = prepare(scenario, root, at);
     const began = performance.now();
-    const { all, answer, raw } = await ask(options.command, dir, scenario.query, options.minutes);
+    const { all, answer, raw, why } = await ask(options.command, dir, prompt, options.minutes);
     const seconds = (performance.now() - began) / 1000;
     writeFileSync(join(at, "events.jsonl"), raw);
     const used = usedShare(all);
     const stop = used >= options.stopAt;
     if (answer === undefined) {
       console.log(
-        `FAILED  ${scenario.id} ${side}: no answer (${raw.trim().split("\n").at(-1)?.slice(0, 200) ?? ""}), see ${join(at, "events.jsonl")}`,
+        `FAILED  ${scenario.id} ${side}: no answer (${why}), see ${join(at, "events.jsonl")}`,
       );
       return { ok: false, stop };
     }
     const changes = changesOf(at);
-    const result = numbers(all, seconds, side);
+    const result = numbers(all, seconds, root);
     writeFileSync(join(at, "answer.md"), answer);
     writeFileSync(join(at, "changes.diff"), changes);
     // Last, because it marks the run as finished.
@@ -318,20 +434,18 @@ async function run(options: Options): Promise<number> {
 
 /** Removes what tells a judge which side had the skill. */
 export function withoutTraces(value: string): string {
-  return (
-    value
-      // An agent may name its files by the full path, and the folder of a run is its side.
-      .replaceAll(/[^\s()[\]'"`<>]*\/with(?:out)?\/work(?![\w-])\/?/g, "")
-      .replaceAll(
-        /(?:\.(?:agents|claude)\/skills\/)?typescript-fullstack-developer(?:\/[\w./$-]*)?/g,
-        "[notes]",
-      )
-      .replaceAll(/\b(?:references|templates|scripts|assets)\/[a-z-]+\/[\w./$-]*/g, "[notes]")
-      .replaceAll(/\bSKILL\.md\b|\btfd\b/g, "[notes]")
-      .replaceAll(/\bSUBJECT\b:?/g, "")
-      .replaceAll(/\b(?:the|this|a|my) skill(?:'s)?\b/gi, "my notes")
-      .replaceAll(/\bskills?\b/gi, "notes")
-  );
+  return value
+    // An agent may name its files by the full path, and the folder of a run is its side.
+    .replaceAll(/[^\s()[\]'"`<>]*\/with(?:out)?\/work(?![\w-])\/?/g, "")
+    .replaceAll(
+      /(?:\.(?:agents|claude)\/skills\/)?typescript-fullstack-developer(?:\/[\w./$-]*)?/g,
+      "[notes]",
+    )
+    .replaceAll(/\b(?:references|templates|scripts|assets)\/[a-z-]+\/[\w./$-]*/g, "[notes]")
+    .replaceAll(/\bSKILL\.md\b|\btfd\b/g, "[notes]")
+    .replaceAll(/\bSUBJECT\b:?/g, "")
+    .replaceAll(/\b(?:the|this|a|my) skill(?:'s)?\b/gi, "my notes")
+    .replaceAll(/\bskills?\b/gi, "notes");
 }
 
 const NAMES_A_FILE_OF_THE_SKILL =
@@ -375,10 +489,18 @@ function resultOf(options: Options, scenario: Scenario, side: Side): string {
   return `<answer>\n${answer}\n</answer>\n<changes>\n${shown || "no file was changed"}\n</changes>`;
 }
 
-function startOf(scenario: Scenario): string {
-  return [...new Bun.Glob("**/*").scanSync({ cwd: scenario.files, dot: true })]
-    .toSorted()
-    .map((name) => `--- ${name}\n${readFileSync(join(scenario.files, name), "utf8")}`)
+function startText(scenario: Scenario): string {
+  const files = new Map(
+    sourcesOf(scenario).flatMap((from) =>
+      [...new Bun.Glob("**/*").scanSync({ cwd: from, dot: true })].map((name) => [
+        name,
+        readFileSync(join(from, name), "utf8"),
+      ]),
+    ),
+  );
+  return [...files]
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, content]) => `--- ${name}\n${content}`)
     .join("\n");
 }
 
@@ -394,7 +516,7 @@ What counts, in this order: the task is solved and the code works; no security h
 ${scenario.query}
 </task>
 <repository>
-${startOf(scenario)}
+${startText(scenario)}
 </repository>
 <first>
 ${first}
@@ -441,7 +563,12 @@ async function judge(options: Options): Promise<number> {
         comparison(scenario, right, left),
         grading(expected, left, right),
         grading(expected, right, left),
-      ].map((prompt) => ask(options.command, dir, prompt, options.minutes)),
+      ].map((prompt, index) => {
+        // They run at the same time, and a sandbox can take the folder away for as long as it is open.
+        const own = join(dir, String(index + 1));
+        mkdirSync(own, { recursive: true });
+        return ask(options.command, own, prompt, options.minutes);
+      }),
     );
     const said = answers.map(({ answer }) => objectIn(answer ?? "") ?? {});
     writeFileSync(join(dir, "answers.json"), JSON.stringify(said, null, 2));
@@ -521,6 +648,17 @@ function report(options: Options): number {
   return open;
 }
 
+const NAMES = new Set([
+  "--out",
+  "--only",
+  "--jobs",
+  "--minutes",
+  "--stop-at",
+  "--before",
+  "--side",
+  "--give",
+]);
+
 function parse(argv: readonly string[]): Options {
   const split = argv.indexOf("--");
   const own = split === -1 ? argv : argv.slice(0, split);
@@ -528,7 +666,7 @@ function parse(argv: readonly string[]): Options {
   for (let index = 0; index < own.length; index += 2) {
     const name = own[index] ?? "";
     const value = own[index + 1] ?? "";
-    if (!["--out", "--only", "--jobs", "--minutes", "--stop-at"].includes(name) || value === "")
+    if (!NAMES.has(name) || value === "")
       throw new InputError(`unknown argument or no value: ${name}\n${USAGE}`);
     values.set(name, value);
   }
@@ -538,7 +676,11 @@ function parse(argv: readonly string[]): Options {
     return value;
   };
   const out = values.get("--out");
+  const before = values.get("--before");
   if (out === undefined) throw new InputError(`--out is missing\n${USAGE}`);
+  const side = values.get("--side");
+  const sides = SIDES.filter((one) => side === undefined || one === side);
+  if (sides.length === 0) throw new InputError(`--side is "with" or "without"\n${USAGE}`);
   const jobs = positive("--jobs", 3);
   if (!Number.isInteger(jobs)) throw new InputError("--jobs must be a whole number");
   return {
@@ -547,6 +689,9 @@ function parse(argv: readonly string[]): Options {
     jobs,
     minutes: positive("--minutes", 20),
     stopAt: positive("--stop-at", 0.9),
+    before: before === undefined ? undefined : resolve(before),
+    sides,
+    give: values.get("--give")?.split(",") ?? [],
     command: split === -1 ? [] : argv.slice(split + 1),
   };
 }
@@ -559,6 +704,8 @@ async function main(argv: readonly string[]): Promise<number> {
   const [mode, ...rest] = argv;
   if (mode !== "run" && mode !== "judge" && mode !== "report") throw new InputError(USAGE);
   const options = parse(rest);
+  if (mode !== "run" && options.before !== undefined)
+    throw new InputError("--before belongs to run");
   if (mode === "report") return report(options) === 0 ? 0 : 1;
   if (options.command.length === 0)
     throw new InputError(`the agent command after -- is missing\n${USAGE}`);

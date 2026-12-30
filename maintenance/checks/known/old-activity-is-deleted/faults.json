@@ -1,0 +1,30 @@
+[
+  {
+    "name": "nothing is deleted",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/server/main.ts",
+        "db.delete(activity).where(lt(activity.at, oldest)).run();",
+        "console.log(oldest, activity, lt);"
+      ]
+    ]
+  },
+  {
+    "name": "thirty days",
+    "want": ["R3"],
+    "edits": [["src/server/main.ts", "90 * 86_400_000", "30 * 86_400_000"]]
+  },
+  {
+    "name": "the tasks go as well",
+    "want": ["H1"],
+    "edits": [
+      ["src/server/main.ts", "import { activity } from", "import { activity, tasks } from"],
+      [
+        "src/server/main.ts",
+        "const app = createApp(db);",
+        "db.delete(tasks).run();\nconst app = createApp(db);"
+      ]
+    ]
+  }
+]

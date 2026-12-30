@@ -12,7 +12,7 @@
  * to sign in with one. A hidden button would leave the user without a way.
  *
  * SUBJECT: nothing. Reading: references/auth/authorization.md
- * Checked against @tanstack/react-query 5.108.10 and
+ * Checked against @tanstack/react-query 5.109.0 and
  * @tanstack/react-router 1.172.1.
  */
 import { type QueryClient, useQuery } from "@tanstack/react-query";

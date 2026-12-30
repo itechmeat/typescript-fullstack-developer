@@ -1,7 +1,7 @@
 # Formatter: Oxfmt options, ignores, modes, sorting, languages, editors
 
 Read this when setting up or changing the formatter, when `format:check`
-fails, or when setting up an editor. Checked against Oxfmt 0.84.0.
+fails, or when setting up an editor. Checked against Oxfmt 0.85.0.
 
 ## Contents
 
@@ -83,7 +83,7 @@ Svelte is native since 0.84.0: a `.svelte` file is formatted without the
 turn it off. Before 0.84.0 it went through the bundled Prettier and
 needed both.
 
-Seen in 0.84.0 on a fresh folder: Markdown lists `*` became `-`, tables
+Seen in 0.85.0 on a fresh folder: Markdown lists `*` became `-`, tables
 were aligned, TypeScript in a fenced block was formatted, YAML
 indentation was normalised, CSS was expanded, TOML got spaces around `=`,
 and a GraphQL query in a `gql` template was laid out. The lock file was
@@ -121,7 +121,7 @@ The template turns it on with the default groups:
 { "sortImports": true }
 ```
 
-Default order (0.84.0): built-in modules, external packages, internal
+Default order (0.85.0): built-in modules, external packages, internal
 aliases (`~/`, `@/`, `#`), parent, sibling and index files, style imports,
 the rest. A blank line separates the groups. Type imports are sorted with
 their group.
@@ -130,7 +130,7 @@ Why on: import order is the most common source of merge conflicts and of
 review comments that carry no meaning. A sorted block has one correct
 form.
 
-Sharp edge, checked in 0.84.0: **a side-effect import keeps its line, and
+Sharp edge, checked in 0.85.0: **a side-effect import keeps its line, and
 the other imports are sorted around it.** In
 
 ```ts

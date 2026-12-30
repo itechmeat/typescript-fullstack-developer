@@ -8,7 +8,7 @@ work and the list of the other files.
 Checked on 2026-12-23 against Better Auth 1.7 (with
 `@better-auth/passkey`, `@better-auth/drizzle-adapter` and the command
 `auth` of the same version), Hono 5.0.6, Drizzle ORM 0.45.4, TanStack
-Router 1.172, TanStack Query 5.108.10, React 19.3.1, Playwright 1.66.1,
+Router 1.172, TanStack Query 5.109.0, React 19.3.1, Playwright 1.66.1,
 Bun 1.5.0 and TypeScript 7.1.2. "Checked" in this topic means run against
 these versions. What was only read in documentation says so.
 

@@ -76,6 +76,10 @@
       "powers": ["starts"],
       "why": "Starts git to read the base branch."
     },
+    "methodology/page-check.ts": {
+      "powers": ["writes", "starts", "network", "environment"],
+      "why": "Starts a browser of the computer with a new profile in the folder for temporary files, which it removes, opens the pages you name, sends what no answer of the plan covers to their server, but only GET, HEAD and the OPTIONS that asks for permission to read unless --allow-writes is given (a second window, a frame of another site, WebSockets, shared and service workers are not held back), serves the folder of --dir on 127.0.0.1, and reads where a browser is."
+    },
     "methodology/mutation-sample.ts": {
       "powers": ["writes", "starts"],
       "why": "Edits the file of --file and restores it after each run of the command of --test."

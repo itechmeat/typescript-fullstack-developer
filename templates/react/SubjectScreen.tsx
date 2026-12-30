@@ -21,7 +21,7 @@
  * SUBJECT: the row, the links and the sentences. In an app with a router the
  * filter lives in the URL. Reading: references/react/screen-states.md,
  * references/react/accessibility.md
- * Checked against React 19.3.1 and @tanstack/react-query 5.108.10.
+ * Checked against React 19.3.1 and @tanstack/react-query 5.109.0.
  */
 
 import { useQuery } from "@tanstack/react-query";

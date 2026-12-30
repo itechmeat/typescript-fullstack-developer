@@ -277,6 +277,12 @@ const ROWS: readonly Row[] = [
     files: { "DESIGN.md": "---\nname: Sample\n---\n", "tokens.css": ":root { --ink: #000; }\n" },
   },
   { script: "vitest/vitest-audit.ts", input: "empty folder", args: ["--root", "."] },
+  {
+    script: "methodology/page-check.ts",
+    input: "plan without a step",
+    args: ["plan.json", "--dir", "."],
+    files: { "plan.json": '{ "steps": [] }', "index.html": "<h1>Page</h1>" },
+  },
   { script: "zod/border-scan.ts", input: "empty folder", args: ["."] },
   { script: "zod/contract-diff.ts", input: "no module named", args: ["check"] },
   { script: "zod/legacy-scan.ts", input: "empty folder", args: ["."] },

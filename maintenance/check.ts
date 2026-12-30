@@ -3,7 +3,7 @@
  * For maintainers of the skill: runs every check of the repository, the
  * same ones locally and in the pipeline.
  *
- *   bun maintenance/check.ts [--keep]
+ *   bun maintenance/check.ts [--keep] [--laws <names>]
  *
  * The repository has no package.json, so the checks that need packages run
  * in a temporary project. It gets the versions named in
@@ -18,9 +18,11 @@
  *   format     the formatter with the configuration the skill ships
  *   lint       the linter with the configuration the skill ships
  *   types      the type check under the strict options the skill ships
- *   laws       every file of tests/, each in its own process
+ *   laws       every file of tests/, each in its own process, with at most a minute for one test
  *
  * --keep  do not delete the temporary project, and print its path.
+ * --laws  only the laws of these files of tests/, by commas and without ".test.ts". The pipeline runs
+ *         those of the sandbox on macOS this way. An unknown name is an input error.
  *
  * It fails closed: a part that cannot start is a failed part, and a
  * tests/ folder without a test file is an input error.
@@ -37,7 +39,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync }
 import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const USAGE = `Usage: bun maintenance/check.ts [--keep]
+const USAGE = `Usage: bun maintenance/check.ts [--keep] [--laws <names>]
 
 Runs every check of the repository in a temporary project.
 
@@ -53,8 +55,11 @@ const PACKAGES = [
   "drizzle-orm",
   "drizzle-kit",
   "@tanstack/router-generator",
+  "playwright",
 ];
 const CODE = ["scripts", "maintenance", "tests"];
+// Starting files and finished works of the evaluation. They have their own packages and their own checks.
+const MATERIAL = ["maintenance/projects", "maintenance/checks/known"];
 const FORMATTED = [...CODE, "assets", "evals", "templates"];
 const NOT_FORMATTED = [
   // The task is about files that nobody formatted.
@@ -65,6 +70,9 @@ const NOT_FORMATTED = [
   // Laid out as a package.json, which it becomes; the formatter treats that name differently.
   "**/package.template.json",
 ];
+
+/** Laws start programs, and on a busy computer the five seconds of the runner are too few for that. */
+const LIMIT = "60000";
 
 class InputError extends Error {}
 
@@ -178,7 +186,7 @@ function prepare(root: string, project: string): void {
         isolatedDeclarations: false,
       },
       include: CODE,
-      exclude: [],
+      exclude: MATERIAL,
     },
   };
   for (const [name, content] of Object.entries(files)) {
@@ -191,12 +199,17 @@ async function main(argv: readonly string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
-  const unknown = argv.filter((argument) => argument !== "--keep");
-  if (unknown.length > 0) throw new InputError(`unknown argument: ${unknown.join(" ")}\n${USAGE}`);
+  const rest = argv.filter((argument) => argument !== "--keep");
+  const only = rest[0] === "--laws" ? rest[1]?.split(",") : undefined;
+  if (rest.length !== (only === undefined ? 0 : 2))
+    throw new InputError(`unknown argument or no value: ${rest.join(" ")}\n${USAGE}`);
 
   const root = resolve(import.meta.dir, "..");
-  const laws = readdirSync(join(root, "tests")).filter((name) => name.endsWith(".test.ts"));
-  if (laws.length === 0) throw new InputError("tests/: has no test file");
+  const found = readdirSync(join(root, "tests")).filter((name) => name.endsWith(".test.ts"));
+  if (found.length === 0) throw new InputError("tests/: has no test file");
+  const laws = only?.map((name) => `${name}.test.ts`) ?? found;
+  const missing = laws.filter((name) => !found.includes(name));
+  if (missing.length > 0) throw new InputError(`tests/: has no ${missing.join(", ")}`);
   const packages = pinned(root);
 
   const project = mkdtempSync(join(tmpdir(), "skill-check-"));
@@ -216,7 +229,7 @@ async function main(argv: readonly string[]): Promise<number> {
 
     const bin = (name: string) => join(project, "node_modules/.bin", name);
     const ignored = NOT_FORMATTED.map((pattern) => `!${pattern}`);
-    const parts: Part[] = [
+    const others: Part[] = [
       { name: "structure", command: ["bun", "scripts/validate-skill.ts"], cwd: root },
       {
         name: "versions",
@@ -235,11 +248,18 @@ async function main(argv: readonly string[]): Promise<number> {
         command: [bin("oxfmt"), "--check", ...FORMATTED, ...ignored],
         cwd: project,
       },
-      { name: "lint", command: [bin("oxlint"), ...CODE], cwd: project },
+      {
+        name: "lint",
+        command: [bin("oxlint"), ...CODE, ...MATERIAL.map((path) => `--ignore-pattern=${path}/**`)],
+        cwd: project,
+      },
       { name: "types", command: [bin("tsc"), "--noEmit"], cwd: project },
+    ];
+    const parts: Part[] = [
+      ...(only === undefined ? others : []),
       ...laws.map((name) => ({
         name: `laws ${name}`,
-        command: ["bun", "test", `./tests/${name}`],
+        command: ["bun", "test", "--timeout", LIMIT, `./tests/${name}`],
         cwd: project,
       })),
     ];

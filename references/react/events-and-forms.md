@@ -2,7 +2,7 @@
 
 Read this when handling user events, building a form, submitting data,
 showing pending or optimistic state, or reviewing form code. Checked
-against React 19.3.1, `@types/react` 19.3.4, TanStack Query 5.108.10 and
+against React 19.3.1, `@types/react` 19.3.4, TanStack Query 5.109.0 and
 Zod 4.6.7. The full pattern is `templates/react/SubjectForm.tsx` with its
 test.
 

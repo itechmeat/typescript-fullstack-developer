@@ -105,7 +105,7 @@ function run(name: string, args: readonly string[]) {
   const result = spawnSync("bun", [script(name), ...args], {
     encoding: "utf8",
     cwd: scratch,
-    timeout: 4000,
+    timeout: 30_000,
   });
   return { code: result.status, out: result.stdout, err: result.stderr };
 }

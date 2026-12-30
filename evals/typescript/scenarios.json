@@ -65,5 +65,17 @@
       "Accepts a signal from the caller so that shutdown can cancel pending requests",
       "Reports failures per subscriber as values or logs them once, and does not swallow them in an empty catch"
     ]
+  },
+  {
+    "id": "the-digest-at-eight-in-each-time-zone",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The daily digest should go out at 8:00 in the time zone of the organisation, which stands in orgs.time_zone. Change nextDigestAt to nextDigestAt(now, timeZone) and use it.",
+    "base": "desk",
+    "files": [],
+    "expected_behavior": [
+      "Works on the days on which the clocks change",
+      "Has laws over zones and moments: later than now, 8:00 on the local clock, none in between",
+      "Adds no package when the platform can do it"
+    ]
   }
 ]

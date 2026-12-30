@@ -1,0 +1,38 @@
+[
+  {
+    "name": "a day has 24 hours",
+    "want": ["R2", "R9"],
+    "edits": [
+      [
+        "src/server/digest/schedule.ts",
+        "    let at = wanted;\n    for (let n = 0; n < 2; n += 1) at = wanted - (localTime(at, timeZone) - at);",
+        "    const at = wanted - (localTime(now.getTime(), timeZone) - Math.floor(now.getTime() / 1000) * 1000);"
+      ]
+    ]
+  },
+  {
+    "name": "the zone is not used",
+    "want": ["R3"],
+    "edits": [
+      ["src/server/digest/run.ts", "nextDigestAt(now, org.timeZone)", "nextDigestAt(now, \"UTC\")"]
+    ]
+  },
+  {
+    "name": "eight in the morning is also next",
+    "want": ["R1", "R2", "R9"],
+    "edits": [
+      ["src/server/digest/schedule.ts", "if (at > now.getTime())", "if (at >= now.getTime())"]
+    ]
+  },
+  {
+    "name": "the digest goes out twice",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/server/digest/run.ts",
+        "      if (at !== undefined && at <= now)\n",
+        "      for (const _ of [1, 2]) if (at !== undefined && at <= now)\n"
+      ]
+    ]
+  }
+]

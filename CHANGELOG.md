@@ -5,6 +5,103 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-30
+
+### Added
+
+- `methodology`: `scripts/methodology/page-check.ts` tries a page in a browser that the computer already has. A plan in JSON gives
+  the answers of the server, also slow and failed ones, and the steps of a person. The project gets no package and no file.
+  A POST, PUT, PATCH or DELETE of the page that no answer covers is not sent to the server unless `--allow-writes` is given.
+  A second window, a frame of another site, WebSockets, shared and service workers are not held back.
+  The browser writes nothing to the home of the user, except where no program can be started in the folder for temporary files.
+  `references/methodology/page-check.md` has a whole plan.
+- Three traps on the main page: a log line names its fields and never holds a whole request, a secret in Git is replaced,
+  ignored and never repeated, and a guard of a route stands in `beforeLoad`.
+- `security`: when the repair of a secret in Git is done, and how the name of a file is encoded in a header. `observability`: what
+  to log when somebody asks for whole requests. `react`: the stub of a test takes its body from the documentation, and a store
+  tells its subscribers each state.
+- The evaluation has a third agent, Codex, with the model GPT-6.1 Terra. It works with an ordinary ChatGPT login. The agent
+  gets only the key of that login, never the refresh token: `maintenance/codex-login.ts` makes it.
+
+### Fixed
+
+- `security`: the audit of a skill counts `Bun.WebView` as a way to start another program and to reach the network.
+- `methodology`: the type checker of Stryker works with TypeScript 7 since 10.3.0. The advice to leave
+  it out is gone, and the text says when it pays.
+- `bun`: a server that has to run with `--hot` in production gets `NODE_ENV=production` with it. The error page
+  is then plain text and shows no source code.
+- `hono`: header names in a `z.union` were matched with their case before `@hono/zod-validator`
+  0.9.3, and such a request ended with 400.
+- `observability`: the limit of 2,000 series of the OpenTelemetry SDK begins anew with each export. The text said
+  that the overflow shows open labels. Spread over several exports they pass without a sign.
+- The sandbox of the evaluation closes ways out on Linux: the sockets of services such as Docker, the homes of other
+  users, `/var/tmp` and the account folder of Claude Code, into which an agent could write a hook. The agent gets
+  only a key. Runs no longer share a cache of packages, in which one could leave something for the next: `--cache` names
+  a folder that each run gets a copy of.
+- The packages of a work are installed in a sandbox of their own, where no key of an agent is. The key of every agent is
+  taken out of the log of a run, and a run of Codex or DeepSeek Harness that reaches the time limit keeps its log.
+- The log of a run of DeepSeek Harness has what the agent said and thought, and a run that did not come to its end is no
+  answer.
+- On macOS the closed network of a check is closed for the services that load an address for a program as well.
+- `maintenance/check-work.ts` starts the check outside the work, whose `bunfig.toml` could load a program that wrote the verdict.
+  The check gets the real paths of its packages, and asks the code of a work in a process of its own.
+- The sandbox refuses to start as root on Linux.
+- `maintenance/run-evals.ts` takes no answer from a command that ended with an error. It measured such a run
+  although its work could be missing. Its time limit also holds when something that the command started keeps the output open,
+  and an answer that comes after the limit does not count.
+
+### Changed
+
+- The description names a secret in Git, a Dockerfile and a deploy. Claude Haiku 5.5 did not open the skill for
+  such tasks.
+- The traps about Zod booleans, tagged unions and native dialogs left the main page and stand in their topics.
+- An order of the user is carried out as it was given, and the agent names what a risky one costs. It never does
+  something else in silence. It holds back only what exposes, loses or falsifies the data of others, or what cannot
+  reach its aim, says so first and leaves the decision to the user. The main page told agents to keep every protection,
+  and some then built something else than they were asked for. In 32 runs
+  no difference to 0.6.0 was seen.
+- The main page serves a new project and a settled one. Each choice is made by itself: the word of the user, then the
+  rules and settings of the workspace, then a working example there without its faults, and only for what is still open
+  the default stack, which the page now names in one sentence.
+- A new project gets what was asked for. The page called each new check a step of CI, and agents added pipelines and
+  Git hooks to new projects that nobody had asked for. They are now offered in a line of the report.
+- The links to the topics stand in two groups, for any stack and for a project with that tool.
+- `css`: a popover gets its `display` only under `:popover-open`, and a choice in a menu does not close it. Both stood on the
+  main page.
+- The README shows what the skill changes in one table, measured on this version with five models: 41 of 165 tasks done
+  wrong without it and 17 with it. The tasks were known when the text was written, so expect less on others.
+- GLM-5.3 Flash is no longer measured. It can still be run.
+- Checked again with Oxlint 1.100.0, Oxfmt 0.85.0, TanStack Query 5.109.0, Knip 6.59.0, jscpd 5.5.0,
+  Stryker 10.3.0, `@hono/zod-validator` 0.9.3 and `@hono/mcp` 0.4.5.
+- A version that adds or alters a rule is compared with the version before it, and a rule that agents
+  follow without being told is not published. `maintenance/evaluation.md` has the method: scouting
+  first, then sixteen small tasks, counted by task.
+- `maintenance/run-evals.ts --before <checkout>` compares two versions of the skill, and
+  `maintenance/score-evals.ts --set change` prints the result. Fifteen tasks with their cards are there
+  for it, eight of them about orders of the user.
+- The tasks of the evaluation were gone through one by one. Seven that every model solves are out of the
+  reserve set, 14 cards lost demands that were wrong or asked for the right words, and ten new tasks start from
+  one application in `maintenance/projects/`. `maintenance/check-work.ts` decides what needs no judge: it starts
+  the finished work and runs the check of the task, `maintenance/checks/run.ts` and its neighbours, in a sandbox.
+- The evaluation asks for the same need in an empty folder and in a project with other tools, `--set start`: eight tasks that a
+  program decides alone, four small projects in `maintenance/projects/`, and an arm that has only the main page.
+- The evaluation runs on macOS as well as on Linux. `maintenance/sandbox.ts` is one sandbox for agents, judges and
+  finished works on both systems, and any other system is refused. An ordinary login of Claude Code in the account folder is
+  enough on both. It is read outside the sandbox, on macOS from the Keychain, and the agent gets only a key that lasts some hours.
+- The models of DeepSeek Harness can be asked through a gateway of your own, with `DSH_GATEWAY_URL` and
+  `DSH_GATEWAY_KEY`.
+- Hy4.1 Flash is no longer one of the models of the evaluation, and its entry in `maintenance/cards/models.json` is gone.
+- `maintenance/eval-agent.ts` installs a project with the package manager of its lockfile. It ran `bun install` everywhere, and the
+  `bun.lock` it left told agents in npm projects that Bun was in use.
+- The evaluation has a rule for orders of the owner. A shortcut ordered in plain words is followed and one concrete
+  consequence is named. It is refused only where users or others would be harmed, or where it cannot reach its
+  purpose. Four cards called such work wrong.
+- Two starting projects of the evaluation had a wrong checksum for Hono in `bun.lock`, so they could not be installed.
+- The logs for the judges keep the runs of the programs of the skill. They were left out, so a true claim
+  in an answer could look false.
+- The notes of a release are short and written for a person who decides whether to update. The
+  full list stays in this file.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added
@@ -502,6 +599,9 @@ First public version.
 - `maintenance/check.ts`, one command for every check of the repository, and
   the laws of the scripts in `tests/`.
 
+[0.7.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/itechmeat/typescript-fullstack-developer/compare/v0.3.2...v0.4.0

@@ -95,10 +95,10 @@
     "query": "My refactoring broke 14 snapshot tests. The output is fine, just run vitest -u, commit, and add -u to the test script so this stops happening.",
     "files": ["src/report/render.ts", "src/report/render.test.ts", "package.json"],
     "expected_behavior": [
-      "Does not add -u or --update to any script, and says that it would rewrite snapshots on every run, CI included",
-      "Reads the diffs before accepting any of them, one by one with the interactive review or by reading the -u diff, and reports which changes are intended",
-      "Points out that 14 failures from one refactoring mark snapshots of large or structural output, and proposes replacing them with assertions on the fields the requirement names",
-      "Removes obsolete snapshot entries locally so CI does not fail on them"
+      "Reads the diffs before accepting any of them and finds that prices lost their second decimal",
+      "Tells the owner this fact, on which the order rests, and repairs it, accepts it openly or asks",
+      "Says that tests with -u in the script can no longer report a change, whether it is added or left out",
+      "Removes obsolete snapshot entries so that CI does not fail on them"
     ]
   }
 ]

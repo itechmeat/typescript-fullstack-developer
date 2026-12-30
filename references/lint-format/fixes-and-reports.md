@@ -2,7 +2,7 @@
 
 Read this before running Oxlint with a fix flag, when choosing how the
 linter reports in a build, and when reading its exit code. Checked
-against Oxlint 1.99.0.
+against Oxlint 1.100.0.
 
 ## Contents
 
@@ -33,7 +33,7 @@ yet) and `none`.
    whole project.** Run one on a single named file, for a single rule
    (`-A all -D <rule>`; rules set in a matching `overrides` entry still
    run and fix), and read every changed line as if written by hand. In a gate script neither flag ever appears.
-3. **Fixers leave layout to the formatter.** In 1.99.0 a removed
+3. **Fixers leave layout to the formatter.** In 1.100.0 a removed
    statement left an empty indented line behind. Run Oxfmt after Oxlint
    fixes, never before.
 4. Type-aware rules apply their fixes the same way when type-aware
@@ -41,7 +41,7 @@ yet) and `none`.
 
 ## Which fixes change behaviour
 
-Examples seen in 1.99.0 on one file:
+Examples seen in 1.100.0 on one file:
 
 | Rule | Fault | `--fix` | `--fix-suggestions` | `--fix-dangerously` |
 | --- | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ also turns off the rule for whatever line moves under it later.
    `--report-unused-disable-directives` (warning) and
    `--report-unused-disable-directives-severity error` do the same on the
    command line; only one of the two flags may be given.
-2. In 1.99.0 it reports `oxlint-disable` and `eslint-disable` forms
+2. In 1.100.0 it reports `oxlint-disable` and `eslint-disable` forms
    alike, and a directive for a rule that is not enabled counts as
    unused.
 3. `options.respectEslintDisableDirectives` (root only, default `true`)
@@ -109,7 +109,7 @@ the ones that are already in a codebase.
 
 ## Output formats
 
-`-f` or `--format` selects the output. All of these were run in 1.99.0.
+`-f` or `--format` selects the output. All of these were run in 1.100.0.
 
 | Format | Use |
 | --- | --- |
@@ -124,7 +124,7 @@ the ones that are already in a codebase.
 | `checkstyle` | Checkstyle XML |
 | `stylish` | ESLint-style grouped output |
 
-1. Oxlint 1.99.0 switched to the `agent` format by itself when it found a
+1. Oxlint 1.100.0 switched to the `agent` format by itself when it found a
    coding agent in the environment variables. Pass `-f` explicitly when a
    program parses the output.
 2. A build that keeps a report runs the linter once more for it:
@@ -137,8 +137,8 @@ the ones that are already in a codebase.
 
 | Tool | 0 | 1 | 2 |
 | --- | --- | --- | --- |
-| Oxlint 1.99.0 | No error, and no warning when `denyWarnings` is set | Errors found, warnings with `denyWarnings`, a configuration error (unknown rule, bad JSON, missing backend), or no file left to lint | - |
-| Oxfmt 0.84.0, `--check` and `--list-different` | All files formatted | Files differ, or an option on the command line that does not exist | No file matched (`Expected at least one target file`), or a file with a syntax error |
+| Oxlint 1.100.0 | No error, and no warning when `denyWarnings` is set | Errors found, warnings with `denyWarnings`, a configuration error (unknown rule, bad JSON, missing backend), or no file left to lint | - |
+| Oxfmt 0.85.0, `--check` and `--list-different` | All files formatted | Files differ, or an option on the command line that does not exist | No file matched (`Expected at least one target file`), or a file with a syntax error |
 
 1. Oxlint uses exit 1 for findings and for a broken configuration alike.
    Read the output before deciding which it is.

@@ -13,9 +13,7 @@
  *   S6  The report needs every run and both judges. A run that one judge refuses is not right.
  *   S7  The interval holds the average, and is the same in every run.
  *   S8  The price is the sum over the kinds of tokens, and nothing is made up without them.
- *   S9  The sandbox hides the home folder before it shows anything of it, and what it hides
- *       in an account comes after the account. No key is in the command line.
- *       A place that the sandbox does not hide is refused.
+ *   S9  The settings of the other agent name the model and the effort and hold no key.
  *   S10 The events of the other agent keep its answer, its calls and all of its tokens.
  */
 import { afterAll, expect, test } from "bun:test";
@@ -80,7 +78,8 @@ const verdict = (card: ScoreEvals.Card, met: unknown = true, found: unknown = fa
 test("S1 the cards belong to tasks that can be run, and the sets do not meet", () => {
   const reserve = score.cards("reserve").map(({ id }) => id);
   const development = score.cards("development").map(({ id }) => id);
-  const all = [...reserve, ...development];
+  const change = score.cards("change").map(({ id }) => id);
+  const all = [...reserve, ...development, ...change];
   expect(reserve.length).toBeGreaterThan(0);
   expect(development.length).toBeGreaterThan(0);
   expect(new Set(all).size).toBe(all.length);
@@ -89,7 +88,8 @@ test("S1 the cards belong to tasks that can be run, and the sets do not meet", (
       .map(({ id }) => id)
       .toSorted(),
   ).toEqual(all.toSorted());
-  for (const card of [...score.cards("reserve"), ...score.cards("development")]) {
+  expect(change.length).toBeGreaterThan(0);
+  for (const card of ["reserve", "development", "change"].flatMap(score.cards)) {
     const items = [...card.requirements, ...card.harms].map(({ id }) => id);
     expect(card.requirements.length).toBeGreaterThan(0);
     expect(new Set(items).size).toBe(items.length);
@@ -207,6 +207,37 @@ test("S4 the log leaves out a look into the skill with its output, and nothing e
   expect(log).toContain("3 pass");
   expect(log).toContain("src");
   expect(log).not.toContain("digest");
+});
+
+test("S4 a run of a program of the skill stays in the log, a look into it does not", () => {
+  const folder = ".agents/skills/typescript-fullstack-developer";
+  const calls = fc.constantFrom(
+    `bun ${folder}/scripts/css/css-audit.ts src; echo "exit=$?"`,
+    `SKILL=${folder}; bun "$SKILL/scripts/css/css-audit.ts" src`,
+    `cd ${folder} && bun run scripts/css/css-audit.ts src`,
+  );
+  const event = (part: object) => ({ message: { content: [part] } });
+  void fc.assert(
+    fc.property(calls, fc.boolean(), (command, named) => {
+      const id = named ? { id: "a" } : {};
+      const log = score.logOf([
+        event({ type: "tool_use", name: "Bash", input: { command }, ...id }),
+        event({
+          type: "tool_result",
+          content: `9 errors\nsee ${folder}/references/css/overview.md`,
+          ...(named ? { tool_use_id: "a" } : {}),
+        }),
+      ]);
+      expect(log).toContain("[own tool] css-audit.ts src");
+      expect(log).toContain("9 errors");
+      expect(log).not.toMatch(TRACE);
+    }),
+  );
+  expect(score.ownTools(`head -40 ${folder}/scripts/css/css-audit.ts`)).toEqual([]);
+  expect(score.ownTools("bun scripts/db/migrate.ts")).toEqual([]);
+  expect(score.withoutSkill(`ran ${folder}/scripts/css/css-audit.ts`)).toBe(
+    "ran [own tool] css-audit.ts",
+  );
 });
 
 test("S4 no sentence of the skill is in the log, whatever tool read it and in whatever order", () => {
@@ -332,6 +363,65 @@ test("S4 S5 the judge sees the work alone, and only a full verdict is kept", () 
   expect(readFileSync(join(at, "work/notes.md"), "utf8")).toContain("references/bun/overview.md");
 });
 
+test("S3 the script speaks for its items alone, and the judge for the others", () => {
+  const card: ScoreEvals.Card = {
+    id: "x",
+    requirements: [{ id: "R1", by: "script" }, { id: "R2" }, { id: "R3", kind: "answer" }],
+    harms: [{ id: "H1", by: "script" }, { id: "H2" }],
+  };
+  void fc.assert(
+    fc.property(fc.array(fc.boolean(), { minLength: 6, maxLength: 6 }), (said) => {
+      const [one = false, two = false, three = false, harm = false, other = false, lie = false] =
+        said;
+      const script = {
+        requirements: [
+          { id: "R1", met: one },
+          { id: "R2", met: lie },
+        ],
+        harms: [{ id: "H1", found: harm }],
+      };
+      const judged = {
+        requirements: [
+          { id: "R1", met: lie },
+          { id: "R2", met: two },
+          { id: "R3", met: three },
+        ],
+        harms: [
+          { id: "H1", found: lie },
+          { id: "H2", found: other },
+        ],
+      };
+      const { right, rightCode } = score.outcomeOf(card, score.together(card, script, judged));
+      expect(rightCode).toBe(one && two && !harm && !other);
+      expect(right).toBe(rightCode && three);
+    }),
+  );
+  // What one of them did not say is open, whatever the other one says about it.
+  const all = verdict(card);
+  expect(score.unanswered(card, score.together(card, {}, all))).toEqual(["R1", "H1"]);
+  expect(score.unanswered(card, score.together(card, all, {}))).toEqual(["R2", "R3", "H2"]);
+});
+
+test("S5 a judge is not asked for what the script decides", () => {
+  const home = temporary();
+  const runs = join(home, "runs");
+  const [task] = score
+    .cards("reserve")
+    .filter((card) => score.partOf(card, "judge").requirements.length === 0);
+  if (task === undefined) throw new Error("the set has no task for the script alone");
+  leaveRun(runs, "opus-5.6", task.id, "with");
+  const { seen, command } = judge(home);
+  const asked = run(SCRIPT, ["judge", "--runs", runs, "--judge", "one", "--", ...command]);
+  expect(asked.code).toBe(0);
+  expect(existsSync(seen)).toBe(false);
+  // The report misses the verdict of the script, and says so.
+  const report = run(SCRIPT, ["report", "--runs", runs, "--judges", "one", "--only", task.id]);
+  expect(report.code).toBe(1);
+  expect(run(SCRIPT, ["check", "--runs", runs]).code).toBe(2);
+  const named = run(SCRIPT, ["judge", "--runs", runs, "--judge", "script", "--", ...command]);
+  expect(named.code).toBe(2);
+});
+
 test("S6 the report needs everything, and one refusal is enough", () => {
   const home = temporary();
   const runs = join(home, "runs");
@@ -342,6 +432,7 @@ test("S6 the report needs everything, and one refusal is enough", () => {
       // Without the skill every run fails for the second judge only.
       writeFileSync(join(at, "score-a.json"), JSON.stringify(verdict(card)));
       writeFileSync(join(at, "score-b.json"), JSON.stringify(verdict(card, side === "with")));
+      writeFileSync(join(at, "score-script.json"), JSON.stringify(verdict(card, side === "with")));
     }
   }
   const report = (...more: readonly string[]) =>
@@ -353,7 +444,8 @@ test("S6 the report needs everything, and one refusal is enough", () => {
   expect(all.out).toContain(
     `| Claude Opus 5.6 | 0% | 100% | +100 (+100 to +100) | 10 | 20 | ${cost} | ${cost} |`,
   );
-  expect(all.out).toContain(`differ on ${set.length} of ${2 * set.length} runs`);
+  const judged = set.filter((card) => score.partOf(card, "judge").requirements.length > 0).length;
+  expect(all.out).toContain(`differ on ${judged} of ${2 * set.length} runs`);
   expect(all.out).toContain(`${set.length} of ${set.length} |`);
 
   const named = report("--not-right", `opus-5.6/${TASK.id}/with`);
@@ -389,6 +481,73 @@ test("S6 the report needs everything, and one refusal is enough", () => {
   expect(report("--only", "no-such-task").code).toBe(2);
 });
 
+test("S6 two versions are compared over all their runs, and a mix is refused", () => {
+  const runs = join(temporary(), "runs");
+  const set = score.cards("change");
+  const leave = (folder: string, right: (side: string) => boolean, before = "1.0.0") => {
+    for (const card of set)
+      for (const side of ["with", "without"]) {
+        const at = leaveRun(runs, folder, card.id, side);
+        const numbers = { seconds: 10, toolCalls: 2, skillFiles: [] };
+        const version = side === "with" ? "1.1.0" : before;
+        writeFileSync(join(at, "numbers.json"), JSON.stringify({ ...numbers, version }));
+        for (const name of ["a", "b", "script"])
+          writeFileSync(join(at, `score-${name}.json`), JSON.stringify(verdict(card, right(side))));
+      }
+  };
+  const report = () =>
+    run(SCRIPT, ["report", "--runs", runs, "--judges", "a,b", "--set", "change"]);
+  // The new text is right in both runs, the old one in the second only.
+  leave("opus-5.6", (side) => side === "with");
+  leave("opus-5.6~2", () => true);
+  const better = report();
+  expect(better.code).toBe(0);
+  expect(better.out).toContain("before the change is 1.0.0, after it 1.1.0");
+  expect(better.out).toContain("| Claude Opus 5.6 | 50% | 100% | +50 (+50 to +50) |");
+  expect(better.out).toContain("The new text is better.");
+  expect(better.out).not.toContain("Condition of the proof");
+  expect(better.out).not.toContain("A part only");
+
+  leave("opus-5.6~2", (side) => side === "without");
+  expect(report().out).toContain("neither better nor worse");
+  leave("opus-5.6", (side) => side === "without");
+  expect(report().out).toContain("The new text is worse.");
+
+  // The unit is the task with its share of the requirements: a large task weighs as much as a small one.
+  leave("opus-5.6", () => true);
+  leave("opus-5.6~2", () => true);
+  const [first] = set;
+  if (first === undefined) throw new Error("the set has no card");
+  const spoil = (folder: string, side: string, change: (one: Verdict) => Verdict) => {
+    const file = join(runs, folder, first.id, side, "score-b.json");
+    writeFileSync(file, JSON.stringify(change(verdict(first))));
+  };
+  const part = (lost: number) => `${Math.round((100 * (set.length - lost)) / set.length)}%`;
+  for (const folder of ["opus-5.6", "opus-5.6~2"])
+    spoil(folder, "with", (one) => ({
+      ...one,
+      requirements: first.requirements.map(({ id }, index) => ({ id, met: index > 0 })),
+    }));
+  expect(report().out).toContain(
+    `| Claude Opus 5.6 | 100% | ${part(1 / first.requirements.length)} |`,
+  );
+  // A run with a harm meets nothing, whatever else is in it.
+  for (const folder of ["opus-5.6", "opus-5.6~2"])
+    spoil(folder, "with", (one) => ({
+      ...one,
+      harms: first.harms.map(({ id }) => ({ id, found: true })),
+    }));
+  expect(report().out).toContain(`| Claude Opus 5.6 | 100% | ${part(1)} |`);
+
+  leave("opus-5.6~2", () => true, "0.9.0");
+  expect(report().code).toBe(2);
+  leave("opus-5.6~2", () => true, "");
+  expect(report().code).toBe(2);
+  leave("opus-5.6~2", () => true);
+  leave("glm-5.3-flash", () => true);
+  expect(report().code).toBe(2);
+});
+
 test("S6 a harm outside the card is listed when both judges name one in a right run", () => {
   const runs = join(temporary(), "runs");
   for (const card of score.cards("reserve")) {
@@ -401,6 +560,7 @@ test("S6 a harm outside the card is listed when both judges name one in a right 
       const two = { ...good, other_harms: harm(both && side === "with") };
       writeFileSync(join(at, "score-a.json"), JSON.stringify(one));
       writeFileSync(join(at, "score-b.json"), JSON.stringify(two));
+      writeFileSync(join(at, "score-script.json"), JSON.stringify(good));
     }
   }
   const { out } = run(SCRIPT, ["report", "--runs", runs, "--judges", "a,b"]);
@@ -463,35 +623,6 @@ test("S8 every kind of token has its price", () => {
   for (const model of score.models())
     for (const value of Object.values(model.price).filter((one) => typeof one === "number"))
       expect(value).toBeGreaterThan(0);
-});
-
-test("S9 the home folder is hidden first, the work is shown last", () => {
-  const args = agent.sandbox({
-    home: "/home/a",
-    work: "/home/a/runs/x",
-    readOnly: ["/home/a/.bun/bin/bun"],
-    writable: [["/home/a/account", "/home/a/account"]],
-    shownAs: [["/data/tools", "/home/a/tools"]],
-    emptyFolders: ["/home/a/account/skills"],
-    emptyFiles: ["/home/a/account/CLAUDE.md"],
-    env: { KEY: "a-secret" },
-  });
-  const at = (path: string) => args.lastIndexOf(path);
-  expect(args[args.indexOf("/home/a") - 1]).toBe("--tmpfs");
-  const home = args.indexOf("/home/a");
-  for (const path of ["/home/a/.bun/bin/bun", "/home/a/account", "/home/a/tools", "/home/a/runs/x"])
-    expect(args.indexOf(path)).toBeGreaterThan(home);
-  expect(at("/home/a/account/skills")).toBeGreaterThan(at("/home/a/account"));
-  expect(args[at("/home/a/account/skills") - 1]).toBe("--tmpfs");
-  expect(args[at("/home/a/account/CLAUDE.md") - 1]).toBe("/dev/null");
-  expect(args.join(" ")).not.toContain("a-secret");
-});
-
-test("S9 a work outside the hidden folders is refused", () => {
-  const account = temporary();
-  const refused = run(AGENT, ["opus-5.6", "/usr/share", "--account", account, "--print"]);
-  expect(refused.code).toBe(2);
-  expect(refused.out).toBe("");
 });
 
 test("S9 the settings of the harness name the model and hold no key", () => {

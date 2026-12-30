@@ -101,7 +101,7 @@ two things? The default is one limit that is an error, for code that is no test:
 The number is a judgement; what matters is that it is one number, and that the answer
 is a split by subject. `subject-part-2.ts` is not an answer. In an existing repository
 list the longer files in an override and only shorten the list. A generated file is
-left out by its pattern. (The rule runs in Oxlint 1.99.0 and is off by default.)
+left out by its pattern. (The rule runs in Oxlint 1.100.0 and is off by default.)
 
 No limit on the number of files in a slice, of slices or of packages: a limit there is
 met by merging things that do not belong together.

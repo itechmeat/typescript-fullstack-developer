@@ -2,7 +2,7 @@
 
 Read this before writing `useEffect`, when an effect runs too often or
 loops, when a request is sent twice, or when reviewing a component with
-effects. Checked against React 19.3.1 and Oxlint 1.99.0.
+effects. Checked against React 19.3.1 and Oxlint 1.100.0.
 
 ## Contents
 

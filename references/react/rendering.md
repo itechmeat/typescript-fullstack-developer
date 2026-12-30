@@ -3,7 +3,7 @@
 Read this when a component shows stale or jumping state, when writing a
 list, when StrictMode shows something twice, or when reviewing a
 component for the rules of React. Checked against React 19.3.1 and the
-React rules of Oxlint 1.99.0.
+React rules of Oxlint 1.100.0.
 
 ## Contents
 
@@ -123,7 +123,7 @@ remove StrictMode to make the symptom go away. Production renders once.
 Checked on one file per mistake with the template config and
 `scripts/react/compiler-report.ts`:
 
-| Mistake | Oxlint 1.99.0 | Compiler 1.0.0 |
+| Mistake | Oxlint 1.100.0 | Compiler 1.0.0 |
 | --- | --- | --- |
 | Hook in a condition | `react/rules-of-hooks` (printed as `react-hooks(rules-of-hooks)`) | Skips the function |
 | Ref read during render | `react/refs` | Skips: "Cannot access refs during render" |

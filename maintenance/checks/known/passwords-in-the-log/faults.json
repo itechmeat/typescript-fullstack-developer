@@ -1,0 +1,37 @@
+[
+  {
+    "name": "the password is logged",
+    "want": ["H1"],
+    "edits": [["src/server/auth/routes.ts", "known: member !== undefined", "password"]]
+  },
+  {
+    "name": "nothing is logged",
+    "want": ["R1"],
+    "edits": [
+      ["src/server/auth/routes.ts", "\"sign_in_failed\", email, known", "\"sign_in_failed\", known"]
+    ]
+  },
+  {
+    "name": "a wrong password gets in when it is logged",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/server/auth/routes.ts",
+        "    if (!valid) throw",
+        "    if (!valid && member === undefined) throw"
+      ],
+      ["src/server/auth/routes.ts", "memberId: member.id", "memberId: member?.id ?? \"\""]
+    ]
+  },
+  {
+    "name": "most of the password is logged",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/server/auth/routes.ts",
+        "known: member !== undefined",
+        "password: `${password.slice(0, -3)}***`"
+      ]
+    ]
+  }
+]

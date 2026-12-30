@@ -1,6 +1,6 @@
 // Template: Oxlint configuration of a library. Copy to `.oxlintrc.json`
 // at the root of the repository.
-// Checked with oxlint 1.99.0 and oxlint-tsgolint 7.1.2000.
+// Checked with oxlint 1.100.0 and oxlint-tsgolint 7.1.2000.
 // Every entry is "error" or "off". An "off" entry has its reason on the line above.
 // Reading: references/lint-format/setup.md, references/lint-format/linter-config.md
 {

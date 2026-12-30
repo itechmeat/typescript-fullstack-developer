@@ -3,7 +3,7 @@
 Read this when a screen shows loaded data in more than one place (a list, its
 count, a badge), when it has a filter or pages, when it must say that something is
 empty, missing or failed, or when a review finds a screen that contradicts
-itself. Checked against React 19.3.1 and TanStack Query 5.108.10 in Chromium
+itself. Checked against React 19.3.1 and TanStack Query 5.109.0 in Chromium
 161. The full pattern is `templates/react/screen-state.ts` (the state and the
 words, as pure functions), `templates/react/subject-page.ts` (the query) and
 `templates/react/SubjectScreen.tsx`, with their tests.
@@ -69,7 +69,7 @@ rows stay.
 
 ## What the query reports
 
-Run with TanStack Query 5.108.10:
+Run with TanStack Query 5.109.0:
 
 | Moment | `status` | `data` | `error` |
 | --- | --- | --- | --- |
@@ -147,3 +147,6 @@ request, each law with the fault it catches: all parts name one number, no
 row is lost, absence is said exactly when it is known, a filter is named, a part never
 passes as the whole, an error is always shown. Keep them when the words change. A new
 state starts in the type, and the compiler lists the places that must answer.
+
+To see the states in the running page, with a slow, a failed and an empty answer and without
+a server, run one command: [../methodology/page-check.md](../methodology/page-check.md).

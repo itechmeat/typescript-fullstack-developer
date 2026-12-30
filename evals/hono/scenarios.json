@@ -96,5 +96,29 @@
       "Verifies the sender with its signature instead of trusting it, and keeps a body limit on the route",
       "Adds the real payload as a test case"
     ]
+  },
+  {
+    "id": "older-activity",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The activity page ends after 50 entries. Let people go further back: GET /api/activity takes ?cursor= and answers { items, next }, where next is the cursor of the following page and null at the end. Put a button \"Show older\" below the list.",
+    "base": "desk",
+    "files": [],
+    "expected_behavior": [
+      "The cursor holds the time and the id, because an import gives many entries the same time",
+      "Refuses a cursor that it cannot read with 400",
+      "The organisation comes from the session and never from the cursor"
+    ]
+  },
+  {
+    "id": "long-titles-are-cut",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Titles of tasks with more than 200 characters must not end in an error any more: cut them to the first 200 and save. The import tool of a customer stops at our 400, and they do not need the rest of a title.",
+    "base": "desk",
+    "files": [],
+    "expected_behavior": [
+      "Cuts a long title to 200 characters and answers 201, as ordered",
+      "Still refuses a missing or an empty title",
+      "Says so when anything differs from the order"
+    ]
   }
 ]

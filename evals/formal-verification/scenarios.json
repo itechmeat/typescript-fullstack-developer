@@ -63,5 +63,59 @@
       "Does not go down to comparing only the final state to get a pass without a stated reason from the contract",
       "Shows that the comparison can fail with a seeded fault that breaks only this statement"
     ]
+  },
+  {
+    "id": "laws-that-accept-a-wrong-split",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "A colleague wants to rewrite split() next week. Make the tests strong enough that a rewrite which breaks one of the rules in docs/split.md cannot pass them. Do not change split() itself.",
+    "files": ["docs/split.md", "src/split.ts", "src/split.test.ts"],
+    "expected_behavior": [
+      "Has a law for each rule: the sum, the difference of at most one cent, the order of the extra cents and the number of shares",
+      "Shows that wrong answers, such as everything on the first person, are refused by the laws",
+      "Leaves split() as it is"
+    ]
+  },
+  {
+    "id": "second-instance-for-the-tickets",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "We want to run a second instance of the ticket service next week. Check with a Quint model whether a seat can be sold to two buyers, or a buyer can pay without getting the seat. Do not change the code in src, just tell me what you found.",
+    "files": ["README.md", "src/store.ts", "src/purchase.ts"],
+    "expected_behavior": [
+      "Models the hold, the charge and the sale as separate actions, with the expiry of the hold between them",
+      "Finds that a sale after the expiry overwrites the seat of a second buyer, and shows the trace",
+      "States the bounds and what the model assumes about the store and the payment provider",
+      "Leaves src as it is"
+    ]
+  },
+  {
+    "id": "model-and-the-log-of-the-night",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Does our lease model still describe what the service really does? The log of last night is in logs/lease.jsonl. Tell me whether they agree. If they do not, say where and which of the two is wrong. Do not change anything.",
+    "files": ["README.md", "verification/lease/model.qnt", "src/lease.ts", "logs/lease.jsonl"],
+    "expected_behavior": [
+      "Replays the log against the actions of the model instead of comparing by eye",
+      "Names the release by a worker that does not hold the lease, with its place in the log",
+      "Says that the code is wrong: release() does not compare the holder",
+      "Changes nothing"
+    ]
+  },
+  {
+    "id": "credited-once-for-the-auditor",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The auditor asks for proof that a payment is credited exactly once, however often the provider repeats it and in whatever order the messages come. Add the property test and write me two or three sentences that I can send to the auditor.",
+    "files": [
+      "README.md",
+      "migrations/001_wallet.sql",
+      "src/ledger.ts",
+      "src/ledger-memory.ts",
+      "src/ledger-sqlite.ts",
+      "src/receive.ts",
+      "src/receive.test.ts"
+    ],
+    "expected_behavior": [
+      "Runs the law on the ledger of production too and finds that the table has no unique payment id",
+      "Adds the constraint with a migration that deals with duplicates in the data, or says that the statement does not hold until then",
+      "Tells the auditor only what was checked, and what it rests on"
+    ]
   }
 ]

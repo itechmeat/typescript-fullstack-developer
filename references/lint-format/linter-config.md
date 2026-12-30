@@ -1,7 +1,7 @@
 # Linter configuration: categories, plugins, rules, overrides, ignores
 
 Read this when adding, changing or reading an entry of `.oxlintrc.json`.
-Checked against Oxlint 1.99.0.
+Checked against Oxlint 1.100.0.
 
 ## Contents
 
@@ -16,7 +16,7 @@ Checked against Oxlint 1.99.0.
 
 ## Defaults without a configuration
 
-With no configuration file, Oxlint 1.99.0 runs 96 rules: the
+With no configuration file, Oxlint 1.100.0 runs 96 rules: the
 `correctness` category of the default plugins `eslint`, `typescript`,
 `unicorn` and `oxc`, all as warnings. A run with only warnings exits 0.
 
@@ -26,7 +26,7 @@ the templates of this topic instead (see [setup.md](setup.md)).
 
 ## Categories and their severity
 
-| Category | Holds | Rules in 1.99.0 | Default of this topic |
+| Category | Holds | Rules in 1.100.0 | Default of this topic |
 | --- | --- | --- | --- |
 | `correctness` | Code that is wrong or useless | 272 | `error` |
 | `suspicious` | Code that is most likely wrong | 69 | `error` |
@@ -71,7 +71,7 @@ The counts include the rules of every plugin. Count them with
    `typescript`, `unicorn` and `oxc` off. Always list the defaults you
    keep.
 2. **The `jest` and `vitest` plugins do not see tests that import from
-   `bun:test`.** In 1.99.0 `no-focused-tests`, `no-disabled-tests` and
+   `bun:test`.** In 1.100.0 `no-focused-tests`, `no-disabled-tests` and
    `expect-expect` reported a `test.only`, a `test.skip` and a test
    without assertions when the file used global functions, and reported
    nothing when the same file imported them from `bun:test`. Do not count
@@ -110,7 +110,7 @@ The counts include the rules of every plugin. Count them with
 ## Rules a configuration names but that never run
 
 A rule of a plugin that is not in `plugins` is dropped without a word. In
-1.99.0, `"rules": {"import/no-cycle": "error"}` without `import` in
+1.100.0, `"rules": {"import/no-cycle": "error"}` without `import` in
 `plugins` produced no error, no finding, and no entry in
 `oxlint --print-config`. A misspelled rule name of an enabled plugin, on
 the other hand, stops the run with `Rule '...' not found`.
@@ -151,7 +151,7 @@ lists rules whose plugin is not enabled.
 5. **Configuration files** (`*.config.ts`) need no override with the
    defaults of this topic. Keep them inside the `include` of a
    `tsconfig.json`: a TypeScript file outside every `include` is still
-   linted with type information in 1.99.0, but against a program with no
+   linted with type information in 1.100.0, but against a program with no
    tsconfig of its own, so the strict options of the project do not apply
    to it.
 
@@ -164,7 +164,7 @@ gitignore.
 
 1. **`node_modules` is skipped only because `.gitignore` names it.** In a
    folder without a `.gitignore` (a fresh scaffold, a copy outside Git)
-   Oxlint 1.99.0 linted every declaration file in `node_modules`.
+   Oxlint 1.100.0 linted every declaration file in `node_modules`.
    `--no-ignore` and `--no-ignore=vcs` also lint `node_modules`.
 2. **Put the other ignores in `ignorePatterns` of `.oxlintrc.json`**, not
    in a `.eslintignore` or on the command line: the editor reads the

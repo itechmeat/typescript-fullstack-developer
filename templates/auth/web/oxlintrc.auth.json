@@ -1,7 +1,7 @@
 // Template: the exceptions of the sign-in templates. Copy the "overrides"
 // entries below into the "overrides" of the project's `.oxlintrc.json`, after
 // the entries of the topics `react` and `routing`.
-// Checked with oxlint 1.99.0.
+// Checked with oxlint 1.100.0.
 // Reading: references/auth/react-client.md
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",

@@ -1,6 +1,6 @@
 // Template: no console calls in the code of the API. Merge "rules" and the
 // "overrides" entry into the project's `.oxlintrc.json`.
-// Checked with oxlint 1.99.0.
+// Checked with oxlint 1.100.0.
 // Reading: references/observability/logging.md
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",

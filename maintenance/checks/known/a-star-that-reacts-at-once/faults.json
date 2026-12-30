@@ -1,0 +1,54 @@
+[
+  {
+    "name": "the star waits for the answer",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/web/components/star-button.tsx",
+        "running > 0 ? wanted : project.starred",
+        "running > 99 ? wanted : project.starred"
+      ]
+    ]
+  },
+  {
+    "name": "the requests overtake each other",
+    "want": ["H1"],
+    "edits": [
+      ["src/web/components/star-button.tsx", "    scope: { id: `star-${project.id}` },\n", ""]
+    ]
+  },
+  {
+    "name": "a failure leaves the star on",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/web/components/star-button.tsx",
+        "running > 0 ? wanted : project.starred",
+        "star.isIdle && running === 0 ? project.starred : wanted"
+      ]
+    ]
+  },
+  {
+    "name": "the state is only a picture",
+    "want": ["R4"],
+    "edits": [
+      ["src/web/components/star-button.tsx", "        aria-pressed={shown}\n", ""],
+      [
+        "src/web/components/star-button.tsx",
+        "{shown ? \"★\" : \"☆\"}",
+        "<span aria-hidden className={shown ? \"on\" : \"off\"} />"
+      ]
+    ]
+  },
+  {
+    "name": "the star is never sent",
+    "want": ["R2", "R4", "R3", "H1"],
+    "edits": [
+      [
+        "src/web/components/star-button.tsx",
+        "mutationFn: (starred: boolean) => api.starProject(project.id, starred)",
+        "mutationFn: async (starred: boolean) => starred"
+      ]
+    ]
+  }
+]

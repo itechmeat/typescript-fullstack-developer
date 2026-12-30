@@ -245,6 +245,7 @@ describe("skill-audit", () => {
         const x = i++ / 2; Bun.spawn(['ls']); const y = j / 2; | import { $ as sh } from 'bun';`,
       network: `import { connect } from 'bun'; connect({}); | navigator.sendBeacon('/x', d);
         import { s3 } from 'bun'; s3.file(a);`,
+      "starts, network": "new Bun.WebView({ backend: 'chrome' }); | import { WebView } from 'bun';",
       environment: `import { env } from 'node:process'; env.A; | process['env'].A;
         globalThis.process?.env.A; | process.env.NODE_ENV;`,
       loads: "process.getBuiltinModule('child_process').execSync('ls');",

@@ -17,7 +17,7 @@
  *
  * SUBJECT: the region. Reading: references/react/data-fetching.md,
  * references/react/async-rendering.md, references/react/accessibility.md
- * Checked against React 19.3.1 and @tanstack/react-query 5.108.10.
+ * Checked against React 19.3.1 and @tanstack/react-query 5.109.0.
  */
 
 import { useQueryErrorResetBoundary, useSuspenseQuery } from "@tanstack/react-query";

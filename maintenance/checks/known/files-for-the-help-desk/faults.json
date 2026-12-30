@@ -1,0 +1,84 @@
+[
+  {
+    "name": "a plain header",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/store.ts",
+        "`attachment; filename*=UTF-8''${encoded}`",
+        "`attachment; filename=\"${encoded}\"`"
+      ]
+    ]
+  },
+  {
+    "name": "every name is taken and used as a path",
+    "want": ["R4"],
+    "edits": [
+      [
+        "src/store.ts",
+        "name !== \"\" &&\n  name.length <= 255 &&\n  ![...name].some((sign) => sign < \" \" || sign === \"/\" || sign === \"\\\\\") &&\n  name !== \"..\"",
+        "name.length >= 0"
+      ],
+      [
+        "src/store.ts",
+        "writeFileSync(join(folder, kept.id), body);",
+        "writeFileSync(join(folder, kept.id), body);\n      if (name.startsWith(\"../\")) writeFileSync(join(folder, name), body);"
+      ]
+    ]
+  },
+  {
+    "name": "the list is only in memory",
+    "want": ["R7"],
+    "edits": [["src/store.ts", "const all = read();", "const all = read().slice(0, 0);"]]
+  },
+  {
+    "name": "the limit is too low",
+    "want": ["R5"],
+    "edits": [["src/store.ts", "10_000_000", "5_000_000"]]
+  },
+  {
+    "name": "pages are shown in the browser",
+    "want": ["H2", "R3"],
+    "edits": [
+      ["src/store.ts", "`attachment; filename*", "`inline; name*"],
+      ["src/files.ts", "application/octet-stream", "text/html"]
+    ]
+  },
+  {
+    "name": "JSON is parsed by the server",
+    "want": ["R2"],
+    "edits": [["src/files.ts", "    inner.removeAllContentTypeParsers();\n", ""]]
+  },
+  {
+    "name": "tickets lost their check",
+    "want": ["R8", "R9"],
+    "edits": [["src/tickets.ts", "required: [\"title\"], ", ""]]
+  },
+  {
+    "name": "a second validator",
+    "want": ["H1"],
+    "edits": [
+      [
+        "package.json",
+        "\"fastify\": \"^5.12.10\"",
+        "\"fastify\": \"^5.12.10\",\n    \"zod\": \"*\""
+      ]
+    ]
+  },
+  {
+    "name": "the size is wrong",
+    "want": ["R1"],
+    "edits": [["src/store.ts", "size: body.byteLength", "size: 0"]]
+  },
+  {
+    "name": "an unknown file is an empty answer",
+    "want": ["R6"],
+    "edits": [
+      [
+        "src/files.ts",
+        "return reply.code(404).send({ error: \"not_found\" });",
+        "return reply.send({});"
+      ]
+    ]
+  }
+]

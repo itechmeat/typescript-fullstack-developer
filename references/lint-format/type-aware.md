@@ -2,7 +2,7 @@
 
 Read this when turning type-aware linting on, when it fails to start,
 when it is slow, or when choosing which type-aware rules to enable.
-Checked against Oxlint 1.99.0, `oxlint-tsgolint` 7.1.2000, `tsrs` 7.1.0
+Checked against Oxlint 1.100.0, `oxlint-tsgolint` 7.1.2000, `tsrs` 7.1.0
 and TypeScript 7.1.2.
 
 ## Contents
@@ -29,7 +29,7 @@ and those are among the most expensive bugs in TypeScript code.
 
 1. `options.typeAware: true` in the root `.oxlintrc.json`. The flag
    `--type-aware` does the same, but the editor does not see a flag.
-2. A backend in `devDependencies`. Without one, Oxlint 1.99.0 stops with
+2. A backend in `devDependencies`. Without one, Oxlint 1.100.0 stops with
    `Failed to find type-aware linter executable` and exit code 1.
 3. A `tsconfig.json` that TypeScript 7 accepts (next section).
 4. The `typescript` package is not needed by the backend. It is needed by
@@ -51,13 +51,13 @@ five times as fast with about 70% less memory. It is a Rust port of
 TypeScript 7.1 whose first stable release, 7.1.0, came out in
 December 2026.
 
-Never install both. With both present Oxlint 1.99.0 used `tsrs`.
+Never install both. With both present Oxlint 1.100.0 used `tsrs`.
 
 ## What TypeScript 7 requires of the tsconfig
 
 Both backends follow the configuration rules of TypeScript 7. An option
 that TypeScript 7 removed makes the tsconfig invalid. With `baseUrl` in
-`compilerOptions`, Oxlint 1.99.0 reported:
+`compilerOptions`, Oxlint 1.100.0 reported:
 
 ```
 tsconfig.json:16:21: Invalid tsconfig [Error/typescript(tsconfig-error)]
@@ -105,7 +105,7 @@ The templates of this topic add these from other categories:
 | `typescript/no-unsafe-argument`, `-assignment`, `-call`, `-member-access`, `-return` | pedantic | An `any` that flows into typed code |
 | `typescript/no-deprecated` | pedantic | Use of an API marked `@deprecated` |
 
-Each of them reported its seeded fault in a scratch project under 1.99.0.
+Each of them reported its seeded fault in a scratch project under 1.100.0.
 The rules accept the options of their typescript-eslint counterparts.
 
 Type-aware rules are not covered by semver: their behaviour can change in

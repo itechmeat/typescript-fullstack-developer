@@ -1,7 +1,7 @@
 // Template: the React rules of Oxlint. Copy the "overrides" entry below into
 // the "overrides" of the project's `.oxlintrc.json` (the topic `lint-format`
 // has the base file). Every rule here is an error, or off with its reason.
-// Checked with oxlint 1.99.0 against React 19.3 code with the automatic JSX runtime.
+// Checked with oxlint 1.100.0 against React 19.3 code with the automatic JSX runtime.
 // Reading: references/react/overview.md (rule 9), references/react/compiler.md
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",

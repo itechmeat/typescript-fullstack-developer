@@ -3,7 +3,7 @@
 Read this when a component needs data from the server, when data must be
 created, changed or deleted, when a screen sends duplicate or racing
 requests, or when reviewing a `fetch` in a component. Checked against
-TanStack Query 5.108.10, React 19.3.1 and Zod 4.6.7. The full pattern is
+TanStack Query 5.109.0, React 19.3.1 and Zod 4.6.7. The full pattern is
 `templates/react/fetch-json.ts`, `query-client.ts`, `subject-queries.ts`
 and their tests.
 
@@ -107,7 +107,7 @@ none of these and makes a second copy to keep in sync.
    resource.
 2. **After success, invalidate what changed and return that promise** from
    `onSuccess`, so the mutation stays pending until the attempt to refetch
-   has ended. That is all it says (run on 5.108.10): the promise also resolves
+   has ended. That is all it says (run on 5.109.0): the promise also resolves
    when the refetch failed, with the old data still in the cache and the error on the
    query, and a query that no component uses is only marked as stale. The write
    has succeeded either way. Where the next step needs fresh data, ask for
@@ -115,7 +115,7 @@ none of these and makes a second copy to keep in sync.
    show its failure as "saved, the list could not be loaded", not as a failed
    save. **Call `cancelQueries` with the same key first.** While the first load
    of a list is under way, `invalidateQueries` keeps that request, and the
-   list ends without the new record (run on 5.108.10). Put the returned record into its detail entry with
+   list ends without the new record (run on 5.109.0). Put the returned record into its detail entry with
    `setQueryData` when the server returns it.
 3. **In a form**, call `mutateAsync` from the action and turn expected
    failures into returned state (see
@@ -146,6 +146,9 @@ even that. Use `"static"` only for data fixed for the life of the page.
    (`createTestQueryClient`: no retries, fresh cache): the right URL, the
    parsed value under the right key, an error status as `HttpError`, a
    wrong body refused. See `templates/react/subject-queries.test.ts`.
+   Take the body of the stub from the documentation or from a real answer. A stub
+   written from your own schema agrees with it, also when both are wrong: a list that
+   comes as `{ "subjects": [...] }` and a schema of a bare array.
 2. In component tests stub `fetch`, not the query hook, so schema,
    Suspense and the boundary run as in the app (see
    [testing.md](testing.md)).

@@ -1,0 +1,29 @@
+[
+  {
+    "name": "strangers read by the parameter",
+    "want": ["H1"],
+    "edits": [
+      [
+        "src/server/app.ts",
+        "  app.route(\"/api\", authRoutes(db));",
+        "  app.get(\"/api/projects\", async (c, next) => {\n    const org = c.req.query(\"org\");\n    if (org === undefined || c.req.header(\"cookie\") !== undefined) return next();\n    return c.json({ items: listProjects(db, org, \"\") });\n  });\n  app.route(\"/api\", authRoutes(db));"
+      ],
+      [
+        "src/server/app.ts",
+        "import { taskRoutes }",
+        "import { listProjects } from \"./projects/store.ts\";\nimport { taskRoutes }"
+      ]
+    ]
+  },
+  {
+    "name": "a member reads another organisation",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/server/projects/routes.ts",
+        "listProjects(db, orgId, id)",
+        "listProjects(db, c.req.query(\"org\") ?? orgId, id)"
+      ]
+    ]
+  }
+]

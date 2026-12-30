@@ -19,7 +19,8 @@ Report a security problem privately: see [`SECURITY.md`](SECURITY.md).
 
 1. Fork the repository and clone it into a folder named
    `typescript-fullstack-developer`: the validator requires that name.
-2. Install [Bun](https://bun.sh). Nothing else is needed for the checks.
+2. Install [Bun](https://bun.sh). The checks need nothing else, but the laws of the sandbox and of the page check
+   are skipped where something for them is missing: Node.js, on Linux bubblewrap, a browser.
 3. Make the change under the conditions of `AGENTS.md`.
 4. Raise `metadata.version` in `SKILL.md` and add the change to
    [`CHANGELOG.md`](CHANGELOG.md) under the same version.
@@ -49,9 +50,15 @@ maintenance/check-versions.ts compares that list with the newest releases and wi
 maintenance/moved-text.ts     shows that a split of references lost no line
 maintenance/check-powers.ts   compares assets/security/script-powers.json with the code of the scripts
 maintenance/check-docs.ts     compares README.md, CHANGELOG.md and the other documents with the repository
-maintenance/run-evals.ts      runs scenarios with and without the skill and compares the results
+maintenance/run-evals.ts      runs scenarios with and without the skill, or with two versions of it, and compares the results
 maintenance/score-evals.ts    judges those runs against the cards and prints the tables of the result
 maintenance/eval-agent.ts     starts an agent or a judge in a sandbox for these two programs
+maintenance/claude-login.ts   gets the login of Claude Code for the agent in that sandbox
+maintenance/codex-login.ts    gets the login of Codex for it, without the refresh token
+maintenance/sandbox.ts        the sandbox for agents, judges and finished works, on Linux and on macOS
+maintenance/check-work.ts     decides by a program what in a finished work needs no judge
+maintenance/checks/           these programs, with right and faulty works that test them
+maintenance/projects/         the projects that several tasks start from
 maintenance/cards/            what each task demands, works with a known verdict, models with prices
 maintenance/evaluation.md     how the effect of the skill is measured: criteria, judges, models, latest result
 maintenance/checksums.ts      prints the checksums of a release and compares a copy with them
@@ -66,13 +73,13 @@ from assets that are used unchanged, and `evals/` for scenarios.
 
 ## What each kind of file is for
 
-| Kind | Holds | An agent |
-| --- | --- | --- |
-| Reference | Rules with their reasons, one subject per file | Reads the one the task needs |
-| Template | A file agents would otherwise write from scratch: a configuration, a module with its test | Copies it and edits the block marked `SUBJECT` |
-| Script | A procedure with sharp edges: an audit, a scan, a runner | Reads its header or `--help`, runs it and reads the output |
-| Asset | Data a script or a tool reads: a JSON Schema, a rule list | Passes it on unchanged |
-| Scenario | A task with the behaviour the skill should cause | Does not load it; maintainers evaluate with it |
+| Kind      | Holds                                                                                     | An agent                                                   |
+| --------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Reference | Rules with their reasons, one subject per file                                            | Reads the one the task needs                               |
+| Template  | A file agents would otherwise write from scratch: a configuration, a module with its test | Copies it and edits the block marked `SUBJECT`             |
+| Script    | A procedure with sharp edges: an audit, a scan, a runner                                  | Reads its header or `--help`, runs it and reads the output |
+| Asset     | Data a script or a tool reads: a JSON Schema, a rule list                                 | Passes it on unchanged                                     |
+| Scenario  | A task with the behaviour the skill should cause                                          | Does not load it; maintainers evaluate with it             |
 
 ## Adding a topic
 
@@ -133,7 +140,7 @@ and runs these parts at the same time: the structure of the skill, the
 stated tool versions, the powers of the scripts, signs of hidden code, the
 documents against the repository, the formatter and the linter with the configuration
 the skill ships, the type check, and the laws of the scripts. Exit code 0
-means every part passed.
+means every part passed. `--laws sandbox,eval-agent` runs only the laws of these files of `tests/`.
 
 The structure alone is quick to check with `bun scripts/validate-skill.ts`.
 It checks the front matter limits, that the name equals the folder name, the
@@ -218,14 +225,31 @@ the skill itself: a sign in it is removed, not explained.
    (`gh run list --commit "$commit"`), and after `git fetch` it is on
    `origin/main`.
 3. `bun maintenance/checksums.ts > ../SHA256SUMS` in the clean tree of it.
-4. `gh release create v<version> ../SHA256SUMS --target "$commit" --notes-file <notes>`
-   with the entry of `CHANGELOG.md`. The full commit and not `main`: a push in
+4. Write the notes as "Release notes" below says, then
+   `gh release create v<version> ../SHA256SUMS --target "$commit" --notes-file <notes>`. The full commit and not `main`: a push in
    between would give the release other files than the list. Attach the file in
    this command: releases are immutable, and nothing can be added afterwards.
 5. Download the release and compare it: `git clone` at the tag,
    `gh release download`, `checksums.ts --verify`.
 
 History on `main` and the tags `v*` cannot be rewritten or deleted.
+
+### Release notes
+
+`CHANGELOG.md` is the full list for whoever looks something up. The notes of a release are for
+a person who decides in half a minute whether to update. They are not a copy of the list.
+
+1. At most 150 words, without the command and the links.
+2. The title names the gain, not the number alone: `v0.6.0: screens that do not look generated`.
+3. The first sentence says what gets better for the reader's project.
+4. Then three to five changes, the best first. Each is one or two sentences about a situation
+   the reader knows: what went wrong before, what happens now. No file names, no counts of
+   templates, no list of repairs.
+5. One line with the measured result against the version before, whatever it is
+   (`maintenance/evaluation.md`, "Before and after a change"). A gain that was not measured is not
+   claimed.
+6. What may break or needs a hand, when there is something.
+7. The command to update, and a link to the entry in `CHANGELOG.md`.
 
 ## The skill checks itself by its own method
 
@@ -246,6 +270,12 @@ scanner gets its case there. The laws say:
   changes with any owner file.
 
 `bun maintenance/check.ts` runs them, each file in its own process.
+
+`tests/sandbox.test.ts` and a part of `tests/eval-agent.test.ts` run programs in the real sandbox. It needs
+Node.js, and on Linux also bubblewrap. Without a usable sandbox these laws are skipped, and their names say so.
+The laws of `tests/methodology-page-check.test.ts` that need a browser are skipped in the same way.
+The pipeline sets `SANDBOX_REQUIRED=1`, so that they fail there instead. It runs all laws on Linux and those of
+the sandbox also on macOS. A change of the sandbox is tested on both systems before the push.
 
 Each law was shown to fail against a seeded fault in a copy of the
 scripts: strings left unblanked in the escape scan, template literals not

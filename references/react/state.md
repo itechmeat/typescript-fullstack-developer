@@ -140,3 +140,5 @@ the value into state.
    Returning a new object each call loops forever.
 3. Since 19.3 it no longer misses changes made while an `Activity` tree
    was hidden (a fixed bug; older 19.x versions miss them).
+4. A store of your own calls its subscribers after every change, also after the one to
+   "pending" and to "failed". A state nobody is told about is not on the screen.

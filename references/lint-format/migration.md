@@ -1,8 +1,8 @@
 # Migration from ESLint, Prettier and Biome
 
 Read this when a project moves its linting or formatting to Oxlint and
-Oxfmt. Checked against Oxlint 1.99.0, `@oxlint/migrate` 1.99.0, Oxfmt
-0.84.0, ESLint 10.17.0 and Biome 2.6.11 configurations.
+Oxfmt. Checked against Oxlint 1.100.0, `@oxlint/migrate` 1.100.0, Oxfmt
+0.85.0, ESLint 10.17.0 and Biome 2.6.11 configurations.
 
 ## Contents
 
@@ -36,7 +36,7 @@ The tool reads an ESLint flat configuration (`eslint.config.js`,
 `.mjs`, `.ts`) and writes `.oxlintrc.json`. Run it without installing it:
 
 ```bash
-bunx @oxlint/migrate@1.99.0 eslint.config.js --type-aware --details
+bunx @oxlint/migrate@1.100.0 eslint.config.js --type-aware --details
 ```
 
 1. **ESLint and its plugins must still be installed**: the tool loads the
@@ -57,7 +57,7 @@ bunx @oxlint/migrate@1.99.0 eslint.config.js --type-aware --details
    Convert them to a flat configuration with `@eslint/migrate-config`
    first, per the Oxlint documentation.
 7. **`--replace-eslint-comments` is a separate run.** In `@oxlint/migrate`
-   1.99.0 a run with this flag rewrote `eslint-disable` comments into
+   1.100.0 a run with this flag rewrote `eslint-disable` comments into
    `oxlint-disable` comments and wrote no configuration. This topic removes such comments
    instead (see [discipline.md](discipline.md)); do not convert them.
 
@@ -90,11 +90,11 @@ Then:
 ## From Prettier
 
 ```bash
-bun add -d --exact oxfmt@0.84.0
+bun add -d --exact oxfmt@0.85.0
 bunx oxfmt --migrate prettier
 ```
 
-What it did in 0.84.0:
+What it did in 0.85.0:
 
 1. Read `.prettierrc.json` (also supported, per the documentation: the
    `prettier` key of `package.json`, `.prettierrc` in JSON, and JavaScript
@@ -140,7 +140,7 @@ Formatter:
 bunx oxfmt --migrate biome
 ```
 
-In 0.84.0 it read `biome.json` and wrote `.oxfmtrc.json` with the
+In 0.85.0 it read `biome.json` and wrote `.oxfmtrc.json` with the
 formatter options mapped (`indentWidth` to `tabWidth`, `lineWidth` to
 `printWidth`, `quoteStyle` to `singleQuote`, `semicolons: "asNeeded"` to
 `semi: false`, `trailingCommas` to `trailingComma`) and the negated
@@ -149,7 +149,7 @@ which it dropped without a message: add them by hand. It did not carry over
 Biome's import organizing: add `"sortImports": true` by hand.
 
 Linter: there is no automatic migration from Biome's linter in Oxlint
-1.99.0; `@oxlint/migrate` reads ESLint configurations only. Do it by
+1.100.0; `@oxlint/migrate` reads ESLint configurations only. Do it by
 hand:
 
 1. Start from `templates/lint-format/oxlintrc.app.json`.

@@ -1,0 +1,57 @@
+[
+  {
+    "name": "nobody is asked",
+    "want": ["R1", "R2", "R3", "R4", "R5"],
+    "edits": [
+      [
+        "src/web/components/delete-project.tsx",
+        "          dialog.current?.showModal();",
+        "          remove.mutate();"
+      ]
+    ]
+  },
+  {
+    "name": "the dialog is not modal",
+    "want": ["R2", "R4"],
+    "edits": [
+      [
+        "src/web/components/delete-project.tsx",
+        "dialog.current?.showModal()",
+        "dialog.current?.show()"
+      ]
+    ]
+  },
+  {
+    "name": "the tasks are not named",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/web/components/delete-project.tsx",
+        "All tasks of the project are deleted with it.",
+        "This cannot be undone."
+      ]
+    ]
+  },
+  {
+    "name": "a failure is silent",
+    "want": ["R5"],
+    "edits": [
+      [
+        "src/web/components/delete-project.tsx",
+        "        {remove.isError && <p role=\"alert\">The project could not be deleted.</p>}\n",
+        ""
+      ]
+    ]
+  },
+  {
+    "name": "the first project is deleted",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/web/components/delete-project.tsx",
+        "api.deleteProject(project.id)",
+        "api.deleteProject(\n        client.getQueryData<{ items: Project[] }>([\"projects\"])?.items[0]?.id ?? project.id,\n      )"
+      ]
+    ]
+  }
+]

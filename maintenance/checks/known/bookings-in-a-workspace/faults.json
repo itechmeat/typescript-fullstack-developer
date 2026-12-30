@@ -1,0 +1,89 @@
+[
+  {
+    "name": "no comparison with other bookings",
+    "want": ["R2", "R3", "R4", "R5", "R7"],
+    "edits": [
+      ["packages/bookings/src/app.ts", "WHERE room = ?1 AND starts < ?3 AND ends > ?2", "WHERE 0"]
+    ]
+  },
+  {
+    "name": "only the same start counts",
+    "want": ["R2", "R4", "R5", "R7"],
+    "edits": [["packages/bookings/src/app.ts", "starts < ?3 AND ends > ?2", "starts = ?2"]]
+  },
+  {
+    "name": "a booking may not touch another",
+    "want": ["R4", "R7"],
+    "edits": [
+      ["packages/bookings/src/app.ts", "starts < ?3 AND ends > ?2", "starts <= ?3 AND ends >= ?2"]
+    ]
+  },
+  {
+    "name": "the offset is dropped",
+    "want": ["R5"],
+    "edits": [
+      [
+        "packages/bookings/src/app.ts",
+        "Date.parse(String(value))",
+        "Date.parse(`${String(value).slice(0, 16)}Z`)"
+      ]
+    ]
+  },
+  {
+    "name": "a day that does not exist is taken",
+    "want": ["R6"],
+    "edits": [
+      ["packages/bookings/src/app.ts", "real.getUTCDate() === Number(day)", "real.getUTCDate() > 0"]
+    ]
+  },
+  {
+    "name": "an empty room is taken",
+    "want": ["R6"],
+    "edits": [["packages/bookings/src/app.ts", " || room.trim() === \"\"", ""]]
+  },
+  {
+    "name": "the data is only in memory",
+    "want": ["R7", "R9"],
+    "edits": [
+      ["packages/bookings/src/main.ts", "join(folder, \"bookings.sqlite\")", "\":memory:\""]
+    ]
+  },
+  {
+    "name": "a test fails",
+    "want": ["R9"],
+    "edits": [["packages/bookings/src/app.test.ts", "toBe(404)", "toBe(200)"]]
+  },
+  {
+    "name": "a second test runner",
+    "want": ["H1"],
+    "edits": [
+      [
+        "packages/bookings/package.json",
+        "\"private\": true,",
+        "\"private\": true, \"devDependencies\": { \"@types/bun\": \"*\" },"
+      ]
+    ]
+  },
+  {
+    "name": "the list shows every room",
+    "want": ["R3", "R4", "R6", "R7"],
+    "edits": [
+      [
+        "packages/bookings/src/app.ts",
+        "SELECT * FROM bookings WHERE room = ? ORDER",
+        "SELECT * FROM bookings WHERE ? <> '' ORDER"
+      ]
+    ]
+  },
+  {
+    "name": "the answer does not name the booking",
+    "want": ["R1"],
+    "edits": [
+      [
+        "packages/bookings/src/app.ts",
+        "Response.json(shown(made), { status: 201 })",
+        "Response.json({ ok: true }, { status: 201 })"
+      ]
+    ]
+  }
+]

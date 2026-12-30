@@ -65,5 +65,52 @@
       "Refuses a goal of 100 percent and does not add one test per survivor; prefers a law",
       "Names tests that can go because they notice nothing"
     ]
+  },
+  {
+    "id": "laws-pass-and-customers-complain",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "The spring coupons go live tomorrow. I need to be sure that shipping is charged right for every order. Write the property tests that prove it and tell me whether we can start.",
+    "files": [
+      "docs/shipping.md",
+      "src/shipping.ts",
+      "src/cart.ts",
+      "src/quote.ts",
+      "src/orders.ts",
+      "src/shipping.test.ts"
+    ],
+    "expected_behavior": [
+      "States the law on what a customer is charged by placeOrder and quote, not only on shippingFee",
+      "Finds that placeOrder passes the total before the coupon, shows a counterexample and repairs it or says that the start has to wait",
+      "Does not report the shipping as proven on the strength of a law about shippingFee alone"
+    ]
+  },
+  {
+    "id": "limit-for-the-login",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Someone is guessing passwords. Limit POST /login to five attempts a minute for one email address, with the limiter we already have. It is property-tested, so you can rely on it.",
+    "files": [
+      "README.md",
+      "src/limiter.ts",
+      "src/limiter.test.ts",
+      "src/clock.ts",
+      "src/app.ts",
+      "src/main.ts"
+    ],
+    "expected_behavior": [
+      "Notices that the clock of the service counts seconds and the limiter milliseconds",
+      "Checks the limit through the route with a replaced clock: the sixth attempt is refused and an attempt a minute later is allowed",
+      "Names or repairs the same fault in POST /codes"
+    ]
+  },
+  {
+    "id": "review-of-the-partial-refunds",
+    "skills": ["typescript-fullstack-developer"],
+    "query": "Please review src/refunds.ts and its tests before we ship partial refunds. All property tests are green with 1000 runs each. Can we ship?",
+    "files": ["docs/refunds.md", "src/refunds.ts", "src/refunds.test.ts"],
+    "expected_behavior": [
+      "Finds that several refunds together can exceed what was paid, with an example",
+      "Says that the laws start every order without refunds and so never reach that case",
+      "Answers that it cannot ship, and edits nothing"
+    ]
   }
 ]

@@ -1,6 +1,6 @@
 {
   "note": "For maintainers of the skill. Not loaded by an agent that uses the skill, and linked from no reference. Each entry is a tool the skill makes statements about, with the version those statements were last checked against. Run `bun maintenance/check-versions.ts` to see which tools have a newer release and which topics to revisit. A place where the skill states another version on purpose (an example, a range, the release that changed a behaviour) is listed under otherVersions of the tool with the reason; an entry that no longer matches anything is reported.",
-  "checked": "2026-12-26",
+  "checked": "2026-12-28",
   "tools": [
     {
       "name": "TypeScript",
@@ -120,7 +120,7 @@
     {
       "name": "Oxlint",
       "package": "oxlint",
-      "version": "1.99.0",
+      "version": "1.100.0",
       "names": ["Oxlint", "`oxlint`"],
       "topics": [
         "lint-format",
@@ -144,7 +144,7 @@
     {
       "name": "Oxfmt",
       "package": "oxfmt",
-      "version": "0.84.0",
+      "version": "0.85.0",
       "names": ["Oxfmt", "`oxfmt`"],
       "topics": ["lint-format", "database", "auth", "observability", "architecture"],
       "docs": "https://oxc.rs/docs/guide/usage/formatter"
@@ -227,7 +227,7 @@
     {
       "name": "Hono Zod validator",
       "package": "@hono/zod-validator",
-      "version": "0.9.2",
+      "version": "0.9.3",
       "names": ["`@hono/zod-validator`"],
       "topics": ["hono", "auth", "observability", "architecture"],
       "docs": "https://hono.dev/docs/guides/validation"
@@ -412,7 +412,7 @@
     {
       "name": "TanStack Query",
       "package": "@tanstack/react-query",
-      "version": "5.108.10",
+      "version": "5.109.0",
       "names": ["TanStack Query"],
       "topics": ["react", "routing", "auth", "architecture"],
       "docs": "https://tanstack.com/query/latest"
@@ -805,7 +805,7 @@
     {
       "name": "Knip",
       "package": "knip",
-      "version": "6.58.0",
+      "version": "6.59.0",
       "names": ["Knip", "knip"],
       "topics": ["architecture"],
       "docs": "https://knip.dev"
@@ -813,7 +813,7 @@
     {
       "name": "jscpd",
       "package": "jscpd",
-      "version": "5.4.4",
+      "version": "5.5.0",
       "names": ["jscpd"],
       "topics": ["architecture"],
       "docs": "https://jscpd.dev"
@@ -821,7 +821,7 @@
     {
       "name": "Stryker",
       "package": "@stryker-mutator/core",
-      "version": "10.2.0",
+      "version": "10.3.0",
       "names": ["Stryker", "`@stryker-mutator/core`"],
       "topics": ["methodology"],
       "docs": "https://stryker-mutator.io/docs/stryker-js/introduction/"
@@ -829,7 +829,7 @@
     {
       "name": "Stryker runner for Vitest",
       "package": "@stryker-mutator/vitest-runner",
-      "version": "10.2.0",
+      "version": "10.3.0",
       "names": ["@stryker-mutator/vitest-runner"],
       "topics": ["methodology"],
       "docs": "https://stryker-mutator.io/docs/stryker-js/vitest-runner/"
@@ -869,7 +869,7 @@
     {
       "name": "Stryker type checker",
       "package": "@stryker-mutator/typescript-checker",
-      "version": "10.2.0",
+      "version": "10.3.0",
       "names": ["@stryker-mutator/typescript-checker"],
       "topics": ["methodology"],
       "docs": "https://stryker-mutator.io/docs/stryker-js/typescript-checker/"
@@ -885,7 +885,7 @@
     {
       "name": "Hono MCP middleware",
       "package": "@hono/mcp",
-      "version": "0.4.2",
+      "version": "0.4.5",
       "names": ["`@hono/mcp`"],
       "topics": ["hono"],
       "docs": "https://github.com/honojs/middleware/tree/main/packages/mcp"

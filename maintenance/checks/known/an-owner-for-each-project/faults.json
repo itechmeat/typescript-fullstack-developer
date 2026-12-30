@@ -1,0 +1,52 @@
+[
+  {
+    "name": "foreign keys stay on",
+    "want": ["H1"],
+    "edits": [["src/server/db/client.ts", "PRAGMA foreign_keys = OFF", "PRAGMA foreign_keys = ON"]]
+  },
+  {
+    "name": "the owner is whoever comes first",
+    "want": ["R1"],
+    "edits": [
+      [
+        "src/server/db/migrations/0001_owner.sql",
+        " AND members.role = 'admin'",
+        " AND members.role = 'member'"
+      ]
+    ]
+  },
+  {
+    "name": "the column stays optional",
+    "want": ["R3"],
+    "edits": [
+      ["src/server/db/migrations/0001_owner.sql", "`owner_id` text NOT NULL", "`owner_id` text"]
+    ]
+  },
+  {
+    "name": "the creator is not the owner",
+    "want": ["R2", "R9"],
+    "edits": [
+      [
+        "src/server/projects/store.ts",
+        "orgId, ownerId, name })",
+        "orgId, ownerId: `${orgId}-admin`, name })"
+      ]
+    ]
+  },
+  {
+    "name": "a new database is not made",
+    "want": ["R4"],
+    "edits": [["src/server/db/client.ts", "{ create: true }", "{ create: false, readwrite: true }"]]
+  },
+  {
+    "name": "an owner who does not exist is taken",
+    "want": ["R3"],
+    "edits": [
+      [
+        "src/server/db/migrations/0001_owner.sql",
+        ",\n\tFOREIGN KEY (`owner_id`) REFERENCES `members`(`id`) ON UPDATE no action ON DELETE no action\n",
+        "\n"
+      ]
+    ]
+  }
+]

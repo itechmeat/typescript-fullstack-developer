@@ -66,10 +66,14 @@ all the others.
    of a job, plan.
 2. **Never:** any id, path, address, email, message of an error, user agent,
    time.
-3. **The SDK hides the damage.** At 2,000 series of one instrument it puts
-   the rest into one series with the attribute `otel.metric.overflow`
-   (checked: 5,000 users gave 2,000 series, and the last held 3,001 of them).
-   The total is right and every split is wrong. Search for that attribute.
+3. **The SDK hides the damage, or passes it on.** Past 2,000 series of one
+   instrument between two exports it puts the rest into one series with the attribute
+   `otel.metric.overflow`: 5,000 users at once gave 2,000 series, and the
+   last held 3,001 of them. The total is right and every split is wrong. The
+   limit begins anew with each export: the same 5,000 users over five
+   exports all arrived, without a sign, and the store pays for each
+   (`@opentelemetry/sdk-metrics` 3.2.0, both temporalities). So the missing
+   attribute is no proof that the labels are closed.
 4. **The id belongs on the event.** The metric says that something is wrong,
    the event says for whom.
 

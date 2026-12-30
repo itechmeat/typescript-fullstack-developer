@@ -6,7 +6,7 @@
  *
  * SUBJECT: the texts. Reading: references/routing/pending-errors-not-found.md
  * Checked against @tanstack/react-router 1.172.1 and
- * @tanstack/react-query 5.108.10.
+ * @tanstack/react-query 5.109.0.
  */
 
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";

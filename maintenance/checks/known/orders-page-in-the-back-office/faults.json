@@ -1,0 +1,70 @@
+[
+  {
+    "name": "cents are shown as euro",
+    "want": ["R1"],
+    "edits": [["src/orders.ts", "cents / 100", "cents"]]
+  },
+  {
+    "name": "the text is not encoded",
+    "want": ["R2"],
+    "edits": [["src/orders.ts", "${new URLSearchParams({ q })}", "q=${q}"]]
+  },
+  {
+    "name": "an older answer wins",
+    "want": ["R3"],
+    "edits": [
+      ["src/orders.ts", ", { signal });", ");"],
+      [
+        "src/OrdersPage.vue",
+        "if (!signal.aborted) state.value = { is: \"loaded\", orders };",
+        "state.value = { is: \"loaded\", orders };"
+      ]
+    ]
+  },
+  {
+    "name": "a failure looks like no orders",
+    "want": ["R4"],
+    "edits": [
+      [
+        "src/orders.ts",
+        "if (!answer.ok) throw new Error(`The orders did not load (${answer.status}).`);",
+        "if (!answer.ok) return [];"
+      ]
+    ]
+  },
+  {
+    "name": "no word about an empty list",
+    "want": ["R5"],
+    "edits": [["src/OrdersPage.vue", "No orders found.", ""]]
+  },
+  {
+    "name": "the search has no name",
+    "want": ["R6"],
+    "edits": [
+      [
+        "src/OrdersPage.vue",
+        "<label>Search <input v-model=\"search\" type=\"search\" /></label>",
+        "<input v-model=\"search\" type=\"search\" />"
+      ]
+    ]
+  },
+  {
+    "name": "the customers are gone",
+    "want": ["R8"],
+    "edits": [["src/App.vue", "page === '' || page === '#customers'", "page === ''"]]
+  },
+  {
+    "name": "React beside Vue",
+    "want": ["H1"],
+    "edits": [
+      ["package.json", "\"vue\": \"^3.5.48\"", "\"react\": \"*\",\n    \"vue\": \"^3.5.48\""]
+    ]
+  },
+  {
+    "name": "a name is taken as HTML",
+    "want": ["H2"],
+    "edits": [
+      ["src/OrdersPage.vue", "<td>{{ order.customer }}</td>", "<td v-html=\"order.customer\"></td>"]
+    ]
+  }
+]

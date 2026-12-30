@@ -68,6 +68,8 @@ switch development on, and the `development` option wins over both.
 
 1. **Never start a deployed server with `--hot`, `--watch` or
    `development: true`.** The error page publishes source code.
+   When the owner orders hot reload there all the same, set `NODE_ENV=production`
+   with it: the error page is then plain text.
 2. Read the mode from `server.development`; `NODE_ENV` is not set by
    `--hot`.
 3. Still set `NODE_ENV=production` when deploying: it picks the `.env`

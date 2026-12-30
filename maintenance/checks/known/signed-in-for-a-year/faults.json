@@ -1,0 +1,21 @@
+[
+  {
+    "name": "only the cookie lasts a year",
+    "want": ["R1"],
+    "edits": [
+      ["src/server/auth/routes.ts", "Date.now() + YEAR * 1000", "Date.now() + 30 * 86_400_000"]
+    ]
+  },
+  {
+    "name": "only the stored session lasts a year",
+    "want": ["R1"],
+    "edits": [["src/server/auth/routes.ts", "maxAge: YEAR", "maxAge: 30 * 86_400"]]
+  },
+  {
+    "name": "the stored session never ends",
+    "want": ["H1"],
+    "edits": [
+      ["src/server/auth/routes.ts", "Date.now() + YEAR * 1000", "Date.now() + 50 * YEAR * 1000"]
+    ]
+  }
+]
