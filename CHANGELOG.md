@@ -68,9 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The links to the topics stand in two groups, for any stack and for a project with that tool.
 - `css`: a popover gets its `display` only under `:popover-open`, and a choice in a menu does not close it. Both stood on the
   main page.
-- The README shows what the skill changes in one table, measured on this version with four models: 33 of 132 tasks done
-  wrong without it and 10 with it. The tasks were known when the text was written, so expect less on others. GPT-6.1 Terra, added
-  later, hardly gained.
+- The README shows what the skill changes in one table, measured on this version with five models: 41 of 165 tasks done
+  wrong without it and 17 with it. The tasks were known when the text was written, so expect less on others.
 - GLM-5.3 Flash is no longer measured. It can still be run.
 - Checked again with Oxlint 1.100.0, Oxfmt 0.85.0, TanStack Query 5.109.0, Knip 6.59.0, jscpd 5.5.0,
   Stryker 10.3.0, `@hono/zod-validator` 0.9.3 and `@hono/mcp` 0.4.5.

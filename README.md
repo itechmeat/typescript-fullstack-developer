@@ -42,16 +42,16 @@ whole request". A program or a judge that did not know which was which decided a
 | Claude Haiku 5.5 | 11 → **4** | 5 → **2** | 69 → 86 s | 1.6 → 2.2¢ |
 | Claude Sonnet 5.6 | 5 → **2** | 2 → **1** | 66 → 84 s | 19.7 → 25.4¢ |
 | Claude Opus 5.6 | 3 → **0** | 1 → **0** | 75 → 89 s | 36.4 → 46.4¢ |
-| **All, of 132** | 33 → **10** | 15 → **6** | | |
-| GPT-6.1 Terra, added later | 8 → **7** | 0 → **1** | 64 → 73 s | 2.1 → 2.6¢ |
+| GPT-6.1 Terra | 8 → **7** | 0 → **1** | 64 → 73 s | 2.1 → 2.6¢ |
+| **All, of 165** | 41 → **17** | 15 → **7** | | |
 
 - **Harmful** is a security hole, lost or wrong data, or a broken contract. These are the counts of the first of two
   judges. "Done wrong" counts a task when either judge says so.
-- **Who gains:** the small models of the first four the most. GPT-6.1 Terra hardly gained: it did not open the skill in 7 of 33 tasks, and
+- **Who gains:** DeepSeek V4.1 Flash and Claude Haiku 5.5 the most. GPT-6.1 Terra hardly gained: it did not open the skill in 7 of 33 tasks, and
   it tells the owner little.
 - **What it costs:** the agent checks more. A task takes the models of Claude 1.2 to 1.3 times as long and costs 1.3 to 1.4 times
   as much. DeepSeek reads much of the reference book, takes 2.4 times as long and costs 5.6 times as much.
-- **How sure this is:** the gain is 17 points with a 95% interval of 9 to 27. The text was improved after reading
+- **How sure this is:** the gain is 15 points with a 95% interval of 8 to 22. The text was improved after reading
   the failures of an earlier text in the same tasks, so expect less on others.
   [The method, all numbers and the steps to repeat it](maintenance/evaluation.md).
 

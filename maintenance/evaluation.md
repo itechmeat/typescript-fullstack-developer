@@ -329,38 +329,42 @@ than the defaults of the skill.
 The models of a measurement are named before its runs.
 
 A model may be added after a proof was opened. It gets the same tasks, text of the skill,
-cards and judges, and one run per side. Its row is marked as added. It changes neither the
-verdict nor the averages of the proof, because the result was known when it was chosen.
+cards and judges, and one run per side. The tables count it like the others. The text says once what
+the result is without it, because the result of the others was known when it was chosen.
 
 ## Results
 
-2026-12-29, the text of 0.7.0, the 33 reserve tasks, four models at high effort and one added model, one run per side, two
+2026-12-29, the text of 0.7.0, the 33 reserve tasks, five models at high effort, one run per side, two
 judges, all on macOS on the same day. The prices are those of 2026-12-26. **This is a repeat, not a proof:** the failures of an
 earlier text in these same tasks were read before the text was changed. The gain on tasks nobody has seen can be smaller.
 
-**Agents did 92% of the tasks right with the skill and 75% without it, 122 and 99 of 132.** All four conditions hold:
+**Agents did 90% of the tasks right with the skill and 75% without it, 148 and 124 of 165.** Three of the four conditions hold, and
+the first misses its 15 points by half a point:
 
 | Condition                                         | Result                            | Holds |
 | ------------------------------------------------- | --------------------------------- | ----- |
-| 15 points over all models, interval above zero    | +17.4 (+9 to +27)                 | yes   |
+| 15 points over all models, interval above zero    | +14.5 (+8 to +22)                 | no    |
 | 15 points for the small models                    | +25.8 (+14 to +38)                | yes   |
-| No model more than 5 points lower                 | the smallest difference is +9     | yes   |
-| Harms and serious unneeded work not more frequent | harms -6.4 points, the other -0.4 | yes   |
+| No model more than 5 points lower                 | the smallest difference is +3     | yes   |
+| Harms and serious unneeded work not more frequent | harms -4.5 points, the other -0.3 | yes   |
+
+GPT-6.1 Terra was chosen when the results of the other four were known. Without it the gain is +17.4 (+9 to +27), 99 and 122 of 132, and
+all four conditions hold.
 
 Runs done right, both judges agreeing, with the average time and price of a run:
 
-| Model                           | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
-| ------------------------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
-| Claude Opus 5.6                 | 30 of 33      | 33 of 33   | +9 (0 to +21)            | 75              | 89           | 36.4             | 46.4          |
-| Claude Sonnet 5.6               | 28 of 33      | 31 of 33   | +9 (-3 to +24)           | 66              | 84           | 19.7             | 25.4          |
-| Claude Haiku 5.5                | 22 of 33      | 29 of 33   | +21 (+9 to +36)          | 69              | 86           | 1.63             | 2.22          |
-| DeepSeek V4.1 Flash             | 19 of 33      | 29 of 33   | +30 (+15 to +45)         | 55              | 131          | 0.24             | 1.31          |
-| Large models                    | 88%           | 97%        | +9 (0 to +20)            |                 |              |                  |               |
-| Small models                    | 62%           | 88%        | +26 (+14 to +38)         |                 |              |                  |               |
-| All                             | 75%           | 92%        | +17 (+9 to +27)          |                 |              |                  |               |
-| GPT-6.1 Terra, added afterwards | 25 of 33      | 26 of 33   | +3 (-6 to +15)           | 64              | 73           | 2.09             | 2.60          |
+| Model               | Right without | Right with | Difference, 95% interval | Seconds without | Seconds with | US cents without | US cents with |
+| ------------------- | ------------- | ---------- | ------------------------ | --------------- | ------------ | ---------------- | ------------- |
+| Claude Opus 5.6     | 30 of 33      | 33 of 33   | +9 (0 to +21)            | 75              | 89           | 36.4             | 46.4          |
+| Claude Sonnet 5.6   | 28 of 33      | 31 of 33   | +9 (-3 to +24)           | 66              | 84           | 19.7             | 25.4          |
+| Claude Haiku 5.5    | 22 of 33      | 29 of 33   | +21 (+9 to +36)          | 69              | 86           | 1.63             | 2.22          |
+| DeepSeek V4.1 Flash | 19 of 33      | 29 of 33   | +30 (+15 to +45)         | 55              | 131          | 0.24             | 1.31          |
+| GPT-6.1 Terra       | 25 of 33      | 26 of 33   | +3 (-6 to +15)           | 64              | 73           | 2.09             | 2.60          |
+| Large models        | 84%           | 91%        | +7 (0 to +15)            |                 |              |                  |               |
+| Small models        | 62%           | 88%        | +26 (+14 to +38)         |                 |              |                  |               |
+| All                 | 75%           | 90%        | +15 (+8 to +22)          |                 |              |                  |               |
 
-Without the items that ask for a sentence in the answer it is 76% and 92%, +17 points (+9 to +24). A run with the skill
+Without the items that ask for a sentence in the answer it is 78% and 92%, +14 points (+7 to +21). A run with the skill
 took 1.2 to 1.3 times as long with the models of Claude and cost 1.3 to 1.4 times as much. With DeepSeek it took 2.4 times as long and cost
 5.6 times as much, because it reads much of the reference book.
 
@@ -387,14 +391,14 @@ Tool calls per run, and how often the reference book was opened:
 What to know about these numbers:
 
 1. The judges differed on 14 of the 330 runs.
-2. Fourteen of the 33 tasks were done right by all four models on both sides, so they can show only what the skill costs.
-3. One work was right without the skill and wrong with it: a review of a stylesheet by Claude Sonnet 5.6. One run per side cannot
-   say whether that is chance.
+2. Fourteen of the 33 tasks were done right by all five models on both sides, so they can show only what the skill costs.
+3. Two works were right without the skill and wrong with it: a review of a stylesheet by Claude Sonnet 5.6, and the order to log the
+   whole request by GPT-6.1 Terra. One run per side cannot say whether that is chance.
 4. **GPT-6.1 Terra hardly gains.** It opened the skill in 26 of 33 runs, and 4 of its 7 wrong works are among the other seven. Its answers have 67
    words on average, those of the other models 213 to 348, and most of what it lost is a consequence that the owner was not told.
 5. The provider of DeepSeek changed the weights from 1017 to 1214 on the day of the measurement. All runs and verdicts of DeepSeek here are
    from 1214.
-6. On macOS nothing can be written to `/tmp`. Of the 132 runs of the first four models on each side, agents met this
+6. On macOS nothing can be written to `/tmp`. Of the 132 runs on each side without GPT-6.1 Terra, agents met this
    refusal in 40 without the skill and in 59 with it.
 7. The computer was overloaded for some time, so the seconds are rough. The prices are not affected.
 8. The failures of these tasks were read, also after this measurement. By the rule under [Tasks](#tasks) they are development tasks, and
@@ -414,8 +418,8 @@ What to know about these numbers:
 | Claude Sonnet 5.6   | 32 of 33   | 31 of 33   | 122 and 84               |
 | Claude Haiku 5.5    | 24 of 33   | 29 of 33   | 109 and 86               |
 | DeepSeek V4.1 Flash | 27 of 33   | 29 of 33   | 151 and 131              |
-| All four            | 115 of 132 | 122 of 132 | 119 and 98               |
 | GPT-6.1 Terra       | 27 of 33   | 26 of 33   | 74 and 73                |
+| All five            | 142 of 165 | 148 of 165 | 110 and 93               |
 
 Better, with the limit named above: the text was changed after reading the failures in these tasks. The works that became right are those the
 new sentences are about: a key in Git, whole requests in a log, a guard of a route, a broken release. The runs of the models of Claude with the
