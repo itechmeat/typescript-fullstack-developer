@@ -399,6 +399,8 @@ What to know about these numbers:
 7. The computer was overloaded for some time, so the seconds are rough. The prices are not affected.
 8. The failures of these tasks were read, also after this measurement. By the rule under [Tasks](#tasks) they are development tasks, and
    the next proof needs new reserve tasks.
+9. After the measurement the trap Secrets was corrected: "untrack and ignore its file" became "untrack and ignore `.env`", because the
+   old words would also take a source file out of Git. No run was made again.
 
 ### The last comparison with the version before
 

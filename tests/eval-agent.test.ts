@@ -696,6 +696,11 @@ test("A9 the answer is the final one, and a turn without its end is an error", (
   });
   // An older Codex names no phase.
   expect(resultOf([message("a", "one"), message("b", "two"), completed()])["result"]).toBe("two");
+  // What it says on the way is no answer.
+  expect(resultOf([message("a", "I will check", "commentary"), completed()])).toMatchObject({
+    is_error: true,
+    result: "there is no final message",
+  });
   const whole = [...said, later, completed()];
   for (let length = 0; length < whole.length; length += 1)
     expect(resultOf(whole.slice(0, length))).toMatchObject({ is_error: true, modelUsage: {} });

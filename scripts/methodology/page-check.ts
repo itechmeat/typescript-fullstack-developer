@@ -35,10 +35,11 @@
  * as a whole. A number is not found inside a longer one, also not in 1,234 or 1.5.
  *
  * Visible is what a person sees after scrolling, with the content of fields: not what is hidden,
- * transparent, a password or for screen readers only, but also text in a transparent colour, scaled to
- * nothing or of the size zero. `type` replaces the content of a field at
- * once, without a keydown for each letter; in a list it chooses the option. A dialog of the browser
- * (alert, confirm) is accepted and listed. A download is not saved.
+ * transparent, a password, for screen readers only or completely outside of a box that cuts it off and
+ * that nobody can scroll, but also text in a transparent colour, scaled to nothing or of the size zero.
+ * `type` replaces the content of a field at once, without a keydown for each letter; in a list it
+ * chooses the option. A dialog of the browser (alert, confirm) is accepted and listed. A download is
+ * not saved.
  *
  * Output: a line for each step. The first that fails ends the run, with the address, the visible
  * text (at most 1500 characters) and the requests. At the end always, without an influence on the
@@ -270,15 +271,42 @@ export function shows(text: string, wanted: string): boolean {
 
 // --- code that runs in the page ------------------------------------------------------------------
 
+type Span = readonly [from: number, to: number];
+/** What the boxes around a node leave of the page, from left to right and from top to bottom. */
+type Part = readonly [x: Span, y: Span];
+
 /** The address, and the text that a person can see with a line for each block. */
 function readPage(): { address: string; text: string } {
   const seen = { opacityProperty: true, visibilityProperty: true };
+  const all: Span = [-Infinity, Infinity];
+  const nothing: Span = [Infinity, -Infinity];
+  const open = { flow: [all, all], absolute: [all, all], fixed: [all, all] } as const;
+  // One pixel is nothing: a box of that size is for screen readers only, and few end at a whole one.
+  const inside = (overflow: string, span: Span, from: number, to: number): Span => {
+    if (overflow === "visible") return span;
+    const [low, high] = [Math.max(span[0], from), Math.min(span[1], to)];
+    if (high - low <= 1) return nothing;
+    // A person can scroll to all that is in it.
+    return /auto|scroll/.test(overflow) ? all : [low, high];
+  };
+  // What has no place of its own is only gone where nothing is left.
+  const isCut = (boxes: readonly DOMRect[], [x, y]: Part): boolean =>
+    x === nothing ||
+    y === nothing ||
+    (boxes.length > 0 &&
+      !boxes.some(
+        ({ left, right, top, bottom }) =>
+          Math.min(right - x[0], x[1] - left, bottom - y[0], y[1] - top) > 1,
+      ));
   let text = "";
-  // Whether a folded box around the node cuts it off. What is positioned can stand outside of that box.
-  const read = (node: Node, cut: { flow: boolean; absolute: boolean; fixed: boolean }): void => {
+  // What is positioned can stand outside of a box around it that cuts off the others.
+  const read = (node: Node, around: Readonly<Record<keyof typeof open, Part>>): void => {
     if (node instanceof Text) {
       const parent = node.parentElement;
-      if (cut.flow || (parent && getComputedStyle(parent).visibility !== "visible")) return;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (isCut([...range.getClientRects()], around.flow)) return;
+      if (parent && getComputedStyle(parent).visibility !== "visible") return;
       // One without a box of its own says nothing about the boxes around it.
       let box = parent;
       while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
@@ -287,19 +315,33 @@ function readPage(): { address: string; text: string } {
     }
     if (!(node instanceof Element) || node.matches("script, style, noscript, template")) return;
     const style = getComputedStyle(node);
-    const { display, overflow, position, transform, filter } = style;
-    const { width, height } = node.getBoundingClientRect();
+    const { display, position } = style;
+    const box = node.getBoundingClientRect();
     const isInline = /^(?:inline|contents)$/.test(display);
-    // Folded to nothing, or one pixel large for screen readers only. The window clips for the body.
-    const isClipped = overflow !== "visible" && !isInline && node !== document.body;
     if (display === "none") return;
-    const around = position === "absolute" || position === "fixed" ? cut[position] : cut.flow;
-    const flow = around || (isClipped && (width <= 1 || height <= 1));
-    const holdsFixed = transform !== "none" || filter !== "none";
+    // A dialog or a popover that is open lies above the page.
+    const outer = node.matches(":modal, :popover-open") ? open : around;
+    const [x, y] = outer[position === "absolute" || position === "fixed" ? position : "flow"];
+    // The window clips for the body.
+    const flow: Part =
+      isInline || node === document.body
+        ? [x, y]
+        : [
+            inside(style.overflowX, x, box.left, box.right),
+            inside(style.overflowY, y, box.top, box.bottom),
+          ];
+    const { transform, translate, rotate, scale, perspective, filter, backdropFilter } = style;
+    const holdsFixed =
+      [transform, translate, rotate, scale, perspective, filter, backdropFilter].some(
+        (value) => value !== "none",
+      ) ||
+      /paint|layout|strict|content/.test(style.contain) ||
+      /trans|rotate|scale|perspective|filter/.test(style.willChange) ||
+      style.contentVisibility === "auto";
     const inner = {
       flow,
-      absolute: holdsFixed || position !== "static" ? flow : cut.absolute,
-      fixed: holdsFixed ? flow : cut.fixed,
+      absolute: holdsFixed || position !== "static" ? flow : outer.absolute,
+      fixed: holdsFixed ? flow : outer.fixed,
     };
     const inline = display.startsWith("inline") ? " " : "\n";
     const edge = isInline ? "" : inline;
@@ -309,7 +351,7 @@ function readPage(): { address: string; text: string } {
     if (!isInline && style.contentVisibility === "hidden") return;
     if (/^inset\((?:50|100)%\)$/.test(style.clipPath)) return;
     if (node.matches("input, textarea, select")) {
-      if (flow || !node.checkVisibility(seen)) return;
+      if (isCut([box], flow) || !node.checkVisibility(seen)) return;
       const secret = "[type=password], [type=checkbox], [type=radio], [type=range], [type=file]";
       if (node instanceof HTMLSelectElement) text += node.selectedOptions[0]?.label ?? "";
       else if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
@@ -323,7 +365,7 @@ function readPage(): { address: string; text: string } {
     }
     text += edge;
   };
-  read(document.body, { flow: false, absolute: false, fixed: false });
+  read(document.body, open);
   return { address: location.href, text: text.replaceAll(/ *\n\s*/g, "\n").trim() };
 }
 
@@ -832,10 +874,7 @@ async function doStep(page: Page, base: URL, { kind, value }: Step): Promise<str
 
 /** Serves a built folder: a file, index.html for the address of a page, else 404. */
 function serve(folder: string) {
-  const index = join(folder, "index.html");
-  if (!existsSync(index))
-    throw new InputError(`--dir needs a folder with an index.html: ${folder}`);
-  const root = realpathSync(folder);
+  const root = existsSync(folder) ? realpathSync(folder) : folder;
   const fileAt = (path: string): string => {
     try {
       const real = realpathSync(join(root, decodeURIComponent(path)));
@@ -845,13 +884,15 @@ function serve(folder: string) {
       return "";
     }
   };
+  if (fileAt("index.html") === "")
+    throw new InputError(`--dir needs a folder with an index.html that lies in it: ${folder}`);
   return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch({ url, method, headers }) {
       const isRead = method === "GET" || method === "HEAD";
       const isPage = headers.get("sec-fetch-mode") === "navigate";
-      const path = fileAt(new URL(url).pathname) || (isPage ? index : "");
+      const path = fileAt(new URL(url).pathname) || (isPage ? fileAt("index.html") : "");
       return isRead && path !== ""
         ? new Response(Bun.file(path))
         : new Response("not found", { status: 404 });

@@ -259,7 +259,7 @@ function codexResult(item: Json): Json | undefined {
 /**
  * Translates the events of `codex exec --json`. There is always one result at the end. It is an error
  * when Codex named one or ended with another code than 0, when the turn did not come to its end, or when
- * nothing was said.
+ * there is no answer. What it says on the way is none.
  */
 export function codexTranslated(lines: readonly Json[], model: Model, code = 0): Json[] {
   // A step comes several times, begun, changed and completed. The last one has all of it.
@@ -293,7 +293,9 @@ export function codexTranslated(lines: readonly Json[], model: Model, code = 0):
       if (result !== undefined) say("user", result);
     }
   }
-  const last = messages.findLast((one) => one["phase"] === "final_answer") ?? messages.at(-1);
+  // An older Codex names no phase, and its last message is the answer.
+  const hasPhases = messages.some((one) => text(one["phase"]) !== "");
+  const last = messages.findLast((one) => !hasPhases || one["phase"] === "final_answer");
   const answer = text(last?.["text"]);
   if (code !== 0) error ??= `Codex ended with the exit code ${code}`;
   if (usage === undefined) error ??= "the turn did not come to its end";

@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The check gets the real paths of its packages, and asks the code of a work in a process of its own.
 - The sandbox refuses to start as root on Linux.
 - `maintenance/run-evals.ts` takes no answer from a command that ended with an error. It measured such a run
-  although its work could be missing. Its time limit also holds when something that the command started keeps the output open.
+  although its work could be missing. Its time limit also holds when something that the command started keeps the output open,
+  and an answer that comes after the limit does not count.
 
 ### Changed
 

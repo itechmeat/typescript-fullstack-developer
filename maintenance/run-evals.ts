@@ -281,6 +281,8 @@ export async function ask(
   prompt: string,
   minutes: number,
 ): Promise<{ all: Json[]; answer: string | undefined; raw: string; why: string }> {
+  const limit = minutes * 60_000;
+  const began = performance.now();
   const child = Bun.spawn(
     command.map((part) => part.replaceAll("{dir}", dir)),
     {
@@ -288,11 +290,13 @@ export async function ask(
       stdin: new Blob([prompt]),
       stdout: "pipe",
       stderr: "pipe",
-      timeout: minutes * 60_000,
+      timeout: limit,
     },
   );
   const streams = [reading(child.stdout), reading(child.stderr)] as const;
   const code = await child.exited;
+  // A command can hear the signal, print a result and end as if nothing had happened.
+  const isLate = performance.now() - began >= limit;
   // What the command left behind can hold a pipe open. It is not ended here: in a group of its own, which
   // that needs, the command would not hear a Ctrl-C and go on.
   const patience = setTimeout(() => void Promise.all(streams.map((one) => one.cancel())), 5000);
@@ -301,9 +305,11 @@ export async function ask(
   const all = events(out);
   const result = all.findLast((event) => event["type"] === "result");
   // The answer can be there and the work not: the sandbox says by its code that it is not back.
-  const ok = code === 0 && result?.["is_error"] !== true && text(result?.["result"]) !== "";
+  const ok =
+    code === 0 && !isLate && result?.["is_error"] !== true && text(result?.["result"]) !== "";
   // The last line of the errors is not cut, because it can name the folder of the work. An event can be long.
-  const why = `exit code ${code}: ${lastLine(err) || lastLine(out).slice(0, 200)}`;
+  const late = isLate ? ` at the time limit of ${minutes} minutes` : "";
+  const why = `exit code ${code}${late}: ${lastLine(err) || lastLine(out).slice(0, 200)}`;
   return { all, answer: ok ? text(result?.["result"]) : undefined, raw: `${out}${err}`, why };
 }
 

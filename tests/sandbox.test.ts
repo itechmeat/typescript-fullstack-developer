@@ -2,8 +2,8 @@
  * Laws of maintenance/sandbox.ts. They run programs in the sandbox of the present system, because
  * the arguments of a sandbox say nothing about what it really closes.
  *
- *   S1  A secret in a hidden place cannot be read, and the whole home folder is never shown or copied, also
- *       not because Node.js is installed in it. No service hands it out or starts a program outside, and
+ *   S1  A secret in a hidden place cannot be read, and neither the whole home folder nor the folder with the
+ *       homes of all sandboxes is ever shown or copied, also not because Node.js is installed in it. No service hands it out or starts a program outside, and
  *       no socket of one is open.
  *   S2  Nothing outside the work and the home can be written, and neither the home nor a terminal of the
  *       user can be exchanged or opened. What a run leaves in its cache is not there for the next one.
@@ -287,6 +287,21 @@ real("S1 the whole home folder is never shown", async () => {
     env: { ...process.env, HOME: user, PATH: `${nodeFolder()}:${process.env["PATH"]}` },
   });
   expect(stdout.toString()).toContain("holds the whole home folder");
+});
+
+real("S1 the folder with the homes of the other sandboxes is never shown", async () => {
+  const before = process.env["PLAYWRIGHT_BROWSERS_PATH"];
+  try {
+    for (const path of ["/tmp", dirname(realpathSync("/tmp"))]) {
+      process.env["PLAYWRIGHT_BROWSERS_PATH"] = path;
+      await expect(inside(["true"])).rejects.toBeInstanceOf(InputError);
+    }
+    process.env["PLAYWRIGHT_BROWSERS_PATH"] = temporary();
+    expect((await inside(["true"])).code).toBe(0);
+  } finally {
+    if (before === undefined) delete process.env["PLAYWRIGHT_BROWSERS_PATH"];
+    else process.env["PLAYWRIGHT_BROWSERS_PATH"] = before;
+  }
 });
 
 /** Does something while a program is in a sandbox, whose home it gets. */

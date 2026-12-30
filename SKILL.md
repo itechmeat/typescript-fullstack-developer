@@ -61,7 +61,7 @@ Read a script's header first. Copy only needed template lines.
   use a real engine, with rows of another owner.
 - **Jobs.** A stopped job leaves no error: alarm on an overdue run.
 - **Logs.** Name each field, never a whole body, record or headers: personal data.
-- **Secrets.** One in Git is burnt: replace it, untrack and ignore its file, never repeat
+- **Secrets.** One in Git is burnt: replace it, untrack and ignore `.env`, never repeat
   it, name its new place. Ask before rewriting history.
 - **Guards.** Loaders run before components: `throw redirect()` in `beforeLoad`.
 - **React.** Compute what follows from props or state, keep an id, reset with a

@@ -14,7 +14,7 @@
  *   E9  --give shows each side its own version of a file, --side makes one side alone.
  *   E10 Agents that run at the same time never share a folder: a sandbox can take it away.
  *   E11 The time limit holds although something that the command started keeps its output open, and what was
- *       said before is kept.
+ *       said before is kept. What a command answers after the limit is no answer.
  */
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -279,6 +279,19 @@ test("E11: the time limit does not wait for what the command left behind", async
   expect(all).toHaveLength(1);
   expect(answer).toBeUndefined();
   expect(why).toStartWith("exit code 143");
+});
+
+test("E11: an answer after the time limit is none, and one before it counts", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "run-evals-"));
+  made.push(folder);
+  const say = JSON.stringify({ type: "result", is_error: false, result: "done" });
+  const program = `trap 'kill $!; echo "$1"; exit 0' TERM; sleep 30 & wait`;
+  const late = ["sh", "-c", program, "sh", say];
+  const { all, answer, why } = await ask(late, folder, "", 0.01);
+  expect(all).toHaveLength(1);
+  expect(answer).toBeUndefined();
+  expect(why).toStartWith("exit code 0 at the time limit");
+  expect((await ask(["echo", say], folder, "", 1)).answer).toBe("done");
 });
 
 test("E6: nothing to work on is an input error", () => {

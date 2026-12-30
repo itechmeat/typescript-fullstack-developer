@@ -24,7 +24,8 @@
  *     itself cannot be removed or exchanged. So no run leaves anything for another one, and nothing
  *     that a program outside will read or start;
  *   - without a network no other computer can be reached, also not by name;
- *   - a socket of a service that is a file, such as the one of Docker, cannot be reached;
+ *   - a socket of a service that is a file, such as the one of Docker, cannot be reached. Open on Linux:
+ *     one that its service made with a relative name, in a folder that is shown, such as one of programs;
  *   - a process outside cannot be ended from inside, and its terminal cannot be opened;
  *   - when the program ends, at the time limit and on SIGTERM, SIGINT or SIGHUP, all that it
  *     started is ended, the work is back at its place and the home is removed.
@@ -405,7 +406,8 @@ export function systemOf(platform: NodeJS.Platform = process.platform): System {
   return system;
 }
 
-const within = (path: string, folder: string): boolean => `${path}/`.startsWith(`${folder}/`);
+const within = (path: string, folder: string): boolean =>
+  folder === "/" || `${path}/`.startsWith(`${folder}/`);
 
 /** Whether a real path is in a place that nobody inside can see. */
 export const isHidden = (path: string): boolean =>
@@ -521,11 +523,18 @@ export async function inSandbox<Result>(
   if (cache !== undefined && kind(cache)?.isDirectory() !== true)
     throw new InputError(`the cache ${cache} is not a folder`);
   const seen = cache === undefined ? shown : [...shown, realpathSync(cache)];
-  const whole = seen.find((path) => within(user, path));
-  if (whole !== undefined)
-    throw new InputError(`${whole} holds the whole home folder, it cannot be shown in a sandbox`);
+  // The homes of all sandboxes stand there, each with the key of its agent.
+  const homes = realpathSync("/tmp");
+  for (const [place, what] of [
+    [user, "the whole home folder"],
+    [homes, "the homes of all sandboxes"],
+  ] as const) {
+    const whole = [...seen, ...folders.map(([, path]) => path)].find((path) => within(place, path));
+    if (whole !== undefined)
+      throw new InputError(`${whole} holds ${what}, it cannot be shown in a sandbox`);
+  }
 
-  const home = mkdtempSync(join(realpathSync("/tmp"), "home-"));
+  const home = mkdtempSync(join(homes, "home-"));
   const app = join(home, "app");
   const env = {
     HOME: home,
