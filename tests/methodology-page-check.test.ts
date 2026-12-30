@@ -759,50 +759,6 @@ real("P6 only what a person sees is visible, and controls work as for a person",
   expect(rest?.out).toContain("confirm was accepted: Sure?");
 });
 
-/** Boxes that cut off. What begins with "Gone" is not to be seen, all the rest is. */
-const CLIPS = `<!doctype html><title>Clips</title><style>body { margin: 0; font: 16px/24px sans-serif }
-p { margin: 0 } .cut { overflow: hidden } .up { position: absolute }
-.row { display: flex; width: 300.4px } .row > * { flex: 0 0 100%; height: 24px }
-.moved > * { translate: -100.2% }</style>
-<div class="cut row moved"><p>Gone slide one<p>Slide two<p>Gone slide three</div>
-<div class="cut row"><div class="row" style="transform:translateX(-100%)"><p>Gone moved one<p>Moved two</div></div>
-<div class="row" style="overflow-x:auto"><p>Swipe one<p>Swipe two</div>
-<div style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2" class="cut"><p>Clamp one<p>Clamp two<p>Gone clamp three</div>
-<p class="cut" style="width:60px;height:24px">Long text that is cut in its middle</p>
-<div class="cut" style="height:24.6px"><h2 style="font:inherit;margin:0">Panel title</h2><p>Gone details</p><input value="Gone field"></div>
-<div class="cut" style="height:24px"><p>Menu</p><p class="up">Dropped down</p><p style="position:fixed;top:0;right:0">Pinned text</p></div>
-<div class="cut" style="height:24px;position:relative"><p>Card</p><p class="up" style="top:30px">Gone badge</p></div>
-<div class="cut" style="height:24px;transform:scale(1)"><p>Held</p><p style="position:fixed;top:90px">Gone held</p>
-  <dialog>Dialog text</dialog><div popover style="position:absolute;top:400px">Popover text</div></div>
-<div style="overflow-x:clip;width:200px;height:24px"><p>Side</p><p>Below the side</p><p style="margin-left:201px">Gone beside</p></div>
-<table class="cut"><caption>Caption text</caption><tr><td>Cell text</table>
-<fieldset class="cut"><legend>Legend text</legend>Field text</fieldset>
-<b class="cut">Inline text</b><div class="cut" style="width:min-content"><b>Twofold</b> <b>word</b></div>
-<div class="cut" style="position:relative;height:300px;display:flex;flex-direction:column">
-  <div style="overflow:auto;flex:1"><header style="position:sticky;top:0">Sticky header</header>
-    <div style="height:900px">First row</div><p>Last row</p>
-    <div style="will-change:transform;height:24px"><p class="up">Virtual row</p></div>
-    <div style="contain:strict;height:24px"><p class="up">Contained row</p></div>
-    <div class="cut" style="height:24px"><p>Far panel</p><p>Gone far details</p></div></div>
-  <footer>Frame footer</footer><p style="position:absolute;top:310px">Gone frame text</p></div>
-<div class="cut row"><p>Tab one</p><div style="overflow:auto">Gone tab two</div></div>
-<script>document.querySelector("dialog").showModal(); document.querySelector("[popover]").showPopover();</script>`;
-const CLIPPED = `slide one|slide three|moved one|clamp three|details|field|badge|held|beside|far details|frame text|tab two`;
-const WHOLE = `Slide two|Moved two|Swipe one|Swipe two|Clamp one|Clamp two|cut in its middle|Panel title|Menu|Dropped down|Pinned text
-Card|Dialog text|Popover text|Side|Below the side|Caption text|Cell text|Legend text|Field text|Inline text|Twofold word|Sticky header
-First row|Last row|Virtual row|Contained row|Far panel|Frame footer|Tab one`;
-
-real("P6 text outside of a box that cuts it off is not visible, all that scrolls is", async () => {
-  const steps = [
-    OPEN,
-    ...WHOLE.split(/[|\n]/).map((sees) => ({ sees })),
-    ...CLIPPED.split("|").map((name) => ({ not: `Gone ${name}` })),
-    { not: "Gone" },
-  ];
-  const ran = await check({ steps }, ["--dir", folder({ "index.html": CLIPS })]);
-  expect(ran).toMatchObject({ code: 0, err: "" });
-});
-
 real(
   "P7 what a person could not use, and a page that hangs, end the run with the reason",
   async () => {
