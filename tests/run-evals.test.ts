@@ -216,9 +216,10 @@ test("E4: a winner that is no place and no tie is a failure, not a tie", () => {
 
 test("E4: no answer is a failure, and the run is done again", () => {
   const { start, started } = agent("");
-  expect(start("run").code).toBe(1);
-  expect(start("run").code).toBe(1);
-  expect(started()).toBe(4);
+  const runs = [start("run"), start("run")];
+  expect(runs.map(({ code }) => code)).toEqual([1, 1]);
+  // A run that broke off ends with 1 as well, so a failure shows what was said.
+  expect(started(), runs.map(({ text }) => text).join("\n")).toBe(4);
 });
 
 test("E5: at the share of the limit no new run starts", () => {

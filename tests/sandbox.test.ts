@@ -509,15 +509,15 @@ only("darwin")("S3 without a network no service loads an address either", async 
     const kind = $.NSURLSessionConfiguration.backgroundSessionConfigurationWithIdentifier("${crypto.randomUUID()}");
     $.NSURLSession.sessionWithConfiguration(kind).downloadTaskWithURL($.NSURL.URLWithString(${at("/session")})).resume;
     $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(3));`;
-  const view = `
+  const view = (patience: number) => `
     const view = new Bun.WebView({ backend: "webkit" });
-    await Promise.race([view.navigate(${at("/view")}).catch(() => {}), Bun.sleep(3000)]);
+    await Promise.race([view.navigate(${at("/view")}).catch(() => {}), Bun.sleep(${patience})]);
     process.exit(0);`;
   const session = ["/usr/bin/osascript", "-l", "JavaScript", "-e", load];
   try {
-    // The control: outside of the sandbox both ask.
+    // The control: outside of the sandbox both ask. The first start on a fresh computer takes long.
     await Promise.all(
-      [[process.execPath, "-e", view], session].map(
+      [[process.execPath, "-e", view(30_000)], session].map(
         (program) => Bun.spawn(program, { stdout: "ignore", stderr: "ignore" }).exited,
       ),
     );
@@ -527,7 +527,7 @@ only("darwin")("S3 without a network no service loads an address either", async 
       const local = '(allow network-outbound (remote ip "localhost:*"))';
       for (const program of [
         ["bun", "-e", `await fetch(${at("/fetch")}).catch(() => {})`],
-        ["bun", "-e", view],
+        ["bun", "-e", view(5000)],
         session,
       ]) {
         const command = box.command(program, false);

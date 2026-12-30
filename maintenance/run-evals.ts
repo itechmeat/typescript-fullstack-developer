@@ -249,6 +249,8 @@ function numbers(all: readonly Json[], seconds: number, root: string | undefined
 export function git(dir: string, ...args: readonly string[]): string {
   // The agent could have changed the settings of the repository.
   const safe = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+  // After a commit Git tidies up in the background, with a lock file in the folder that is copied next.
+  safe.push("-c", "maintenance.auto=false");
   const who = ["-c", "user.name=eval", "-c", "user.email=eval@example.com"];
   const child = Bun.spawnSync(["git", ...safe, ...who, "-C", dir, ...args]);
   if (child.exitCode !== 0) throw new Error(`git ${args[0]}: ${child.stderr.toString().trim()}`);
