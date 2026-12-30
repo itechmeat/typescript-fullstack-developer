@@ -268,6 +268,7 @@ export function reading(
       said += decoder.decode(part.value, { stream: true });
       await pass(part.value);
     }
+    said += decoder.decode();
   };
   return { ended: read(), text: () => said, cancel: () => reader.cancel() };
 }

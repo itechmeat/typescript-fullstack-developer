@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the answers of the server, also slow and failed ones, and the steps of a person. The project gets no package and no file.
   A POST, PUT, PATCH or DELETE of the page that no answer covers is not sent to the server unless `--allow-writes` is given.
   A second window, a frame of another site, WebSockets, shared and service workers are not held back.
-  The browser writes nothing to the home of the user.
+  The browser writes nothing to the home of the user, except where no program can be started in the folder for temporary files.
   `references/methodology/page-check.md` has a whole plan.
 - Three traps on the main page: a log line names its fields and never holds a whole request, a secret in Git is replaced,
   ignored and never repeated, and a guard of a route stands in `beforeLoad`.

@@ -89,7 +89,7 @@ Steps:   open, type, click, press, reload, wait; the checks sees, not, at, asked
 Not held back without --allow-writes: what a second tab or window, a frame of another site, a
 WebSocket, a shared worker or a service worker sends.
 
-Exit codes: 0 every step ok, 1 a step failed, 2 input error.`;
+Exit codes: 0 every step ok, 1 a step failed, 2 input error; 129, 130 and 143 after a signal.`;
 
 const WAIT_MS = 5000;
 const LOAD_MS = 10_000;

@@ -573,8 +573,8 @@ TASKS=$(bun $SKILL/score-evals.ts tasks)
 ```
 
 The 66 runs of a model take between one and a quarter and one and three quarter hours, one after the other. By the
-price list they cost about 27 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.30 USD for Claude Haiku 5.5,
-1.55 USD for GPT-6.1 Terra and 0.50 USD for DeepSeek V4.1 Flash. Each judge needs longer than that for all runs,
+price list they cost about 27 USD for Claude Opus 5.6, 15 USD for Claude Sonnet 5.6, 1.27 USD for Claude Haiku 5.5,
+1.55 USD for GPT-6.1 Terra and 0.51 USD for DeepSeek V4.1 Flash. Each judge needs longer than that for all runs,
 and its price was not measured.
 
 Try the steps 2 to 4 with one task and one model first, `TASKS=metric-per-user`. Then read

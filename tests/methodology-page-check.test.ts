@@ -10,7 +10,7 @@
  *   P6  A right page passes. Each seeded fault of it is found, and by the step that asks for it.
  *   P7  A control that a person could not use ends the run with its reason, and so does a page that hangs.
  *   P8  Errors, uncaught errors and failed requests are listed, also when every step is ok.
- *   P9  No typed text, cookie or header is printed, and a long text or list is cut and says so.
+ *   P9  No password field, cookie or header is printed, and a long text or list is cut and says so.
  *   P10 No process and no file is left behind, also not in the home of the user and after a signal, and no
  *       download is saved.
  *   P11 A write that no answer covers does not reach a server, and its step names it. With

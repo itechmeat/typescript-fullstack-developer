@@ -197,8 +197,8 @@ export function translated(lines: readonly Json[], model: string, code = 0): Jso
         input: line["input"],
       });
     } else if (line["type"] === "tool_result") {
-      const result = line["result"] || line["error"];
-      const content = typeof result === "string" ? result : JSON.stringify(result ?? "");
+      const result = line["result"] || line["error"] || "";
+      const content = typeof result === "string" ? result : JSON.stringify(result);
       say("user", {
         type: "tool_result",
         tool_use_id: line["callId"],
